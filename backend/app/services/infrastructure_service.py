@@ -1717,13 +1717,22 @@ class InfrastructureService:
         """Poka-Yoke error proofing: Prevent capacity reduction below active occupancy."""
         t0 = time.perf_counter()
         cursor = conn.cursor()
+        try:
+            cursor.execute("BEGIN IMMEDIATE;")
+        except sqlite3.OperationalError:
+            pass
+
         cursor.execute("SELECT id, room_number, capacity FROM rooms WHERE id = ?;", (room_id,))
         r_row = cursor.fetchone()
         if not r_row:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
             raise HTTPException(status_code=404, detail=f"Room with ID {room_id} not found")
         room_number, old_cap = r_row[1], r_row[2]
 
-        # Check active occupants
+        # Check active occupants under exclusive write lock
         cursor.execute(
             """
             SELECT COUNT(*) 
@@ -1736,6 +1745,10 @@ class InfrastructureService:
         active_occupants = cursor.fetchone()[0]
 
         if new_capacity < active_occupants:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
             raise HTTPException(
                 status_code=400,
                 detail=f"Cannot reduce room capacity to {new_capacity}. Currently {active_occupants} active students are allocated to room {room_number}.",
