@@ -1425,7 +1425,15 @@ ROLE_PERMISSIONS_MAP: Dict[str, List[str]] = {
         # SA-02 Infrastructure Management
         "campuses:read", "campuses.facility.read", "infrastructure:read", "infrastructure.hierarchy.read",
         "infrastructure.capacity.read", "infrastructure:export", "infrastructure.data.export",
-        "blocks:manage", "floors:manage", "rooms:manage", "beds:manage"
+        "blocks:manage", "floors:manage", "rooms:manage", "beds:manage",
+        # SA-03 & SA-04 Department Operations
+        "departments.analytics:read", "departments.analytics.read",
+        "department.tasks:read", "department.tasks:manage", "department.tasks:update",
+        "department.workflows:manage", "department.approvals:action",
+        "department.requests:create", "department.requests:manage",
+        "department.announcements:manage", "department.resources:manage",
+        "department.sla:manage", "department.meetings:manage", "department.documents:manage",
+        "department.reports:read"
     ],
 
     # 3. Institutional Administrator (institutional_admin): University Registry & Welfare
@@ -1437,7 +1445,12 @@ ROLE_PERMISSIONS_MAP: Dict[str, List[str]] = {
         "dashboards:read", "dashboards.group.read", "grievances:read", "grievances.incident.read",
         # SA-02 Institutional & Campus Read
         "institution:read", "institutions.profile.read", "campuses:read", "campuses.facility.read",
-        "infrastructure:read", "infrastructure.hierarchy.read", "infrastructure.capacity.read"
+        "infrastructure:read", "infrastructure.hierarchy.read", "infrastructure.capacity.read",
+        # SA-03 & SA-04 Department Operations
+        "departments.analytics:read", "departments.analytics.read",
+        "department.tasks:read", "department.workflows:manage", "department.approvals:action",
+        "department.requests:create", "department.requests:manage",
+        "department.reports:read", "department.announcements:manage"
     ],
 
     # 4. Chief Warden (warden): Primary Hostel Operational Head
