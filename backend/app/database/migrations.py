@@ -4153,6 +4153,344 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             applied_now.append("022_sa02_institution_campus_hostel_management")
             logger.info("Migration 022_sa02_institution_campus_hostel_management applied successfully.")
 
+        # Migration 023: SA-03 & SA-04 Department Management & Operations
+        if "023_sa03_sa04_department_management_and_operations" not in applied:
+            logger.info("Applying Migration 023_sa03_sa04_department_management_and_operations...")
+            begin_migration_transaction(conn)
+            cursor = conn.cursor()
+
+            # 1. Extend departments table with missing SA-03 metadata columns
+            cursor.execute("PRAGMA table_info(departments);")
+            existing_dept_cols = {col[1] for col in cursor.fetchall()}
+
+            dept_cols_to_add = [
+                ("category", "TEXT DEFAULT 'Administration'"),
+                ("parent_department_id", "INTEGER REFERENCES departments(id) ON DELETE SET NULL"),
+                ("institution_id", "INTEGER REFERENCES institutions(id)"),
+                ("campus_id", "INTEGER REFERENCES campuses(id) ON DELETE SET NULL"),
+                ("deputy_head_user_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
+                ("admin_user_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
+                ("contact_email", "TEXT DEFAULT ''"),
+                ("contact_phone", "TEXT DEFAULT ''"),
+                ("physical_location", "TEXT DEFAULT ''"),
+                ("operating_hours", "TEXT DEFAULT '09:00 - 17:00'"),
+                ("budget_code", "TEXT DEFAULT ''"),
+                ("status", "TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Inactive', 'Suspended', 'Under_Review', 'Archived'))")
+            ]
+
+            for col_name, col_type in dept_cols_to_add:
+                if col_name not in existing_dept_cols:
+                    cursor.execute(f"ALTER TABLE departments ADD COLUMN {col_name} {col_type};")
+
+            cursor.execute("UPDATE departments SET institution_id = 1 WHERE institution_id IS NULL;")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_parent ON departments(parent_department_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_campus ON departments(campus_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_status ON departments(status);")
+
+            # 2. department_leadership_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS department_leadership_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    role_type TEXT NOT NULL CHECK(role_type IN ('Head', 'Deputy', 'Admin', 'Acting')),
+                    appointment_status TEXT NOT NULL DEFAULT 'Active' CHECK(appointment_status IN ('Active', 'Expired', 'Revoked', 'Pending_Approval')),
+                    start_date TEXT NOT NULL,
+                    end_date TEXT,
+                    notes TEXT,
+                    appointed_by_user_id INTEGER REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_lead_dept ON department_leadership_history(department_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_lead_user ON department_leadership_history(user_id);")
+
+            # 3. department_employee_assignments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS department_employee_assignments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+                    designation TEXT DEFAULT 'Staff',
+                    assignment_type TEXT NOT NULL DEFAULT 'Primary' CHECK(assignment_type IN ('Primary', 'Secondary', 'Temporary')),
+                    reporting_manager_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    joining_date TEXT,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Transferred', 'Inactive', 'On_Leave')),
+                    transfer_reason TEXT,
+                    assigned_by_user_id INTEGER REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_emp_user ON department_employee_assignments(user_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_emp_dept ON department_employee_assignments(department_id);")
+
+            # 4. department_responsibilities
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS department_responsibilities (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+                    code TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    description TEXT,
+                    category TEXT DEFAULT 'Operations',
+                    primary_owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    secondary_owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    approval_required INTEGER NOT NULL DEFAULT 0 CHECK(approval_required IN (0, 1)),
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Under_Review', 'Deprecated')),
+                    review_date TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(department_id, code)
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_resp_dept ON department_responsibilities(department_id);")
+
+            # 5. department_tasks (SA-04)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS department_tasks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_number TEXT UNIQUE NOT NULL,
+                    department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+                    title TEXT NOT NULL,
+                    description TEXT,
+                    category TEXT DEFAULT 'General',
+                    priority TEXT NOT NULL DEFAULT 'Medium' CHECK(priority IN ('Low', 'Medium', 'High', 'Urgent')),
+                    status TEXT NOT NULL DEFAULT 'Pending_Assignment' CHECK(status IN ('Draft', 'Pending_Assignment', 'Assigned', 'Accepted', 'In_Progress', 'On_Hold', 'Under_Review', 'Completed', 'Rejected', 'Cancelled', 'Overdue')),
+                    assigned_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    assigned_team TEXT,
+                    created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    reviewer_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    start_date TEXT,
+                    due_date TEXT,
+                    completed_at TIMESTAMP,
+                    estimated_hours REAL DEFAULT 0.0,
+                    actual_hours REAL DEFAULT 0.0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_tasks_dept ON department_tasks(department_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_tasks_assignee ON department_tasks(assigned_user_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_tasks_status ON department_tasks(status);")
+
+            # 6. department_task_comments (SA-04)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS department_task_comments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id INTEGER NOT NULL REFERENCES department_tasks(id) ON DELETE CASCADE,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    comment_text TEXT NOT NULL,
+                    is_internal INTEGER NOT NULL DEFAULT 0 CHECK(is_internal IN (0, 1)),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_tcomments_task ON department_task_comments(task_id);")
+
+            # 7. department_requests (SA-04 Cross-Department Service Desk)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS department_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    request_number TEXT UNIQUE NOT NULL,
+                    requesting_department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+                    receiving_department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+                    category TEXT NOT NULL DEFAULT 'General',
+                    priority TEXT NOT NULL DEFAULT 'Medium' CHECK(priority IN ('Low', 'Medium', 'High', 'Urgent')),
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Submitted' CHECK(status IN ('Submitted', 'Acknowledged', 'Assigned', 'In_Progress', 'Waiting_For_Info', 'Escalated', 'Resolved', 'Verified', 'Closed', 'Rejected')),
+                    requested_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    assigned_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    due_date TEXT,
+                    resolved_at TIMESTAMP,
+                    resolution_notes TEXT,
+                    sla_hours INTEGER DEFAULT 48,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_req_recv ON department_requests(receiving_department_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_req_req ON department_requests(requesting_department_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_req_status ON department_requests(status);")
+
+            # 8. department_approvals (SA-04 Workflow & Approval Engine)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS department_approvals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    approval_number TEXT UNIQUE NOT NULL,
+                    workflow_type TEXT NOT NULL,
+                    entity_type TEXT NOT NULL,
+                    entity_id TEXT NOT NULL,
+                    department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+                    step_number INTEGER NOT NULL DEFAULT 1,
+                    title TEXT NOT NULL,
+                    description TEXT,
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Approved', 'Rejected', 'Returned')),
+                    requested_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    approver_user_id INTEGER REFERENCES users(id),
+                    comments TEXT,
+                    decision_at TIMESTAMP,
+                    deadline TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_appr_dept ON department_approvals(department_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_appr_approver ON department_approvals(approver_user_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_appr_status ON department_approvals(status);")
+
+            # 9. department_announcements (SA-04 Communications)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS department_announcements (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+                    title TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    priority TEXT NOT NULL DEFAULT 'Normal' CHECK(priority IN ('Normal', 'Important', 'Urgent')),
+                    target_scope TEXT NOT NULL DEFAULT 'Department' CHECK(target_scope IN ('Department', 'Cross_Department', 'Institution')),
+                    expires_at TEXT,
+                    created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_ann_dept ON department_announcements(department_id);")
+
+            # 10. department_resources (SA-04 Resource Management)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS department_resources (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+                    resource_name TEXT NOT NULL,
+                    resource_type TEXT NOT NULL,
+                    asset_tag TEXT UNIQUE,
+                    serial_number TEXT,
+                    assigned_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    condition_status TEXT NOT NULL DEFAULT 'Good' CHECK(condition_status IN ('New', 'Good', 'Fair', 'Needs_Repair', 'Damaged', 'Disposed')),
+                    is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                    allocated_at TIMESTAMP,
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_res_dept ON department_resources(department_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_res_user ON department_resources(assigned_user_id);")
+
+            # 11. department_meetings (SA-04 Meetings & Scheduling)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS department_meetings (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+                    title TEXT NOT NULL,
+                    agenda TEXT,
+                    scheduled_at TIMESTAMP NOT NULL,
+                    duration_minutes INTEGER DEFAULT 60,
+                    location TEXT DEFAULT 'Conference Room',
+                    meeting_link TEXT,
+                    organizer_user_id INTEGER NOT NULL REFERENCES users(id),
+                    minutes_of_meeting TEXT,
+                    status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(status IN ('Scheduled', 'In_Progress', 'Completed', 'Cancelled', 'Postponed')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_mtg_dept ON department_meetings(department_id);")
+
+            # 12. department_documents (SA-04 Documents & Records)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS department_documents (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+                    title TEXT NOT NULL,
+                    document_type TEXT NOT NULL DEFAULT 'SOP' CHECK(document_type IN ('Policy', 'SOP', 'Minutes', 'Report', 'Notice', 'Manual')),
+                    file_path TEXT NOT NULL,
+                    version TEXT DEFAULT '1.0',
+                    uploaded_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    is_public_to_department INTEGER NOT NULL DEFAULT 1 CHECK(is_public_to_department IN (0, 1)),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_docs_dept ON department_documents(department_id);")
+
+            # 13. department_sla_policies (SA-04 SLA & Escalations)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS department_sla_policies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+                    priority TEXT NOT NULL CHECK(priority IN ('Low', 'Medium', 'High', 'Urgent')),
+                    response_time_hours INTEGER NOT NULL DEFAULT 4,
+                    resolution_time_hours INTEGER NOT NULL DEFAULT 48,
+                    escalation_contact_user_id INTEGER REFERENCES users(id),
+                    is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(department_id, priority)
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dept_sla_dept ON department_sla_policies(department_id);")
+
+            # 14. Seed Default Category Mapping for the 17 Canonical Departments if needed
+            cursor.execute("""
+                UPDATE departments SET category = 'Hostel Administration' WHERE code = 'HOSTEL_ADMIN';
+            """)
+            cursor.execute("""
+                UPDATE departments SET category = 'Admissions' WHERE code = 'ADMISSIONS';
+            """)
+            cursor.execute("""
+                UPDATE departments SET category = 'Finance and Accounts' WHERE code = 'FINANCE';
+            """)
+            cursor.execute("""
+                UPDATE departments SET category = 'Quality Assurance' WHERE code = 'AUDIT_COMPLIANCE';
+            """)
+            cursor.execute("""
+                UPDATE departments SET category = 'Security' WHERE code = 'SECURITY_SAFETY';
+            """)
+            cursor.execute("""
+                UPDATE departments SET category = 'Mess and Food Services' WHERE code = 'MESS_FOOD';
+            """)
+            cursor.execute("""
+                UPDATE departments SET category = 'Maintenance' WHERE code = 'MAINTENANCE';
+            """)
+            cursor.execute("""
+                UPDATE departments SET category = 'Housekeeping' WHERE code = 'HOUSEKEEPING';
+            """)
+            cursor.execute("""
+                UPDATE departments SET category = 'Laundry' WHERE code = 'LAUNDRY';
+            """)
+            cursor.execute("""
+                UPDATE departments SET category = 'Medical and Health Services' WHERE code = 'MEDICAL_WELFARE';
+            """)
+            cursor.execute("""
+                UPDATE departments SET category = 'IT Administration' WHERE code = 'IT_SYSTEMS';
+            """)
+            cursor.execute("""
+                UPDATE departments SET category = 'Inventory' WHERE code = 'INVENTORY_ASSET';
+            """)
+            cursor.execute("""
+                UPDATE departments SET category = 'Procurement' WHERE code = 'PROCUREMENT_VENDOR';
+            """)
+            cursor.execute("""
+                UPDATE departments SET category = 'Student Affairs' WHERE code = 'STUDENT_SERVICES';
+            """)
+            cursor.execute("""
+                UPDATE departments SET category = 'Transport' WHERE code = 'TRANSPORT_RECREATION';
+            """)
+            cursor.execute("""
+                UPDATE departments SET category = 'Grievance and Compliance' WHERE code = 'GRIEVANCE_PROTECTION';
+            """)
+
+            # Foreign key validation
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 023 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            record_migration(conn, "023_sa03_sa04_department_management_and_operations", "SA-03 & SA-04 Complete Department Management and Operations", commit=False)
+            conn.commit()
+            applied_now.append("023_sa03_sa04_department_management_and_operations")
+            logger.info("Migration 023_sa03_sa04_department_management_and_operations applied successfully.")
+
         return applied_now
 
     except Exception as e:
