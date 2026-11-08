@@ -35,6 +35,7 @@ from backend.app.routers.announcements import router as announcements_router
 from backend.app.routers.admin import admin_router
 from backend.app.routers.infrastructure import router as infrastructure_router
 from backend.app.routers.departments import router as departments_router
+from backend.app.routers.department_operations import router as department_operations_router
 from backend.app.routers.dashboard import metrics_router, router as dashboard_router
 from backend.app.routers.health import router as health_router
 from backend.app.routers.hostels import building_router, router as hostels_router
@@ -108,6 +109,7 @@ app.include_router(announcements_router)
 app.include_router(admin_router)
 app.include_router(infrastructure_router)
 app.include_router(departments_router)
+app.include_router(department_operations_router)
 
 
 # Mount static assets if directory exists
