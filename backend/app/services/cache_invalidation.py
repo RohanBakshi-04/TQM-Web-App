@@ -84,6 +84,27 @@ class CacheInvalidator:
         logger.info(f"Cache Invalidation: Admission mutation evicted {count} cache entries.")
         return count
 
+    @staticmethod
+    def on_department_mutation(department_id: Optional[int] = None) -> int:
+        """Invalidate department hierarchy, leadership, staff rosters, and analytics."""
+        tags = ["departments", "global"]
+        if department_id:
+            tags.append(f"department_{department_id}")
+        count = sum(cache_service.invalidate_by_tag(tag) for tag in tags)
+        logger.info(f"Cache Invalidation: Department mutation evicted {count} cache entries.")
+        return count
+
+    @staticmethod
+    def on_department_operations_mutation(department_id: Optional[int] = None) -> int:
+        """Invalidate department operational tasks, workflows, service requests, and SLA metrics."""
+        tags = ["department_operations", "departments", "tasks", "approvals", "requests", "global"]
+        if department_id:
+            tags.append(f"dept_ops_{department_id}")
+            tags.append(f"department_{department_id}")
+        count = sum(cache_service.invalidate_by_tag(tag) for tag in tags)
+        logger.info(f"Cache Invalidation: Department operations mutation evicted {count} cache entries.")
+        return count
+
 
 @contextmanager
 def transactional_cache_invalidation(conn: sqlite3.Connection, tags: List[str]) -> Generator[None, None, None]:

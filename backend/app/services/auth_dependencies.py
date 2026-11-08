@@ -498,3 +498,66 @@ def verify_infrastructure_scope(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail=f"Security Violation: Hostel ID {hostel_id} is outside your assigned administrative scope."
                 )
+
+
+def verify_department_scope(
+    current_user: Dict[str, Any],
+    department_id: Optional[int] = None,
+    conn: Optional[sqlite3.Connection] = None,
+) -> None:
+    """Enforce strict cross-department data isolation and leadership boundaries.
+
+    - super_admin and institutional_admin have institution-wide authority.
+    - department heads, deputies and assigned staff can access within their own department.
+    - users attempting to access or mutate an unassigned department raise 403 Forbidden.
+    """
+    active_role = (current_user.get("active_role") or current_user.get("role") or "").strip().lower()
+    norm_active = normalize_role_name(active_role)
+    role_code = current_user.get("role_code") or norm_active.upper()
+
+    if norm_active in ("super_admin", "institutional_admin") or role_code in ("SUPER_ADMIN", "INSTITUTIONAL_ADMIN"):
+        return
+
+    if department_id is None:
+        return
+
+    dept_id_int = int(department_id)
+    user_id = current_user.get("user_id") or current_user.get("id")
+
+    user_scopes = current_user.get("user_scopes", [])
+    scoped_dept_ids = {int(s["id"]) for s in user_scopes if s.get("type") == "department" and s.get("id")}
+    if dept_id_int in scoped_dept_ids:
+        return
+
+    should_close = False
+    if conn is None:
+        conn = get_db_connection()
+        should_close = True
+
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT id FROM departments 
+            WHERE id = ? AND (head_user_id = ? OR deputy_head_user_id = ? OR admin_user_id = ?);
+        """, (dept_id_int, user_id, user_id, user_id))
+        if cursor.fetchone():
+            return
+
+        cursor.execute("SELECT id FROM user_departments WHERE department_id = ? AND user_id = ?;", (dept_id_int, user_id))
+        if cursor.fetchone():
+            return
+
+        cursor.execute("""
+            SELECT id FROM department_employee_assignments 
+            WHERE department_id = ? AND user_id = ? AND status = 'Active';
+        """, (dept_id_int, user_id))
+        if cursor.fetchone():
+            return
+
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Security Violation: Department ID {department_id} is outside your authorized operational scope."
+        )
+    finally:
+        if should_close:
+            conn.close()
