@@ -552,6 +552,79 @@ class TestBrowserAcceptance(unittest.TestCase):
         self.logout_role(page)
         context.close()
 
+    def test_09_sa03_sa04_department_command_center_and_subtabs(self):
+        """Test SA-03 & SA-04 Department Management & Operations in real browser."""
+        context = self.browser.new_context(viewport={"width": 1440, "height": 900})
+        page = context.new_page()
+        page.goto(self.base_url, wait_until="domcontentloaded")
+
+        self.login_role(page, "superadmin", "Password123!")
+
+        # Navigate to Department Management & Operations
+        page.evaluate("""async () => {
+            const data = document.querySelector('[x-data]')._x_dataStack[0];
+            data.activeSection = 'admin';
+            data.adminTab = 'departments';
+            if (typeof data.loadAdminDepartments === 'function') {
+                await data.loadAdminDepartments();
+            }
+        }""")
+        page.wait_for_timeout(1000)
+
+        dept_container = page.locator('[x-show*="departments"]')
+
+        # 1. Assert command banner exists and is visible
+        banner_heading = dept_container.locator("h2").first
+        banner_heading.wait_for(state="visible", timeout=5000)
+        self.assertTrue(banner_heading.is_visible(), "Department Command Center banner should be visible")
+
+        # 2. Test switching to Registry subtab
+        reg_btn = dept_container.locator("button:has-text('Department Registry')").first
+        reg_btn.click()
+        page.wait_for_timeout(400)
+        self.assertTrue(page.locator("text=Canonical Institutional Departments").first.is_visible())
+
+        # 3. Test switching to Staff Roster subtab
+        roster_btn = dept_container.locator("button:has-text('Staff Roster & Transfers')").first
+        roster_btn.click()
+        page.wait_for_timeout(400)
+        self.assertTrue(page.locator("text=Active Staff Roster").first.is_visible())
+
+        # 4. Test switching to Action Tasks subtab
+        tasks_btn = dept_container.locator("button:has-text('Action Tasks')").first
+        tasks_btn.click()
+        page.wait_for_timeout(400)
+        self.assertTrue(page.locator("text=Department Action Items & Operational Tasks").first.is_visible())
+
+        # 5. Test switching to Maker-Checker Approvals subtab
+        app_btn = dept_container.locator("button:has-text('Maker-Checker Approvals')").first
+        app_btn.click()
+        page.wait_for_timeout(400)
+        self.assertTrue(page.locator("text=Multi-Tier Maker-Checker Workflow Approvals").first.is_visible())
+
+        # 6. Test switching to Inter-Dept Service Desk subtab
+        sd_btn = dept_container.locator("button:has-text('Inter-Dept Service Desk')").first
+        sd_btn.click()
+        page.wait_for_timeout(400)
+        self.assertTrue(page.locator("text=Cross-Department Service Desk").first.is_visible())
+
+        # 7. Test switching to Physical Assets subtab
+        res_btn = dept_container.locator("button:has-text('Physical Assets')").first
+        res_btn.click()
+        page.wait_for_timeout(400)
+        self.assertTrue(page.locator("text=Physical Assets & Equipment Inventory").first.is_visible())
+
+        # 8. Test switching to Notices & SOPs subtab
+        comms_btn = dept_container.locator("button:has-text('Notices & SOPs')").first
+        comms_btn.click()
+        page.wait_for_timeout(400)
+        self.assertTrue(page.locator("text=Department Notices").first.is_visible())
+        self.assertTrue(page.locator("text=SOP Documents").first.is_visible())
+
+        print("[PASS] Browser Acceptance: SA-03 & SA-04 Department Command Center fully verified in browser across 8 functional subtabs")
+        self.logout_role(page)
+        context.close()
+
 
 if __name__ == "__main__":
     unittest.main()
