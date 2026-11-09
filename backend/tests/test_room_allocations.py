@@ -24,14 +24,25 @@ class TestRoomAllocationsAndPokaYoke(unittest.TestCase):
         initialize_database()
         cls.client = TestClient(app)
 
-        # Tokens
-        cls.admin_token = create_access_token({"user_id": 1, "username": "superadmin", "roles": ["super_admin"]})
+        # Tokens with authoritative token_version from database
+        conn = get_db_connection()
+        try:
+            u_admin = conn.execute("SELECT token_version FROM users WHERE id = 1").fetchone()
+            u_warden = conn.execute("SELECT token_version FROM users WHERE id = 3").fetchone()
+            u_student = conn.execute("SELECT token_version FROM users WHERE id = 5").fetchone()
+            ver_admin = u_admin["token_version"] if u_admin and "token_version" in u_admin.keys() and u_admin["token_version"] is not None else 1
+            ver_warden = u_warden["token_version"] if u_warden and "token_version" in u_warden.keys() and u_warden["token_version"] is not None else 1
+            ver_student = u_student["token_version"] if u_student and "token_version" in u_student.keys() and u_student["token_version"] is not None else 1
+        finally:
+            conn.close()
+
+        cls.admin_token = create_access_token({"user_id": 1, "username": "superadmin", "roles": ["super_admin"], "token_version": ver_admin})
         cls.admin_headers = {"Authorization": f"Bearer {cls.admin_token}"}
 
-        cls.warden_token = create_access_token({"user_id": 3, "username": "warden", "roles": ["warden"]})
+        cls.warden_token = create_access_token({"user_id": 3, "username": "warden", "roles": ["warden"], "token_version": ver_warden})
         cls.warden_headers = {"Authorization": f"Bearer {cls.warden_token}"}
 
-        cls.student_token = create_access_token({"user_id": 5, "username": "rohan", "roles": ["student"], "linked_student_id": 1})
+        cls.student_token = create_access_token({"user_id": 5, "username": "rohan", "roles": ["student"], "linked_student_id": 1, "token_version": ver_student})
         cls.student_headers = {"Authorization": f"Bearer {cls.student_token}"}
 
     def setUp(self):

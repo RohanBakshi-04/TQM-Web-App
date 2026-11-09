@@ -56,6 +56,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta] = None) -> str:
     """Create a short-lived signed JWT access token."""
     to_encode = data.copy()
+    to_encode.setdefault("token_version", 1)
     expire_minutes = get_access_token_expire_minutes()
     expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=expire_minutes))
     to_encode.update({

@@ -215,17 +215,18 @@ def change_password(
     current_user: Dict[str, Any] = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Change current user's password, rehash with bcrypt, and issue fresh access token for continuous login."""
-    AuthService.change_user_password(
+    new_token_ver = AuthService.change_user_password(
         user_id=current_user["id"],
         old_password=dto.current_password,
         new_password=dto.new_password
     )
-    # Generate fresh access token and refresh token
+    # Generate fresh access token and refresh token with updated token_version
     token_payload = {
         "sub": current_user["username"],
         "user_id": current_user["id"],
         "roles": current_user.get("roles", []),
-        "active_role": current_user.get("role"),
+        "active_role": current_user.get("role") or current_user.get("active_role"),
+        "token_version": new_token_ver if isinstance(new_token_ver, int) else (current_user.get("token_version", 1) + 1),
         "linked_student_id": current_user.get("linked_student_id"),
         "linked_hostel_id": current_user.get("linked_hostel_id")
     }

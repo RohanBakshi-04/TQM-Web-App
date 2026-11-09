@@ -5,7 +5,7 @@ Quality Goal: Q05 - Reduce Response Time (< 10ms SLA)
 """
 
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 # ==================== SYSTEM SETTINGS DTOs ====================
@@ -73,6 +73,14 @@ class UserStatusUpdate(BaseModel):
     account_status: Optional[str] = Field(None, description="Active, Suspended, Deactivated, Locked, Pending, Archived")
     reason: Optional[str] = Field("Administrative status toggle", max_length=255)
 
+    @field_validator("account_status")
+    def validate_account_status(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None:
+            allowed = {"Active", "Pending", "Suspended", "Deactivated", "Locked", "Archived"}
+            if v not in allowed:
+                raise ValueError(f"account_status must be one of {sorted(list(allowed))}")
+        return v
+
 
 class UserRolesUpdate(BaseModel):
     roles: List[str] = Field(..., min_items=1, description="List of role names to assign")
@@ -96,10 +104,18 @@ class UserRoleActionRequest(BaseModel):
 
 
 class UserScopeAssignRequest(BaseModel):
-    scope_type: str = Field(..., description="institution, campus, hostel, block, floor, department, record")
+    scope_type: str = Field(..., description="institution, campus, hostel, block, floor, department, record, gate, financial, global")
     scope_id: str = Field(..., description="Target identifier within the scope type")
     valid_until: Optional[str] = Field(None, description="Optional ISO timestamp expiration")
     notes: Optional[str] = Field(None, max_length=255)
+
+    @field_validator("scope_type")
+    def validate_scope_type(cls, v: str) -> str:
+        allowed = {"institution", "campus", "hostel", "block", "floor", "department", "record", "gate", "financial", "global"}
+        val = v.lower().strip()
+        if val not in allowed:
+            raise ValueError(f"scope_type must be one of {sorted(list(allowed))}")
+        return val
 
 
 class UserScopeResponse(BaseModel):

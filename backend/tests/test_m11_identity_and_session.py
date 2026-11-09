@@ -238,5 +238,285 @@ class TestM11IdentityAndSession(unittest.TestCase):
             conn.commit()
 
 
+
+    def test_07_token_version_exact_equality_matching_succeeds(self):
+        """JWT token with exact matching token_version succeeds."""
+        with get_db_connection() as conn:
+            user = conn.execute("SELECT id, username, token_version FROM users WHERE username = 'superadmin'").fetchone()
+            user_id = user["id"]
+            db_ver = user["token_version"]
+
+        token = create_access_token({
+            "sub": "superadmin",
+            "user_id": user_id,
+            "roles": ["super_admin"],
+            "active_role": "super_admin",
+            "token_version": db_ver
+        })
+        resp = self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["username"], "superadmin")
+
+    def test_08_token_version_older_rejected(self):
+        """JWT token with older token_version (lower than DB) is rejected with 401."""
+        with get_db_connection() as conn:
+            user = conn.execute("SELECT id, username, token_version FROM users WHERE username = 'superadmin'").fetchone()
+            user_id = user["id"]
+            db_ver = user["token_version"]
+
+        older_token = create_access_token({
+            "sub": "superadmin",
+            "user_id": user_id,
+            "roles": ["super_admin"],
+            "active_role": "super_admin",
+            "token_version": db_ver - 1
+        })
+        resp = self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {older_token}"})
+        self.assertEqual(resp.status_code, 401)
+        self.assertIn("revoked", resp.json()["detail"].lower())
+
+    def test_09_token_version_higher_rejected(self):
+        """JWT token with higher token_version (greater than DB) is rejected with 401."""
+        with get_db_connection() as conn:
+            user = conn.execute("SELECT id, username, token_version FROM users WHERE username = 'superadmin'").fetchone()
+            user_id = user["id"]
+            db_ver = user["token_version"]
+
+        higher_token = create_access_token({
+            "sub": "superadmin",
+            "user_id": user_id,
+            "roles": ["super_admin"],
+            "active_role": "super_admin",
+            "token_version": db_ver + 99
+        })
+        resp = self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {higher_token}"})
+        self.assertEqual(resp.status_code, 401)
+        self.assertIn("revoked", resp.json()["detail"].lower())
+
+    def test_10_token_version_missing_rejected(self):
+        """JWT token without token_version claim is rejected with 401."""
+        with get_db_connection() as conn:
+            user = conn.execute("SELECT id, username FROM users WHERE username = 'superadmin'").fetchone()
+            user_id = user["id"]
+
+        no_ver_token = create_access_token({
+            "sub": "superadmin",
+            "user_id": user_id,
+            "roles": ["super_admin"],
+            "active_role": "super_admin",
+            "token_version": None
+        })
+        resp = self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {no_ver_token}"})
+        self.assertEqual(resp.status_code, 401)
+        self.assertIn("revoked", resp.json()["detail"].lower())
+
+    def test_11_role_revocation_invalidates_session(self):
+        """Mutating role status to Revoked increments token_version and invalidates tokens."""
+        # 1. Login warden
+        resp = self.client.post("/api/v1/auth/login", json={
+            "username_or_email": "warden",
+            "password": "Password123!"
+        })
+        self.assertEqual(resp.status_code, 200)
+        token = resp.json()["access_token"]
+        user_id = resp.json()["user"]["id"]
+
+        # Token works
+        self.assertEqual(self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code, 200)
+
+        # 2. Login admin to revoke role
+        admin_resp = self.client.post("/api/v1/auth/login", json={
+            "username_or_email": "superadmin",
+            "password": "Password123!"
+        })
+        admin_token = admin_resp.json()["access_token"]
+
+        # Revoke warden role
+        revoke_resp = self.client.post(
+            f"/api/v1/admin/users/{user_id}/roles/warden/revoke",
+            json={"reason": "Security audit role revoke"},
+            headers={"Authorization": f"Bearer {admin_token}"}
+        )
+        self.assertEqual(revoke_resp.status_code, 200)
+
+        # 3. Warden token must now be invalid
+        warden_check = self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(warden_check.status_code, 401)
+        self.assertIn("revoked", warden_check.json()["detail"].lower())
+
+        # Restore role
+        self.client.post(
+            f"/api/v1/admin/users/{user_id}/roles/warden/reactivate",
+            json={"reason": "Restoring role for test suite"},
+            headers={"Authorization": f"Bearer {admin_token}"}
+        )
+
+    def test_12_admin_password_reset_invalidates_session(self):
+        """Admin password reset increments token_version and invalidates user tokens."""
+        # 1. Login user
+        resp = self.client.post("/api/v1/auth/login", json={
+            "username_or_email": "asstwarden",
+            "password": "Password123!"
+        })
+        self.assertEqual(resp.status_code, 200)
+        user_token = resp.json()["access_token"]
+        user_id = resp.json()["user"]["id"]
+
+        self.assertEqual(self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {user_token}"}).status_code, 200)
+
+        # 2. Superadmin resets password
+        admin_resp = self.client.post("/api/v1/auth/login", json={
+            "username_or_email": "superadmin",
+            "password": "Password123!"
+        })
+        admin_token = admin_resp.json()["access_token"]
+
+        reset_resp = self.client.post(
+            f"/api/v1/admin/users/{user_id}/password-reset",
+            json={"reason": "Emergency credential rotation", "temporary_password": "NewAdminPassword123!"},
+            headers={"Authorization": f"Bearer {admin_token}"}
+        )
+        self.assertEqual(reset_resp.status_code, 200)
+
+        # 3. User token must be rejected
+        check_resp = self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {user_token}"})
+        self.assertEqual(check_resp.status_code, 401)
+
+        # 4. Login with new temp password succeeds
+        new_login = self.client.post("/api/v1/auth/login", json={
+            "username_or_email": "asstwarden",
+            "password": "NewAdminPassword123!"
+        })
+        self.assertEqual(new_login.status_code, 200)
+
+        # Restore password back
+        temp_tok = new_login.json()["access_token"]
+        self.client.post(
+            "/api/v1/auth/change-password",
+            json={"current_password": "NewAdminPassword123!", "new_password": "Password123!"},
+            headers={"Authorization": f"Bearer {temp_tok}"}
+        )
+
+    def test_13_token_rotation_preserves_token_version(self):
+        """Refreshed tokens preserve authoritative token_version and pass authentication."""
+        resp = self.client.post("/api/v1/auth/login", json={
+            "username_or_email": "accountant",
+            "password": "Password123!"
+        })
+        self.assertEqual(resp.status_code, 200)
+        raw_refresh = resp.cookies.get("refresh_token")
+
+        rot_resp = self.client.post("/api/v1/auth/refresh", json={"refresh_token": raw_refresh})
+        self.assertEqual(rot_resp.status_code, 200)
+        new_access = rot_resp.json()["access_token"]
+
+        # Verify access token works with get_current_user
+        me_resp = self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {new_access}"})
+        self.assertEqual(me_resp.status_code, 200)
+        self.assertEqual(me_resp.json()["username"], "accountant")
+
+    def test_14_role_switch_preserves_token_version(self):
+        """Role switch issues access token with authoritative token_version that passes authentication."""
+        # Assign secondary role to warden so they have 2 roles
+        with get_db_connection() as conn:
+            w_user = conn.execute("SELECT id FROM users WHERE username = 'warden'").fetchone()
+            r_row = conn.execute("SELECT id FROM roles WHERE name = 'assistant_warden'").fetchone()
+            conn.execute("INSERT OR IGNORE INTO user_roles (user_id, role_id, status) VALUES (?, ?, 'Active');", (w_user["id"], r_row["id"]))
+            conn.commit()
+
+        login_resp = self.client.post("/api/v1/auth/login", json={
+            "username_or_email": "warden",
+            "password": "Password123!"
+        })
+        self.assertEqual(login_resp.status_code, 200)
+        token = login_resp.json()["access_token"]
+
+        # Switch role
+        switch_resp = self.client.post(
+            "/api/v1/auth/switch-role",
+            json={"role": "assistant_warden"},
+            headers={"Authorization": f"Bearer {token}"}
+        )
+        self.assertEqual(switch_resp.status_code, 200)
+        switched_token = switch_resp.json()["access_token"]
+
+        # Verify switched token works
+        me_resp = self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {switched_token}"})
+        self.assertEqual(me_resp.status_code, 200)
+        self.assertEqual(me_resp.json()["active_role"], "assistant_warden")
+
+    def test_15_archived_account_rejected_at_login_and_token_eval(self):
+        """Archived accounts are rejected at login and active tokens are immediately invalidated."""
+        with get_db_connection() as conn:
+            user = conn.execute("SELECT id FROM users WHERE username = 'security'").fetchone()
+            user_id = user["id"]
+
+        resp = self.client.post("/api/v1/auth/login", json={
+            "username_or_email": "security",
+            "password": "Password123!"
+        })
+        self.assertEqual(resp.status_code, 200)
+        tok = resp.json()["access_token"]
+
+        # Archive account via admin status update
+        admin_resp = self.client.post("/api/v1/auth/login", json={
+            "username_or_email": "superadmin",
+            "password": "Password123!"
+        })
+        adm_tok = admin_resp.json()["access_token"]
+
+        put_resp = self.client.put(
+            f"/api/v1/admin/users/{user_id}/status",
+            json={"account_status": "Archived", "reason": "Student graduated / archived record"},
+            headers={"Authorization": f"Bearer {adm_tok}"}
+        )
+        self.assertEqual(put_resp.status_code, 200)
+
+        # Token must now be rejected
+        chk = self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {tok}"})
+        self.assertEqual(chk.status_code, 401)
+
+        # Login must be rejected
+        log_chk = self.client.post("/api/v1/auth/login", json={
+            "username_or_email": "security",
+            "password": "Password123!"
+        })
+        self.assertEqual(log_chk.status_code, 401)
+
+        # Restore
+        self.client.put(
+            f"/api/v1/admin/users/{user_id}/status",
+            json={"account_status": "Active", "reason": "Restoring test user"},
+            headers={"Authorization": f"Bearer {adm_tok}"}
+        )
+
+    def test_16_concurrent_requests_during_revocation(self):
+        """Concurrent requests during token_version revocation fail deterministically."""
+        import concurrent.futures
+
+        login_resp = self.client.post("/api/v1/auth/login", json={
+            "username_or_email": "superadmin",
+            "password": "Password123!"
+        })
+        token = login_resp.json()["access_token"]
+        user_id = login_resp.json()["user"]["id"]
+
+        def send_me():
+            return self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code
+
+        # Run 5 parallel requests before revocation
+        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
+            pre_results = list(executor.map(lambda _: send_me(), range(5)))
+        self.assertEqual(pre_results, [200, 200, 200, 200, 200])
+
+        # Revoke user sessions
+        AuthService.revoke_user_sessions(user_id)
+
+        # Run 5 parallel requests after revocation
+        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
+            post_results = list(executor.map(lambda _: send_me(), range(5)))
+        self.assertEqual(post_results, [401, 401, 401, 401, 401])
+
+
 if __name__ == "__main__":
     unittest.main()

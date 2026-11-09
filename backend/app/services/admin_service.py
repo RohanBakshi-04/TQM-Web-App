@@ -362,12 +362,12 @@ class AdminService:
                 UPDATE users
                 SET is_active = ?, account_status = ?, status_reason = ?,
                     status_updated_at = ?, status_updated_by_user_id = ?,
-                    token_version = CASE WHEN ? IN ('Suspended', 'Deactivated', 'Locked') THEN token_version + 1 ELSE token_version END,
+                    token_version = CASE WHEN ? IN ('Suspended', 'Deactivated', 'Locked', 'Archived') THEN token_version + 1 ELSE token_version END,
                     updated_at = ?
                 WHERE id = ?;
             """, (is_active_val, acc_status, payload.reason, now, actor_id, acc_status, now, user_id))
 
-            if acc_status in ("Suspended", "Deactivated", "Locked"):
+            if acc_status in ("Suspended", "Deactivated", "Locked", "Archived"):
                 cursor.execute("UPDATE refresh_tokens SET is_revoked = 1 WHERE user_id = ?;", (user_id,))
 
             cursor.execute("""
@@ -470,7 +470,7 @@ class AdminService:
 
             cursor.execute("""
                 UPDATE users
-                SET password_hash = ?, salt = ?, failed_login_attempts = 0, locked_until = NULL, updated_at = ?
+                SET password_hash = ?, salt = ?, failed_login_attempts = 0, locked_until = NULL, token_version = token_version + 1, updated_at = ?
                 WHERE id = ?;
             """, (hashed_pw, salt, now, user_id))
 

@@ -102,11 +102,11 @@ class AuthService:
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Your account has been suspended by administration. Access denied."
                 )
-            elif acc_status == "Deactivated":
-                cls._log_login(conn, user["id"], username_or_email, ip_address, user_agent, "BLOCKED", "Account deactivated")
+            elif acc_status in ("Deactivated", "Archived"):
+                cls._log_login(conn, user["id"], username_or_email, ip_address, user_agent, "BLOCKED", f"Account {acc_status.lower()}")
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Your account has been deactivated. Contact administration."
+                    detail=f"Your account has been {acc_status.lower()}. Contact administration."
                 )
             elif acc_status == "Locked":
                 cls._log_login(conn, user["id"], username_or_email, ip_address, user_agent, "BLOCKED", "Account administratively locked")
@@ -349,13 +349,19 @@ class AuthService:
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token expired.")
 
             # Load user details
-            cursor.execute("SELECT id, username, email, first_name, last_name, phone, is_active, linked_student_id, linked_hostel_id, staff_id FROM users WHERE id = ?;", (token_row["user_id"],))
+            cursor.execute("SELECT id, username, email, first_name, last_name, phone, is_active, account_status, token_version, linked_student_id, linked_hostel_id, staff_id FROM users WHERE id = ?;", (token_row["user_id"],))
             user = cursor.fetchone()
-            if not user or not user["is_active"]:
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account inactive.")
+            if not user:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account not found.")
+
+            acc_status = user["account_status"] if "account_status" in user.keys() and user["account_status"] else ("Active" if user["is_active"] else "Deactivated")
+            if acc_status in ("Suspended", "Deactivated", "Locked", "Archived") or not user["is_active"]:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=f"User account {acc_status.lower()}.")
 
             # Generate new pair
             roles, permissions = cls.get_user_roles_and_permissions(conn, user["id"])
+            user_tok_ver = user["token_version"] if "token_version" in user.keys() and user["token_version"] is not None else 1
+
             # Resolve unique student_id if student
             resolved_student_id = None
             if user["linked_student_id"]:
@@ -379,7 +385,9 @@ class AuthService:
                 "linked_student_id": user["linked_student_id"],
                 "linked_hostel_id": user["linked_hostel_id"],
                 "staff_id": staff_id_val,
-                "student_id": resolved_student_id
+                "student_id": resolved_student_id,
+                "account_status": acc_status,
+                "token_version": user_tok_ver
             }
 
             raw_new_refresh, new_token_hash, new_expires_at = create_refresh_token(user["id"])
@@ -387,6 +395,8 @@ class AuthService:
                 "sub": user["username"],
                 "user_id": user["id"],
                 "roles": roles,
+                "active_role": roles[0] if roles else "student",
+                "token_version": user_tok_ver,
                 "linked_student_id": user["linked_student_id"],
                 "linked_hostel_id": user["linked_hostel_id"]
             })
@@ -531,8 +541,11 @@ class AuthService:
 
             # Revoke all active sessions
             cursor.execute("UPDATE refresh_tokens SET is_revoked = 1 WHERE user_id = ?;", (user_id,))
+            cursor.execute("SELECT token_version FROM users WHERE id = ?;", (user_id,))
+            ver_row = cursor.fetchone()
+            new_ver = ver_row["token_version"] if ver_row and "token_version" in ver_row.keys() else 1
             conn.commit()
-            return True
+            return new_ver
         finally:
             if should_close:
                 conn.close()
@@ -649,9 +662,13 @@ class AuthService:
         conn = get_db_connection()
         try:
             cursor = conn.cursor()
-            cursor.execute("SELECT id, username, is_active FROM users WHERE id = ?;", (user_id,))
+            cursor.execute("SELECT id, username, is_active, account_status, token_version, linked_student_id, linked_hostel_id FROM users WHERE id = ?;", (user_id,))
             user_row = cursor.fetchone()
-            if not user_row or not user_row["is_active"]:
+            if not user_row:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account not found.")
+
+            acc_status = user_row["account_status"] if "account_status" in user_row.keys() and user_row["account_status"] else ("Active" if user_row["is_active"] else "Deactivated")
+            if acc_status in ("Suspended", "Deactivated", "Locked", "Archived") or not user_row["is_active"]:
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account not found or inactive.")
 
             roles, all_permissions = cls.get_user_roles_and_permissions(conn, user_id)
@@ -705,13 +722,17 @@ class AuthService:
             role_code = (r_code_row["code"] if (r_code_row and r_code_row["code"])
                          else ROLE_METADATA.get(canonical_target, {}).get("code", canonical_target.upper()))
 
-            # Issue new token with updated active_role
+            # Issue new token with updated active_role and authoritative token_version
+            user_tok_ver = user_row["token_version"] if "token_version" in user_row.keys() and user_row["token_version"] is not None else 1
             token_payload = {
                 "sub": user_row["username"],
                 "user_id": user_id,
                 "roles": roles,
                 "active_role": canonical_target,
-                "role_code": role_code
+                "role_code": role_code,
+                "token_version": user_tok_ver,
+                "linked_student_id": user_row["linked_student_id"] if "linked_student_id" in user_row.keys() else None,
+                "linked_hostel_id": user_row["linked_hostel_id"] if "linked_hostel_id" in user_row.keys() else None
             }
             new_access_token = create_access_token(token_payload)
 

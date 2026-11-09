@@ -3581,7 +3581,7 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
                 CREATE TABLE IF NOT EXISTS user_scope_assignments (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     user_id INTEGER NOT NULL,
-                    scope_type TEXT NOT NULL CHECK(scope_type IN ('hostel', 'block', 'gate', 'financial', 'global')),
+                    scope_type TEXT NOT NULL CHECK(scope_type IN ('institution', 'campus', 'hostel', 'block', 'floor', 'department', 'record', 'gate', 'financial', 'global')),
                     scope_id TEXT NOT NULL,
                     assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
@@ -4641,7 +4641,7 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             cursor.execute("UPDATE user_roles SET status = 'Active' WHERE status IS NULL OR status = '';")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_user_roles_status ON user_roles(user_id, role_id, status);")
 
-            # 6. Extend user_scope_assignments table for 7-tier data scopes
+            # 6. Extend user_scope_assignments table for 7-tier data scopes and rebuild if CHECK constraint is outdated
             cursor.execute("PRAGMA table_info(user_scope_assignments);")
             usa_cols = {col[1] for col in cursor.fetchall()}
             if "status" not in usa_cols:
@@ -4652,6 +4652,35 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
                 cursor.execute("ALTER TABLE user_scope_assignments ADD COLUMN valid_until TIMESTAMP;")
             if "notes" not in usa_cols:
                 cursor.execute("ALTER TABLE user_scope_assignments ADD COLUMN notes TEXT;")
+
+            cursor.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='user_scope_assignments';")
+            usa_sql_row = cursor.fetchone()
+            if usa_sql_row and usa_sql_row[0] and "'institution'" not in usa_sql_row[0]:
+                cursor.execute("""
+                    CREATE TABLE user_scope_assignments_rebuilt (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        user_id INTEGER NOT NULL,
+                        scope_type TEXT NOT NULL CHECK(scope_type IN ('institution', 'campus', 'hostel', 'block', 'floor', 'department', 'record', 'gate', 'financial', 'global')),
+                        scope_id TEXT NOT NULL,
+                        assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        status TEXT DEFAULT 'Active',
+                        assigned_by_user_id INTEGER REFERENCES users(id),
+                        valid_until TIMESTAMP,
+                        notes TEXT,
+                        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                        UNIQUE(user_id, scope_type, scope_id)
+                    );
+                """)
+                cursor.execute("""
+                    INSERT INTO user_scope_assignments_rebuilt (id, user_id, scope_type, scope_id, assigned_at, status, assigned_by_user_id, valid_until, notes)
+                    SELECT id, user_id, scope_type, scope_id, assigned_at,
+                           COALESCE(status, 'Active'), assigned_by_user_id, valid_until, notes
+                    FROM user_scope_assignments;
+                """)
+                cursor.execute("DROP TABLE user_scope_assignments;")
+                cursor.execute("ALTER TABLE user_scope_assignments_rebuilt RENAME TO user_scope_assignments;")
+                cursor.execute("CREATE INDEX IF NOT EXISTS idx_user_scope_user ON user_scope_assignments(user_id);")
+                cursor.execute("CREATE INDEX IF NOT EXISTS idx_user_scope_lookup ON user_scope_assignments(scope_type, scope_id);")
 
             cursor.execute("UPDATE user_scope_assignments SET status = 'Active' WHERE status IS NULL OR status = '';")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_user_scopes_type ON user_scope_assignments(user_id, scope_type, status);")

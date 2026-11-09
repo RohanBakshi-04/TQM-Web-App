@@ -24,7 +24,7 @@ class DataScopeService:
     """Central authority for resolving, verifying, and enforcing the seven data scopes."""
 
     VALID_SCOPES = {
-        "institution", "campus", "hostel", "block", "floor", "department", "record"
+        "institution", "campus", "hostel", "block", "floor", "department", "record", "global"
     }
 
     @classmethod
@@ -79,6 +79,15 @@ class DataScopeService:
 
         user_id = current_user.get("user_id") or current_user.get("id")
         user_scopes = current_user.get("user_scopes", [])
+
+        # Global Scope
+        if scope_type == "global":
+            if norm_active != "super_admin" and role_code != "SUPER_ADMIN":
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Security Violation: Super Administrator authority required for global scope."
+                )
+            return
 
         # Tier 1: Institution Scope
         if scope_type == "institution":
@@ -264,7 +273,7 @@ class DataScopeService:
             if norm_active in ("institutional_admin", "hostel_admin"):
                 return
             # Record level requires caller to provide resource ownership context
-            if str(scope_id) != str(user_id):
+            if scope_id is None or str(scope_id) != str(user_id):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Security Violation: You are not authorized to access or mutate this private record."
