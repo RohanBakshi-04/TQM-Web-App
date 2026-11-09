@@ -431,6 +431,49 @@ document.addEventListener("alpine:init", () => {
         dashboardsList: [],
         departmentsLoading: false,
         dashboardsLoading: false,
+
+        // SA-03 & SA-04 Department Management & Operations State
+        deptSubTab: 'overview', // 'overview' | 'registry' | 'hierarchy' | 'roster' | 'tasks' | 'approvals' | 'servicedesk' | 'resources' | 'comms'
+        selectedDepartmentId: null,
+        selectedDepartment: null,
+        deptAnalyticsSummary: null,
+        deptHierarchyTree: [],
+        deptCockpitSummary: null,
+        deptStaffList: [],
+        deptLeadershipList: [],
+        deptResponsibilitiesList: [],
+        deptTasksList: [],
+        deptApprovalsList: [],
+        deptRequestsList: [],
+        deptAnnouncementsList: [],
+        deptResourcesList: [],
+        deptDocumentsList: [],
+        deptSLAPoliciesList: [],
+        deptSuiteLoading: false,
+
+        // Modals & Form States
+        deptCreateModalOpen: false,
+        deptNewForm: { code: '', name: '', category: 'Administrative', parent_department_id: null, contact_email: '', contact_phone: '', physical_location: '', budget_code: '', annual_budget: 0 },
+        deptStatusModalOpen: false,
+        deptStatusTarget: { id: null, name: '', status: 'Active' },
+        deptTransferModalOpen: false,
+        deptTransferForm: { user_id: null, user_name: '', source_department_id: null, target_department_id: null, new_designation: '', transfer_reason: '', keep_secondary: false },
+        deptTaskModalOpen: false,
+        deptTaskForm: { title: '', description: '', priority: 'Medium', category: 'General', due_date: '', assigned_user_id: null },
+        deptApprovalModalOpen: false,
+        deptApprovalForm: { workflow_type: 'Budget_Expenditure', entity_type: 'Asset', entity_id: '', title: '', description: '', amount: 0 },
+        deptApprovalActionModalOpen: false,
+        deptApprovalActionTarget: { id: null, approval_number: '', title: '', requested_by_name: '', requested_by: null },
+        deptApprovalDecisionForm: { status: 'Approved', comments: '' },
+        deptRequestModalOpen: false,
+        deptRequestForm: { target_department_id: null, category: 'Maintenance', title: '', description: '', priority: 'Medium' },
+        deptRequestResolveModalOpen: false,
+        deptRequestResolveTarget: { id: null, request_number: '', title: '' },
+        deptRequestResolveForm: { status: 'Resolved', resolution_notes: '', satisfaction_score: 5 },
+        deptResourceModalOpen: false,
+        deptResourceForm: { resource_type: 'Equipment', resource_name: '', serial_number: '', condition_status: 'Operational', location_details: '' },
+        deptAnnouncementModalOpen: false,
+        deptAnnouncementForm: { title: '', content: '', priority: 'Normal', is_pinned: false },
         activeDashboardGroup: "DASHBOARD_01",
         activeTradeFilter: "all", // "all" | "electrical" | "plumbing" | "carpentry" | "general"
         activeFinanceScope: "all", // "all" | "invoices" | "cashier" | "collections" | "refunds"
@@ -1319,11 +1362,226 @@ selectPreset(preset) {
         async loadAdminDepartments() {
             this.departmentsLoading = true;
             try {
-                this.departmentsList = await window.API.getDepartments();
+                const [depts, analytics] = await Promise.all([
+                    window.API.getDepartmentsRegistry().catch(() => []),
+                    window.API.getDepartmentAnalyticsSummary().catch(() => null)
+                ]);
+                this.departmentsList = depts || [];
+                this.deptAnalyticsSummary = analytics;
+                if (!this.selectedDepartmentId && this.departmentsList.length > 0) {
+                    this.selectedDepartmentId = this.departmentsList[0].id;
+                }
+                await this.loadDepartmentSuite();
             } catch (err) {
+                console.warn("Departments load error:", err.message);
                 this.departmentsList = [];
             } finally {
                 this.departmentsLoading = false;
+            }
+        },
+
+        async selectDepartment(deptId) {
+            this.selectedDepartmentId = deptId;
+            await this.loadDepartmentSuite();
+        },
+
+        async loadDepartmentSuite() {
+            if (!this.selectedDepartmentId) return;
+            this.deptSuiteLoading = true;
+            try {
+                this.selectedDepartment = this.departmentsList.find(d => d.id === this.selectedDepartmentId) || null;
+                const deptId = this.selectedDepartmentId;
+                const [summary, tasks, approvals, requests, staff, leadership, resp, resources, announcements, docs] = await Promise.all([
+                    window.API.getDepartmentOperationsSummary(deptId).catch(() => null),
+                    window.API.getDepartmentTasks(deptId).catch(() => ({ tasks: [] })),
+                    window.API.getDepartmentApprovals(deptId).catch(() => ({ approvals: [] })),
+                    window.API.getDepartmentRequests(deptId).catch(() => ({ requests: [] })),
+                    window.API.getDepartmentStaff(deptId).catch(() => []),
+                    window.API.getDepartmentLeadership(deptId).catch(() => []),
+                    window.API.getDepartmentResponsibilities(deptId).catch(() => []),
+                    window.API.getDepartmentResources(deptId).catch(() => []),
+                    window.API.getDepartmentAnnouncements(deptId).catch(() => []),
+                    window.API.getDepartmentDocuments(deptId).catch(() => [])
+                ]);
+                this.deptCockpitSummary = summary;
+                this.deptTasksList = (tasks && tasks.tasks) || [];
+                this.deptApprovalsList = (approvals && approvals.approvals) || [];
+                this.deptRequestsList = (requests && requests.requests) || [];
+                this.deptStaffList = staff || [];
+                this.deptLeadershipList = leadership || [];
+                this.deptResponsibilitiesList = resp || [];
+                this.deptResourcesList = resources || [];
+                this.deptAnnouncementsList = announcements || [];
+                this.deptDocumentsList = docs || [];
+
+                if (this.deptSubTab === 'hierarchy') {
+                    this.deptHierarchyTree = await window.API.getDepartmentHierarchyTree().catch(() => []);
+                }
+            } catch (err) {
+                console.warn("Dept suite load error:", err.message);
+            } finally {
+                this.deptSuiteLoading = false;
+            }
+        },
+
+        async handleCreateDepartmentAction() {
+            try {
+                await window.API.createDepartment(this.deptNewForm);
+                this.showToast("Department created successfully!", "success");
+                this.deptCreateModalOpen = false;
+                this.deptNewForm = { code: '', name: '', category: 'Administrative', parent_department_id: null, contact_email: '', contact_phone: '', physical_location: '', budget_code: '', annual_budget: 0 };
+                await this.loadAdminDepartments();
+            } catch (err) {
+                this.showToast(`Creation error: ${err.message}`, "error");
+            }
+        },
+
+        async handleUpdateDepartmentStatusAction() {
+            try {
+                await window.API.updateDepartmentStatus(this.deptStatusTarget.id, this.deptStatusTarget.status);
+                this.showToast(`Department status updated to ${this.deptStatusTarget.status}!`, "success");
+                this.deptStatusModalOpen = false;
+                await this.loadAdminDepartments();
+            } catch (err) {
+                this.showToast(`Status update blocked: ${err.message}`, "error");
+            }
+        },
+
+        async handleTransferStaffAction() {
+            try {
+                const { user_id, source_department_id, target_department_id, new_designation, transfer_reason, keep_secondary } = this.deptTransferForm;
+                await window.API.transferDepartmentStaff(source_department_id, user_id, {
+                    target_department_id: parseInt(target_department_id),
+                    new_designation,
+                    transfer_reason,
+                    keep_secondary_in_origin: keep_secondary
+                });
+                this.showToast("Staff transferred successfully!", "success");
+                this.deptTransferModalOpen = false;
+                await this.loadDepartmentSuite();
+            } catch (err) {
+                this.showToast(`Transfer error: ${err.message}`, "error");
+            }
+        },
+
+        async handleCreateTaskAction() {
+            try {
+                const payload = { ...this.deptTaskForm };
+                if (payload.assigned_user_id) payload.assigned_user_id = parseInt(payload.assigned_user_id);
+                else delete payload.assigned_user_id;
+                if (!payload.due_date) delete payload.due_date;
+                await window.API.createDepartmentTask(this.selectedDepartmentId, payload);
+                this.showToast("Operational task registered!", "success");
+                this.deptTaskModalOpen = false;
+                this.deptTaskForm = { title: '', description: '', priority: 'Medium', category: 'General', due_date: '', assigned_user_id: null };
+                await this.loadDepartmentSuite();
+            } catch (err) {
+                this.showToast(`Task error: ${err.message}`, "error");
+            }
+        },
+
+        async handleUpdateTaskStatusAction(taskId, status) {
+            try {
+                await window.API.updateDepartmentTask(taskId, { status });
+                this.showToast(`Task transitioned to ${status}!`, "success");
+                await this.loadDepartmentSuite();
+            } catch (err) {
+                this.showToast(`Task update error: ${err.message}`, "error");
+            }
+        },
+
+        async handleCreateApprovalAction() {
+            try {
+                const payload = { ...this.deptApprovalForm, amount: parseFloat(this.deptApprovalForm.amount || 0) };
+                await window.API.createDepartmentApproval(this.selectedDepartmentId, payload);
+                this.showToast("Workflow approval submitted!", "success");
+                this.deptApprovalModalOpen = false;
+                this.deptApprovalForm = { workflow_type: 'Budget_Expenditure', entity_type: 'Asset', entity_id: '', title: '', description: '', amount: 0 };
+                await this.loadDepartmentSuite();
+            } catch (err) {
+                this.showToast(`Approval error: ${err.message}`, "error");
+            }
+        },
+
+        openApprovalDecisionModal(app) {
+            this.deptApprovalActionTarget = { ...app };
+            this.deptApprovalDecisionForm = { status: 'Approved', comments: '' };
+            this.deptApprovalActionModalOpen = true;
+        },
+
+        async handleActionApprovalDecision() {
+            try {
+                await window.API.actionDepartmentApproval(
+                    this.deptApprovalActionTarget.id,
+                    this.deptApprovalDecisionForm.status,
+                    this.deptApprovalDecisionForm.comments
+                );
+                this.showToast(`Approval request ${this.deptApprovalDecisionForm.status}!`, "success");
+                this.deptApprovalActionModalOpen = false;
+                await this.loadDepartmentSuite();
+            } catch (err) {
+                this.showToast(`Approval action rejected: ${err.message}`, "error");
+            }
+        },
+
+        async handleCreateRequestAction() {
+            try {
+                const payload = {
+                    ...this.deptRequestForm,
+                    target_department_id: parseInt(this.deptRequestForm.target_department_id)
+                };
+                await window.API.createDepartmentRequest(this.selectedDepartmentId, payload);
+                this.showToast("Service desk request submitted!", "success");
+                this.deptRequestModalOpen = false;
+                this.deptRequestForm = { target_department_id: null, category: 'Maintenance', title: '', description: '', priority: 'Medium' };
+                await this.loadDepartmentSuite();
+            } catch (err) {
+                this.showToast(`Request error: ${err.message}`, "error");
+            }
+        },
+
+        openResolveRequestModal(req) {
+            this.deptRequestResolveTarget = { ...req };
+            this.deptRequestResolveForm = { status: 'Resolved', resolution_notes: '', satisfaction_score: 5 };
+            this.deptRequestResolveModalOpen = true;
+        },
+
+        async handleResolveRequestAction() {
+            try {
+                await window.API.updateDepartmentRequest(this.deptRequestResolveTarget.id, {
+                    status: this.deptRequestResolveForm.status,
+                    resolution_summary: this.deptRequestResolveForm.resolution_notes,
+                    satisfaction_score: parseInt(this.deptRequestResolveForm.satisfaction_score)
+                });
+                this.showToast("Service request resolved!", "success");
+                this.deptRequestResolveModalOpen = false;
+                await this.loadDepartmentSuite();
+            } catch (err) {
+                this.showToast(`Resolution error: ${err.message}`, "error");
+            }
+        },
+
+        async handleCreateResourceAction() {
+            try {
+                await window.API.createDepartmentResource(this.selectedDepartmentId, this.deptResourceForm);
+                this.showToast("Physical asset registered!", "success");
+                this.deptResourceModalOpen = false;
+                this.deptResourceForm = { resource_type: 'Equipment', resource_name: '', serial_number: '', condition_status: 'Operational', location_details: '' };
+                await this.loadDepartmentSuite();
+            } catch (err) {
+                this.showToast(`Resource error: ${err.message}`, "error");
+            }
+        },
+
+        async handleCreateAnnouncementAction() {
+            try {
+                await window.API.createDepartmentAnnouncement(this.selectedDepartmentId, this.deptAnnouncementForm);
+                this.showToast("Announcement broadcasted!", "success");
+                this.deptAnnouncementModalOpen = false;
+                this.deptAnnouncementForm = { title: '', content: '', priority: 'Normal', is_pinned: false };
+                await this.loadDepartmentSuite();
+            } catch (err) {
+                this.showToast(`Announcement error: ${err.message}`, "error");
             }
         },
 

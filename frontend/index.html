@@ -9040,42 +9040,709 @@
                         </div>
                     </div>
 
-                    <!-- SUBTAB 6: ENTERPRISE DEPARTMENTS (17) -->
+                    <!-- SUBTAB 6: ENTERPRISE DEPARTMENTS & OPERATIONS (SA-03 & SA-04) -->
                     <div x-show="adminTab === 'departments'" class="space-y-6">
-                        <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                            <div>
-                                <h3 class="font-extrabold text-base text-slate-900 dark:text-white flex items-center space-x-2">
-                                    <i class="fa-solid fa-sitemap text-brand-600 dark:text-brand-400"></i>
-                                    <span>Enterprise Department Hierarchy (17 Departments)</span>
-                                </h3>
-                                <p class="text-xs text-slate-500 mt-1">Canonical institutional organizational divisions with automated member scoping and RBAC authorization boundaries</p>
+                        <!-- Top Department Command Center Banner -->
+                        <div class="bg-gradient-to-r from-slate-900 via-brand-950 to-indigo-950 rounded-3xl p-6 text-white shadow-xl relative overflow-hidden">
+                            <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+                                <div>
+                                    <div class="flex items-center space-x-3 mb-2">
+                                        <span class="px-3 py-1 rounded-full text-xs font-black bg-white/20 text-white tracking-wider uppercase backdrop-blur-md"
+                                              x-text="selectedDepartment ? selectedDepartment.code : 'DEPT-OVERVIEW'"></span>
+                                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 flex items-center gap-1.5">
+                                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                            <span x-text="selectedDepartment ? selectedDepartment.status : 'Operational'"></span>
+                                        </span>
+                                    </div>
+                                    <h2 class="text-2xl font-black tracking-tight"
+                                        x-text="selectedDepartment ? selectedDepartment.name : 'Enterprise Department Operations Cockpit'"></h2>
+                                    <p class="text-xs text-white/70 mt-1 max-w-2xl">
+                                        SA-03 & SA-04 Institutional Command & Control: Unified organizational hierarchy, staff rostering, cross-department transfers, Maker-Checker multi-tier approvals, action items, and inter-department SLA service desk.
+                                    </p>
+                                </div>
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                    <div class="bg-white/10 backdrop-blur-md rounded-2xl p-3 border border-white/10 text-center">
+                                        <div class="text-[10px] text-white/70 font-semibold uppercase">Departments</div>
+                                        <div class="text-xl font-black mt-0.5" x-text="deptAnalyticsSummary ? deptAnalyticsSummary.active_departments : departmentsList.length"></div>
+                                    </div>
+                                    <div class="bg-white/10 backdrop-blur-md rounded-2xl p-3 border border-white/10 text-center">
+                                        <div class="text-[10px] text-white/70 font-semibold uppercase">Open Tasks</div>
+                                        <div class="text-xl font-black text-amber-300 mt-0.5" x-text="deptCockpitSummary ? deptCockpitSummary.open_tasks : 0"></div>
+                                    </div>
+                                    <div class="bg-white/10 backdrop-blur-md rounded-2xl p-3 border border-white/10 text-center">
+                                        <div class="text-[10px] text-white/70 font-semibold uppercase">Approvals</div>
+                                        <div class="text-xl font-black text-rose-300 mt-0.5" x-text="deptCockpitSummary ? deptCockpitSummary.pending_approvals : 0"></div>
+                                    </div>
+                                    <div class="bg-white/10 backdrop-blur-md rounded-2xl p-3 border border-white/10 text-center">
+                                        <div class="text-[10px] text-white/70 font-semibold uppercase">Desk Tickets</div>
+                                        <div class="text-xl font-black text-cyan-300 mt-0.5" x-text="deptCockpitSummary ? deptCockpitSummary.open_requests : 0"></div>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="flex items-center space-x-2">
-                                <button type="button" @click="loadAdminDepartments()" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-200 transition">
-                                    <i class="fa-solid fa-rotate mr-1"></i> Refresh
-                                </button>
+
+                            <!-- Department Selector & Global Actions -->
+                            <div class="mt-6 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
+                                <div class="flex items-center space-x-3">
+                                    <label class="text-xs font-bold text-white/80">Active Department:</label>
+                                    <select x-model.number="selectedDepartmentId" @change="selectDepartment(parseInt($event.target.value))"
+                                            class="bg-white/10 text-white text-xs font-semibold rounded-xl px-3 py-2 border border-white/20 focus:outline-none focus:ring-2 focus:ring-brand-400">
+                                        <template x-for="d in departmentsList" :key="d.id">
+                                            <option :value="d.id" x-text="d.name + ' (' + d.code + ')'" class="text-slate-900 bg-white"></option>
+                                        </template>
+                                    </select>
+                                </div>
+                                <div class="flex items-center space-x-2">
+                                    <button type="button" @click="deptCreateModalOpen = true"
+                                            class="px-3.5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                                        <i class="fa-solid fa-plus"></i> New Department
+                                    </button>
+                                    <button type="button" @click="loadAdminDepartments()"
+                                            class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold backdrop-blur-md transition flex items-center gap-1.5">
+                                        <i class="fa-solid fa-rotate"></i> Refresh
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
-                        <!-- Department Cards Grid -->
-                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                            <template x-for="dept in departmentsList" :key="dept.code">
-                                <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover-card-elevation flex flex-col justify-between space-y-4">
-                                    <div>
-                                        <div class="flex items-center justify-between">
-                                            <span class="px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold bg-brand-50 dark:bg-brand-950 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800" x-text="dept.code"></span>
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">Active</span>
-                                        </div>
-                                        <h4 class="font-extrabold text-slate-900 dark:text-white text-sm mt-3" x-text="dept.name"></h4>
-                                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2" x-text="dept.description"></p>
+                        <!-- Department Functional Subtabs -->
+                        <div class="flex items-center space-x-2 overflow-x-auto pb-2 border-b border-slate-200 dark:border-slate-800">
+                            <button type="button" @click="deptSubTab = 'overview'"
+                                    :class="deptSubTab === 'overview' ? 'bg-brand-900 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 whitespace-nowrap">
+                                <i class="fa-solid fa-chart-pie"></i>
+                                <span>Cockpit Overview</span>
+                            </button>
+                            <button type="button" @click="deptSubTab = 'registry'"
+                                    :class="deptSubTab === 'registry' ? 'bg-brand-900 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 whitespace-nowrap">
+                                <i class="fa-solid fa-building-columns"></i>
+                                <span>Department Registry</span>
+                            </button>
+                            <button type="button" @click="deptSubTab = 'roster'"
+                                    :class="deptSubTab === 'roster' ? 'bg-brand-900 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 whitespace-nowrap">
+                                <i class="fa-solid fa-users"></i>
+                                <span>Staff Roster & Transfers</span>
+                            </button>
+                            <button type="button" @click="deptSubTab = 'tasks'"
+                                    :class="deptSubTab === 'tasks' ? 'bg-brand-900 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 whitespace-nowrap">
+                                <i class="fa-solid fa-list-check"></i>
+                                <span>Action Tasks</span>
+                            </button>
+                            <button type="button" @click="deptSubTab = 'approvals'"
+                                    :class="deptSubTab === 'approvals' ? 'bg-brand-900 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 whitespace-nowrap">
+                                <i class="fa-solid fa-signature"></i>
+                                <span>Maker-Checker Approvals</span>
+                            </button>
+                            <button type="button" @click="deptSubTab = 'servicedesk'"
+                                    :class="deptSubTab === 'servicedesk' ? 'bg-brand-900 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 whitespace-nowrap">
+                                <i class="fa-solid fa-headset"></i>
+                                <span>Inter-Dept Service Desk</span>
+                            </button>
+                            <button type="button" @click="deptSubTab = 'resources'"
+                                    :class="deptSubTab === 'resources' ? 'bg-brand-900 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 whitespace-nowrap">
+                                <i class="fa-solid fa-boxes-stacked"></i>
+                                <span>Physical Assets</span>
+                            </button>
+                            <button type="button" @click="deptSubTab = 'comms'"
+                                    :class="deptSubTab === 'comms' ? 'bg-brand-900 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 whitespace-nowrap">
+                                <i class="fa-solid fa-bullhorn"></i>
+                                <span>Notices & SOPs</span>
+                            </button>
+                        </div>
+
+                        <!-- 1. COCKPIT OVERVIEW SUBTAB -->
+                        <div x-show="deptSubTab === 'overview'" class="space-y-6">
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                <!-- Department Profile Card -->
+                                <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                                    <div class="flex items-center justify-between">
+                                        <h4 class="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                                            <i class="fa-solid fa-id-card text-brand-600"></i> Department Details
+                                        </h4>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-50 dark:bg-brand-950 text-brand-700 dark:text-brand-300"
+                                              x-text="selectedDepartment ? selectedDepartment.category : 'General'"></span>
                                     </div>
-                                    <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-                                        <span class="text-slate-400">Department Head:</span>
-                                        <span class="font-semibold text-slate-700 dark:text-slate-300" x-text="dept.head_role || 'Executive Admin'"></span>
+                                    <div class="text-xs space-y-2 text-slate-600 dark:text-slate-400">
+                                        <div><span class="text-slate-400">Location:</span> <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="selectedDepartment ? (selectedDepartment.physical_location || 'Campus Center') : '-'"></span></div>
+                                        <div><span class="text-slate-400">Contact Email:</span> <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="selectedDepartment ? (selectedDepartment.contact_email || 'dept@uce.edu') : '-'"></span></div>
+                                        <div><span class="text-slate-400">Budget Code:</span> <span class="font-mono font-semibold text-slate-800 dark:text-slate-200" x-text="selectedDepartment ? (selectedDepartment.budget_code || 'N/A') : '-'"></span></div>
+                                        <div><span class="text-slate-400">Annual Budget:</span> <span class="font-semibold text-emerald-600" x-text="selectedDepartment ? ('₹' + (selectedDepartment.annual_budget || 0).toLocaleString()) : '₹0'"></span></div>
                                     </div>
                                 </div>
-                            </template>
+
+                                <!-- Current Leadership Card -->
+                                <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                                    <h4 class="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                                        <i class="fa-solid fa-user-tie text-brand-600"></i> Active Leadership
+                                    </h4>
+                                    <template x-if="deptLeadershipList && deptLeadershipList.length > 0">
+                                        <div class="space-y-3">
+                                            <template x-for="l in deptLeadershipList.slice(0, 2)" :key="l.id">
+                                                <div class="flex items-center space-x-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50">
+                                                    <div class="w-8 h-8 rounded-full bg-brand-100 dark:bg-brand-900 flex items-center justify-center text-xs font-bold text-brand-700">
+                                                        <i class="fa-solid fa-award"></i>
+                                                    </div>
+                                                    <div class="flex-1 text-xs">
+                                                        <div class="font-bold text-slate-900 dark:text-white" x-text="l.leader_name || 'Department Leader'"></div>
+                                                        <div class="text-[10px] text-slate-400" x-text="l.role_type + ' • Since ' + (l.start_date || '2026')"></div>
+                                                    </div>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </template>
+                                    <template x-if="!deptLeadershipList || deptLeadershipList.length === 0">
+                                        <p class="text-xs text-slate-400">No active leadership appointment recorded.</p>
+                                    </template>
+                                </div>
+
+                                <!-- Statutory Responsibilities Summary -->
+                                <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                                    <h4 class="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                                        <i class="fa-solid fa-clipboard-check text-brand-600"></i> Statutory Duties
+                                    </h4>
+                                    <div class="space-y-2 max-h-40 overflow-y-auto pr-1">
+                                        <template x-for="r in deptResponsibilitiesList" :key="r.id">
+                                            <div class="p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 text-xs">
+                                                <div class="font-semibold text-slate-800 dark:text-slate-200" x-text="r.duty_title"></div>
+                                                <div class="text-[10px] text-slate-400" x-text="'Owner: ' + (r.lead_owner_name || 'Designated Lead')"></div>
+                                            </div>
+                                        </template>
+                                        <template x-if="!deptResponsibilitiesList || deptResponsibilitiesList.length === 0">
+                                            <p class="text-xs text-slate-400">No statutory responsibilities mapped.</p>
+                                        </template>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
+
+                        <!-- 2. REGISTRY SUBTAB -->
+                        <div x-show="deptSubTab === 'registry'" class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                            <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                                <h4 class="font-bold text-sm text-slate-900 dark:text-white">Canonical Institutional Departments</h4>
+                                <span class="text-xs text-slate-400" x-text="departmentsList.length + ' Departments Registered'"></span>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                        <tr class="border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                                            <th class="p-3.5">Code</th>
+                                            <th class="p-3.5">Department Name</th>
+                                            <th class="p-3.5">Category</th>
+                                            <th class="p-3.5">Location</th>
+                                            <th class="p-3.5">Annual Budget</th>
+                                            <th class="p-3.5">Status</th>
+                                            <th class="p-3.5 text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <template x-for="dept in departmentsList" :key="dept.id">
+                                            <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition">
+                                                <td class="p-3.5 font-mono font-bold text-brand-600 dark:text-brand-400" x-text="dept.code"></td>
+                                                <td class="p-3.5 font-bold text-slate-900 dark:text-white" x-text="dept.name"></td>
+                                                <td class="p-3.5 text-slate-600 dark:text-slate-400" x-text="dept.category"></td>
+                                                <td class="p-3.5 text-slate-500" x-text="dept.physical_location || 'Campus Center'"></td>
+                                                <td class="p-3.5 font-semibold text-emerald-600" x-text="'₹' + (dept.annual_budget || 0).toLocaleString()"></td>
+                                                <td class="p-3.5">
+                                                    <span :class="dept.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'"
+                                                          class="px-2 py-0.5 rounded-full text-[10px] font-bold border" x-text="dept.status"></span>
+                                                </td>
+                                                <td class="p-3.5 text-right space-x-2">
+                                                    <button type="button" @click="selectDepartment(dept.id); deptSubTab = 'overview'"
+                                                            class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 font-semibold text-[11px] transition">
+                                                        Select
+                                                    </button>
+                                                    <button type="button" @click="deptStatusTarget = { id: dept.id, name: dept.name, status: dept.status === 'Active' ? 'Inactive' : 'Active' }; deptStatusModalOpen = true"
+                                                            class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 hover:bg-slate-50 font-semibold text-[11px] transition">
+                                                        Status
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 3. STAFF ROSTER & TRANSFERS SUBTAB -->
+                        <div x-show="deptSubTab === 'roster'" class="space-y-4">
+                            <div class="flex items-center justify-between">
+                                <h4 class="font-bold text-sm text-slate-900 dark:text-white" x-text="'Active Staff Roster — ' + (selectedDepartment ? selectedDepartment.name : '')"></h4>
+                                <span class="text-xs text-slate-400" x-text="deptStaffList.length + ' Staff Members'"></span>
+                            </div>
+                            <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                                <table class="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                        <tr class="border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                                            <th class="p-3.5">Employee Name</th>
+                                            <th class="p-3.5">Designation</th>
+                                            <th class="p-3.5">Role Type</th>
+                                            <th class="p-3.5">Assignment</th>
+                                            <th class="p-3.5">Status</th>
+                                            <th class="p-3.5 text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <template x-for="st in deptStaffList" :key="st.id">
+                                            <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition">
+                                                <td class="p-3.5 font-bold text-slate-900 dark:text-white" x-text="st.full_name || st.username"></td>
+                                                <td class="p-3.5 font-semibold text-slate-700 dark:text-slate-300" x-text="st.designation"></td>
+                                                <td class="p-3.5 text-slate-500" x-text="st.role_name || 'Staff'"></td>
+                                                <td class="p-3.5">
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200" x-text="st.assignment_type"></span>
+                                                </td>
+                                                <td class="p-3.5">
+                                                    <span :class="st.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'"
+                                                          class="px-2 py-0.5 rounded-full text-[10px] font-bold" x-text="st.status"></span>
+                                                </td>
+                                                <td class="p-3.5 text-right">
+                                                    <button type="button" @click="deptTransferForm = { user_id: st.user_id, user_name: st.full_name || st.username, source_department_id: selectedDepartmentId, target_department_id: '', new_designation: '', transfer_reason: '', keep_secondary: false }; deptTransferModalOpen = true"
+                                                            class="px-3 py-1 rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300 font-bold text-[11px] hover:bg-brand-100 transition">
+                                                        <i class="fa-solid fa-arrow-right-arrow-left mr-1"></i> Transfer
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                        <template x-if="!deptStaffList || deptStaffList.length === 0">
+                                            <tr>
+                                                <td colspan="6" class="p-6 text-center text-slate-400">No staff members currently assigned to this department.</td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 4. ACTION TASKS SUBTAB -->
+                        <div x-show="deptSubTab === 'tasks'" class="space-y-4">
+                            <div class="flex items-center justify-between">
+                                <h4 class="font-bold text-sm text-slate-900 dark:text-white">Department Action Items & Operational Tasks</h4>
+                                <button type="button" @click="deptTaskModalOpen = true"
+                                        class="px-3.5 py-1.5 rounded-xl bg-brand-900 text-white font-bold text-xs hover:bg-brand-800 transition flex items-center gap-1.5">
+                                    <i class="fa-solid fa-plus"></i> New Task
+                                </button>
+                            </div>
+                            <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                                <table class="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                        <tr class="border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                                            <th class="p-3.5">Task #</th>
+                                            <th class="p-3.5">Title</th>
+                                            <th class="p-3.5">Priority</th>
+                                            <th class="p-3.5">Assignee</th>
+                                            <th class="p-3.5">Due Date</th>
+                                            <th class="p-3.5">Status</th>
+                                            <th class="p-3.5 text-right">Transition</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <template x-for="t in deptTasksList" :key="t.id">
+                                            <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition">
+                                                <td class="p-3.5 font-mono font-bold text-brand-600" x-text="t.task_number"></td>
+                                                <td class="p-3.5">
+                                                    <div class="font-bold text-slate-900 dark:text-white" x-text="t.title"></div>
+                                                    <div class="text-[10px] text-slate-400 line-clamp-1" x-text="t.description"></div>
+                                                </td>
+                                                <td class="p-3.5">
+                                                    <span :class="t.priority === 'Urgent' ? 'bg-rose-50 text-rose-700' : (t.priority === 'High' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-700')"
+                                                          class="px-2 py-0.5 rounded-full text-[10px] font-bold" x-text="t.priority"></span>
+                                                </td>
+                                                <td class="p-3.5 text-slate-600 dark:text-slate-400" x-text="t.assigned_user_name || 'Unassigned'"></td>
+                                                <td class="p-3.5 text-slate-500" x-text="t.due_date || '-'"></td>
+                                                <td class="p-3.5">
+                                                    <span :class="t.status === 'Completed' ? 'bg-emerald-50 text-emerald-700' : (t.status === 'Overdue' ? 'bg-rose-100 text-rose-800 font-black' : 'bg-sky-50 text-sky-700')"
+                                                          class="px-2 py-0.5 rounded-full text-[10px] font-bold" x-text="t.status"></span>
+                                                </td>
+                                                <td class="p-3.5 text-right space-x-1">
+                                                    <button type="button" @click="handleUpdateTaskStatusAction(t.id, 'In_Progress')"
+                                                            x-show="t.status !== 'In_Progress' && t.status !== 'Completed'"
+                                                            class="px-2 py-0.5 rounded bg-sky-50 text-sky-700 hover:bg-sky-100 text-[10px] font-bold">Start</button>
+                                                    <button type="button" @click="handleUpdateTaskStatusAction(t.id, 'Completed')"
+                                                            x-show="t.status !== 'Completed'"
+                                                            class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[10px] font-bold">Complete</button>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                        <template x-if="!deptTasksList || deptTasksList.length === 0">
+                                            <tr>
+                                                <td colspan="7" class="p-6 text-center text-slate-400">No operational tasks recorded for this department.</td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 5. MAKER-CHECKER APPROVALS SUBTAB -->
+                        <div x-show="deptSubTab === 'approvals'" class="space-y-4">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <h4 class="font-bold text-sm text-slate-900 dark:text-white">Multi-Tier Maker-Checker Workflow Approvals</h4>
+                                    <p class="text-[11px] text-slate-400">Separation of Duties (SoD): Approvers cannot approve their own requests.</p>
+                                </div>
+                                <button type="button" @click="deptApprovalModalOpen = true"
+                                        class="px-3.5 py-1.5 rounded-xl bg-brand-900 text-white font-bold text-xs hover:bg-brand-800 transition flex items-center gap-1.5">
+                                    <i class="fa-solid fa-plus"></i> Submit Approval
+                                </button>
+                            </div>
+                            <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                                <table class="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                        <tr class="border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                                            <th class="p-3.5">Approval #</th>
+                                            <th class="p-3.5">Title</th>
+                                            <th class="p-3.5">Type</th>
+                                            <th class="p-3.5">Amount</th>
+                                            <th class="p-3.5">Requested By (Maker)</th>
+                                            <th class="p-3.5">Status</th>
+                                            <th class="p-3.5 text-right">Action (Checker)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <template x-for="a in deptApprovalsList" :key="a.id">
+                                            <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition">
+                                                <td class="p-3.5 font-mono font-bold text-indigo-600" x-text="a.approval_number"></td>
+                                                <td class="p-3.5 font-bold text-slate-900 dark:text-white" x-text="a.title"></td>
+                                                <td class="p-3.5 text-slate-500" x-text="a.workflow_type"></td>
+                                                <td class="p-3.5 font-semibold text-emerald-600" x-text="a.amount ? ('₹' + a.amount.toLocaleString()) : '-'"></td>
+                                                <td class="p-3.5 text-slate-700 dark:text-slate-300 font-medium" x-text="a.requested_by_name || 'Staff User'"></td>
+                                                <td class="p-3.5">
+                                                    <span :class="a.status === 'Approved' ? 'bg-emerald-50 text-emerald-700' : (a.status === 'Rejected' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700')"
+                                                          class="px-2 py-0.5 rounded-full text-[10px] font-bold" x-text="a.status"></span>
+                                                </td>
+                                                <td class="p-3.5 text-right">
+                                                    <button type="button" @click="openApprovalDecisionModal(a)"
+                                                            x-show="a.status === 'Pending'"
+                                                            class="px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold text-[11px] transition">
+                                                        <i class="fa-solid fa-gavel mr-1"></i> Review
+                                                    </button>
+                                                    <span x-show="a.status !== 'Pending'" class="text-[11px] text-slate-400 font-semibold" x-text="'Finalized (' + a.status + ')'"></span>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                        <template x-if="!deptApprovalsList || deptApprovalsList.length === 0">
+                                            <tr>
+                                                <td colspan="7" class="p-6 text-center text-slate-400">No approval requests logged in this queue.</td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 6. SERVICE DESK SUBTAB -->
+                        <div x-show="deptSubTab === 'servicedesk'" class="space-y-4">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <h4 class="font-bold text-sm text-slate-900 dark:text-white">Cross-Department Service Desk</h4>
+                                    <p class="text-[11px] text-slate-400">Inter-departmental work dispatch with automated SLA deadline computation.</p>
+                                </div>
+                                <button type="button" @click="deptRequestModalOpen = true"
+                                        class="px-3.5 py-1.5 rounded-xl bg-brand-900 text-white font-bold text-xs hover:bg-brand-800 transition flex items-center gap-1.5">
+                                    <i class="fa-solid fa-plus"></i> Open Service Ticket
+                                </button>
+                            </div>
+                            <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                                <table class="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                        <tr class="border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                                            <th class="p-3.5">Ticket #</th>
+                                            <th class="p-3.5">Title</th>
+                                            <th class="p-3.5">Target Dept</th>
+                                            <th class="p-3.5">Severity</th>
+                                            <th class="p-3.5">SLA Target</th>
+                                            <th class="p-3.5">Status</th>
+                                            <th class="p-3.5 text-right">Resolution</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <template x-for="r in deptRequestsList" :key="r.id">
+                                            <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition">
+                                                <td class="p-3.5 font-mono font-bold text-cyan-600" x-text="r.request_number"></td>
+                                                <td class="p-3.5">
+                                                    <div class="font-bold text-slate-900 dark:text-white" x-text="r.title"></div>
+                                                    <div class="text-[10px] text-slate-400 line-clamp-1" x-text="r.description"></div>
+                                                </td>
+                                                <td class="p-3.5 font-semibold text-slate-700 dark:text-slate-300" x-text="r.target_department_name || 'Destination Dept'"></td>
+                                                <td class="p-3.5">
+                                                    <span :class="r.priority === 'Urgent' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-700'"
+                                                          class="px-2 py-0.5 rounded-full text-[10px] font-bold" x-text="r.priority"></span>
+                                                </td>
+                                                <td class="p-3.5 text-slate-500 font-mono text-[10px]" x-text="r.sla_due_at || 'Pending Rule'"></td>
+                                                <td class="p-3.5">
+                                                    <span :class="r.status === 'Resolved' || r.status === 'Closed' ? 'bg-emerald-50 text-emerald-700' : 'bg-cyan-50 text-cyan-700'"
+                                                          class="px-2 py-0.5 rounded-full text-[10px] font-bold" x-text="r.status"></span>
+                                                </td>
+                                                <td class="p-3.5 text-right">
+                                                    <button type="button" @click="openResolveRequestModal(r)"
+                                                            x-show="r.status !== 'Resolved' && r.status !== 'Closed'"
+                                                            class="px-3 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-[11px] transition">
+                                                        <i class="fa-solid fa-check mr-1"></i> Resolve
+                                                    </button>
+                                                    <span x-show="r.status === 'Resolved' || r.status === 'Closed'" class="text-[11px] text-slate-400 font-semibold">Resolved</span>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                        <template x-if="!deptRequestsList || deptRequestsList.length === 0">
+                                            <tr>
+                                                <td colspan="7" class="p-6 text-center text-slate-400">No inter-department tickets logged for this department.</td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 7. PHYSICAL RESOURCES SUBTAB -->
+                        <div x-show="deptSubTab === 'resources'" class="space-y-4">
+                            <div class="flex items-center justify-between">
+                                <h4 class="font-bold text-sm text-slate-900 dark:text-white">Department Physical Assets & Equipment Inventory</h4>
+                                <button type="button" @click="deptResourceModalOpen = true"
+                                        class="px-3.5 py-1.5 rounded-xl bg-brand-900 text-white font-bold text-xs hover:bg-brand-800 transition flex items-center gap-1.5">
+                                    <i class="fa-solid fa-plus"></i> Register Asset
+                                </button>
+                            </div>
+                            <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                                <table class="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                        <tr class="border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                                            <th class="p-3.5">Serial #</th>
+                                            <th class="p-3.5">Asset Name</th>
+                                            <th class="p-3.5">Type</th>
+                                            <th class="p-3.5">Condition</th>
+                                            <th class="p-3.5">Location</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <template x-for="res in deptResourcesList" :key="res.id">
+                                            <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition">
+                                                <td class="p-3.5 font-mono font-bold text-slate-700 dark:text-slate-300" x-text="res.serial_number || 'N/A'"></td>
+                                                <td class="p-3.5 font-bold text-slate-900 dark:text-white" x-text="res.resource_name"></td>
+                                                <td class="p-3.5 text-slate-500" x-text="res.resource_type"></td>
+                                                <td class="p-3.5">
+                                                    <span :class="res.condition_status === 'Operational' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'"
+                                                          class="px-2 py-0.5 rounded-full text-[10px] font-bold" x-text="res.condition_status"></span>
+                                                </td>
+                                                <td class="p-3.5 text-slate-500" x-text="res.location_details || '-'"></td>
+                                            </tr>
+                                        </template>
+                                        <template x-if="!deptResourcesList || deptResourcesList.length === 0">
+                                            <tr>
+                                                <td colspan="5" class="p-6 text-center text-slate-400">No physical resources registered for this department.</td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 8. COMMUNICATIONS & SOPS SUBTAB -->
+                        <div x-show="deptSubTab === 'comms'" class="space-y-6">
+                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                <!-- Announcements -->
+                                <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                                    <div class="flex items-center justify-between">
+                                        <h4 class="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                                            <i class="fa-solid fa-bullhorn text-brand-600"></i> Department Notices
+                                        </h4>
+                                        <button type="button" @click="deptAnnouncementModalOpen = true"
+                                                class="px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 text-xs font-bold hover:bg-brand-100 transition">
+                                            <i class="fa-solid fa-plus mr-1"></i> Broadcast
+                                        </button>
+                                    </div>
+                                    <div class="space-y-3 max-h-72 overflow-y-auto pr-1">
+                                        <template x-for="anc in deptAnnouncementsList" :key="anc.id">
+                                            <div class="p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 text-xs space-y-1">
+                                                <div class="flex items-center justify-between">
+                                                    <span class="font-bold text-slate-900 dark:text-white" x-text="anc.title"></span>
+                                                    <span class="text-[10px] text-slate-400" x-text="anc.priority"></span>
+                                                </div>
+                                                <p class="text-slate-600 dark:text-slate-400 text-[11px]" x-text="anc.content"></p>
+                                            </div>
+                                        </template>
+                                        <template x-if="!deptAnnouncementsList || deptAnnouncementsList.length === 0">
+                                            <p class="text-xs text-slate-400 text-center py-4">No active departmental announcements.</p>
+                                        </template>
+                                    </div>
+                                </div>
+
+                                <!-- Documents & SOPs -->
+                                <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                                    <h4 class="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                                        <i class="fa-solid fa-file-shield text-brand-600"></i> SOP Documents
+                                    </h4>
+                                    <div class="space-y-3 max-h-72 overflow-y-auto pr-1">
+                                        <template x-for="doc in deptDocumentsList" :key="doc.id">
+                                            <div class="p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                                                <div class="flex items-center space-x-3">
+                                                    <i class="fa-solid fa-file-pdf text-rose-500 text-base"></i>
+                                                    <div>
+                                                        <div class="font-bold text-slate-900 dark:text-white" x-text="doc.document_title"></div>
+                                                        <div class="text-[10px] text-slate-400" x-text="doc.document_type + ' • v' + (doc.version || '1.0')"></div>
+                                                    </div>
+                                                </div>
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700" x-text="doc.access_scope"></span>
+                                            </div>
+                                        </template>
+                                        <template x-if="!deptDocumentsList || deptDocumentsList.length === 0">
+                                            <p class="text-xs text-slate-400 text-center py-4">No operational SOPs or documents registered.</p>
+                                        </template>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- MODALS -->
+                        <!-- 1. Create Department Modal -->
+                        <div x-show="deptCreateModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" x-cloak>
+                            <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                                <div class="flex items-center justify-between">
+                                    <h3 class="font-extrabold text-base text-slate-900 dark:text-white">Register New Department</h3>
+                                    <button type="button" @click="deptCreateModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                                </div>
+                                <div class="space-y-3 text-xs">
+                                    <div>
+                                        <label class="font-bold text-slate-700 dark:text-slate-300">Department Code (Unique)</label>
+                                        <input type="text" x-model="deptNewForm.code" placeholder="e.g. DEPT_RESEARCH" class="w-full mt-1 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent" />
+                                    </div>
+                                    <div>
+                                        <label class="font-bold text-slate-700 dark:text-slate-300">Department Name</label>
+                                        <input type="text" x-model="deptNewForm.name" placeholder="e.g. Advanced Research & Innovation" class="w-full mt-1 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent" />
+                                    </div>
+                                    <div>
+                                        <label class="font-bold text-slate-700 dark:text-slate-300">Category</label>
+                                        <select x-model="deptNewForm.category" class="w-full mt-1 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent">
+                                            <option value="Administrative">Administrative</option>
+                                            <option value="Academic">Academic</option>
+                                            <option value="Residential">Residential</option>
+                                            <option value="Facility & Estate">Facility & Estate</option>
+                                            <option value="Student Welfare">Student Welfare</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="font-bold text-slate-700 dark:text-slate-300">Annual Budget (₹)</label>
+                                        <input type="number" x-model.number="deptNewForm.annual_budget" placeholder="0" class="w-full mt-1 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent" />
+                                    </div>
+                                </div>
+                                <div class="flex justify-end space-x-2 pt-2">
+                                    <button type="button" @click="deptCreateModalOpen = false" class="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
+                                    <button type="button" @click="handleCreateDepartmentAction()" class="px-4 py-2 rounded-xl bg-brand-900 text-white text-xs font-bold">Register Department</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 2. Transfer Staff Modal -->
+                        <div x-show="deptTransferModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" x-cloak>
+                            <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                                <div class="flex items-center justify-between">
+                                    <h3 class="font-extrabold text-base text-slate-900 dark:text-white">Cross-Department Staff Transfer</h3>
+                                    <button type="button" @click="deptTransferModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                                </div>
+                                <div class="text-xs space-y-3">
+                                    <p class="text-slate-500">Transferring staff member: <span class="font-bold text-slate-900 dark:text-white" x-text="deptTransferForm.user_name"></span></p>
+                                    <div>
+                                        <label class="font-bold text-slate-700 dark:text-slate-300">Destination Department</label>
+                                        <select x-model="deptTransferForm.target_department_id" class="w-full mt-1 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent">
+                                            <option value="">Select target department...</option>
+                                            <template x-for="d in departmentsList" :key="d.id">
+                                                <option :value="d.id" x-text="d.name" x-show="d.id !== selectedDepartmentId"></option>
+                                            </template>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="font-bold text-slate-700 dark:text-slate-300">New Designation</label>
+                                        <input type="text" x-model="deptTransferForm.new_designation" placeholder="e.g. Operations Coordinator" class="w-full mt-1 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent" />
+                                    </div>
+                                    <div>
+                                        <label class="font-bold text-slate-700 dark:text-slate-300">Transfer Reason</label>
+                                        <input type="text" x-model="deptTransferForm.transfer_reason" placeholder="Administrative reallocation" class="w-full mt-1 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent" />
+                                    </div>
+                                </div>
+                                <div class="flex justify-end space-x-2 pt-2">
+                                    <button type="button" @click="deptTransferModalOpen = false" class="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
+                                    <button type="button" @click="handleTransferStaffAction()" class="px-4 py-2 rounded-xl bg-brand-900 text-white text-xs font-bold">Execute Transfer</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 3. Maker-Checker Approval Decision Modal -->
+                        <div x-show="deptApprovalActionModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" x-cloak>
+                            <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                                <div class="flex items-center justify-between">
+                                    <h3 class="font-extrabold text-base text-slate-900 dark:text-white">Maker-Checker Approval Review</h3>
+                                    <button type="button" @click="deptApprovalActionModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                                </div>
+                                <div class="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs space-y-1">
+                                    <div class="font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-shield-halved"></i> Separation of Duties Defense
+                                    </div>
+                                    <p class="text-amber-700 dark:text-amber-300 text-[11px]">
+                                        Submitted by: <strong x-text="deptApprovalActionTarget.requested_by_name || 'Maker User'"></strong>. System will strictly reject self-approval.
+                                    </p>
+                                </div>
+                                <div class="text-xs space-y-3">
+                                    <div>
+                                        <label class="font-bold text-slate-700 dark:text-slate-300">Decision</label>
+                                        <select x-model="deptApprovalDecisionForm.status" class="w-full mt-1 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent">
+                                            <option value="Approved">Approved</option>
+                                            <option value="Rejected">Rejected</option>
+                                            <option value="Returned">Returned for Modification</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="font-bold text-slate-700 dark:text-slate-300">Review Comments</label>
+                                        <textarea x-model="deptApprovalDecisionForm.comments" rows="3" placeholder="State compliance justification or rejection reason..." class="w-full mt-1 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent"></textarea>
+                                    </div>
+                                </div>
+                                <div class="flex justify-end space-x-2 pt-2">
+                                    <button type="button" @click="deptApprovalActionModalOpen = false" class="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
+                                    <button type="button" @click="handleActionApprovalDecision()" class="px-4 py-2 rounded-xl bg-brand-900 text-white text-xs font-bold">Confirm Decision</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 4. Create Task Modal -->
+                        <div x-show="deptTaskModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" x-cloak>
+                            <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                                <div class="flex items-center justify-between">
+                                    <h3 class="font-extrabold text-base text-slate-900 dark:text-white">Register Operational Task</h3>
+                                    <button type="button" @click="deptTaskModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                                </div>
+                                <div class="text-xs space-y-3">
+                                    <div>
+                                        <label class="font-bold text-slate-700 dark:text-slate-300">Task Title</label>
+                                        <input type="text" x-model="deptTaskForm.title" placeholder="e.g. Annual Fire Safety Extinguisher Audit" class="w-full mt-1 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent" />
+                                    </div>
+                                    <div>
+                                        <label class="font-bold text-slate-700 dark:text-slate-300">Priority</label>
+                                        <select x-model="deptTaskForm.priority" class="w-full mt-1 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent">
+                                            <option value="Low">Low</option>
+                                            <option value="Medium">Medium</option>
+                                            <option value="High">High</option>
+                                            <option value="Urgent">Urgent</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="font-bold text-slate-700 dark:text-slate-300">Due Date</label>
+                                        <input type="date" x-model="deptTaskForm.due_date" class="w-full mt-1 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent" />
+                                    </div>
+                                    <div>
+                                        <label class="font-bold text-slate-700 dark:text-slate-300">Description</label>
+                                        <textarea x-model="deptTaskForm.description" rows="2" placeholder="Task execution parameters..." class="w-full mt-1 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent"></textarea>
+                                    </div>
+                                </div>
+                                <div class="flex justify-end space-x-2 pt-2">
+                                    <button type="button" @click="deptTaskModalOpen = false" class="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
+                                    <button type="button" @click="handleCreateTaskAction()" class="px-4 py-2 rounded-xl bg-brand-900 text-white text-xs font-bold">Create Task</button>
+                                </div>
+                            </div>
+                        </div>
+
                     </div>
 
                     <!-- SUBTAB 7: CONSOLIDATED 28 DASHBOARDS -->
