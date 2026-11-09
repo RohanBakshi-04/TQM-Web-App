@@ -8952,6 +8952,161 @@
                             </div>
                         </div>
                     </div>
+                    <!-- USER DETAIL MODAL (M1.1) -->
+                    <div x-show="adminUserDetailModalOpen" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+                        <div @click.away="adminUserDetailModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 max-h-[90vh] overflow-y-auto">
+                            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                                <div>
+                                    <h3 class="font-black text-base text-slate-900 dark:text-white" x-text="'User Profile: ' + (selectedAdminUser ? selectedAdminUser.username : '')"></h3>
+                                    <p class="text-xs text-slate-400">Security credentials, token version, assigned scopes, and login history</p>
+                                </div>
+                                <button type="button" @click="adminUserDetailModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                            <template x-if="selectedAdminUser">
+                                <div class="space-y-4 text-xs">
+                                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl">
+                                        <div><span class="text-slate-400 block">Full Name:</span><strong class="text-slate-800 dark:text-slate-200" x-text="selectedAdminUser.first_name + ' ' + selectedAdminUser.last_name"></strong></div>
+                                        <div><span class="text-slate-400 block">Email:</span><strong class="text-slate-800 dark:text-slate-200" x-text="selectedAdminUser.email"></strong></div>
+                                        <div><span class="text-slate-400 block">Phone:</span><strong class="text-slate-800 dark:text-slate-200" x-text="selectedAdminUser.phone || 'N/A'"></strong></div>
+                                        <div><span class="text-slate-400 block">Account Status:</span><span class="font-bold px-2 py-0.5 rounded text-[10px]" :class="selectedAdminUser.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'" x-text="selectedAdminUser.account_status || (selectedAdminUser.is_active ? 'Active' : 'Inactive')"></span></div>
+                                        <div><span class="text-slate-400 block">Token Version:</span><strong class="text-purple-600 font-mono" x-text="'v' + (selectedAdminUser.token_version || 1)"></strong></div>
+                                        <div><span class="text-slate-400 block">Staff / Student ID:</span><strong class="text-slate-800 dark:text-slate-200" x-text="selectedAdminUser.staff_id || selectedAdminUser.student_id || 'None'"></strong></div>
+                                    </div>
+                                    <div>
+                                        <h4 class="font-bold text-slate-700 dark:text-slate-300 mb-1">Assigned Stakeholder Roles</h4>
+                                        <div class="flex flex-wrap gap-1.5">
+                                            <template x-for="r in selectedAdminUser.roles" :key="r">
+                                                <span class="px-2.5 py-1 rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300 font-bold" x-text="r"></span>
+                                            </template>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <h4 class="font-bold text-slate-700 dark:text-slate-300 mb-1">Recent Login Audit Trail</h4>
+                                        <div class="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+                                            <table class="w-full text-left border-collapse text-[11px]">
+                                                <thead class="bg-slate-50 dark:bg-slate-800 text-slate-400 uppercase text-[9px]">
+                                                    <tr><th class="p-2">Time</th><th class="p-2">IP</th><th class="p-2">Status</th><th class="p-2">Reason</th></tr>
+                                                </thead>
+                                                <tbody>
+                                                    <template x-for="l in selectedAdminUser.recent_logins" :key="l.id">
+                                                        <tr class="border-t border-slate-100 dark:border-slate-800">
+                                                            <td class="p-2 text-slate-400" x-text="l.attempted_at"></td>
+                                                            <td class="p-2 font-mono text-[10px]" x-text="l.ip_address"></td>
+                                                            <td class="p-2"><span class="px-1.5 py-0.5 rounded font-bold text-[9px]" :class="l.status === 'SUCCESS' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'" x-text="l.status"></span></td>
+                                                            <td class="p-2 text-slate-500" x-text="l.failure_reason || '-'"></td>
+                                                        </tr>
+                                                    </template>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                            <div class="flex items-center justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
+                                <button type="button" @click="adminUserDetailModalOpen = false" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">Close</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- USER ROLES MODAL (M1.1) -->
+                    <div x-show="adminUserRolesModalOpen" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+                        <div @click.away="adminUserRolesModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                                <div>
+                                    <h3 class="font-black text-base text-slate-900 dark:text-white" x-text="'Assign Roles: ' + (selectedAdminUser ? selectedAdminUser.username : '')"></h3>
+                                    <p class="text-xs text-slate-400">Select active stakeholder roles to assign to this user account</p>
+                                </div>
+                                <button type="button" @click="adminUserRolesModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                            <div class="space-y-3 max-h-60 overflow-y-auto p-1">
+                                <template x-for="r in adminRolesList" :key="r.name">
+                                    <label class="flex items-center space-x-3 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer">
+                                        <input type="checkbox" :value="r.name" x-model="editingUserRoles" class="rounded text-brand-600 focus:ring-brand-500">
+                                        <div class="flex-1">
+                                            <div class="flex items-center justify-between">
+                                                <strong class="text-xs text-slate-800 dark:text-slate-200 capitalize" x-text="r.name.replace('_', ' ')"></strong>
+                                                <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500" x-text="r.code || r.name.toUpperCase()"></span>
+                                            </div>
+                                            <div class="text-[10px] text-slate-400 line-clamp-1" x-text="r.description"></div>
+                                        </div>
+                                    </label>
+                                </template>
+                            </div>
+                            <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                                <button type="button" @click="adminUserRolesModalOpen = false" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">Cancel</button>
+                                <button type="button" @click="saveAdminUserRoles()" class="px-4 py-2 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-xs">Save Assigned Roles</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- USER PASSWORD RESET MODAL (M1.1) -->
+                    <div x-show="adminPasswordResetModalOpen" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+                        <div @click.away="adminPasswordResetModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                                <div>
+                                    <h3 class="font-black text-base text-slate-900 dark:text-white" x-text="'Reset Password: ' + (selectedAdminUser ? selectedAdminUser.username : '')"></h3>
+                                    <p class="text-xs text-slate-400">Generate a new temporary password and revoke active sessions</p>
+                                </div>
+                                <button type="button" @click="adminPasswordResetModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                            <div class="space-y-3 text-xs">
+                                <div>
+                                    <label class="font-bold text-slate-700 dark:text-slate-300 block mb-1">Temporary Password (Leave empty to auto-generate)</label>
+                                    <input type="text" x-model="adminResetPasswordData.temporary_password" placeholder="Auto-generated secure password" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 font-mono text-xs">
+                                </div>
+                                <div>
+                                    <label class="font-bold text-slate-700 dark:text-slate-300 block mb-1">Reason for Reset</label>
+                                    <input type="text" x-model="adminResetPasswordData.reason" placeholder="e.g. User request / forgotten password" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs">
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                                <button type="button" @click="adminPasswordResetModalOpen = false" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">Cancel</button>
+                                <button type="button" @click="executeAdminPasswordReset()" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-xs">Reset & Revoke Sessions</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ROLE PERMISSIONS MODAL (M1.1) -->
+                    <div x-show="adminRolePermissionsModalOpen" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+                        <div @click.away="adminRolePermissionsModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl max-w-3xl w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 max-h-[90vh] overflow-y-auto">
+                            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                                <div>
+                                    <h3 class="font-black text-base text-slate-900 dark:text-white" x-text="'Permissions for Role: ' + (selectedRoleForPermissions ? selectedRoleForPermissions.name : '')"></h3>
+                                    <p class="text-xs text-slate-400">Configure granular least-privilege permission mappings</p>
+                                </div>
+                                <button type="button" @click="adminRolePermissionsModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                            <div class="space-y-3">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-96 overflow-y-auto p-1">
+                                    <template x-for="p in adminPermissionsList" :key="p.name">
+                                        <label class="flex items-start space-x-2 p-2 rounded-xl border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer text-xs">
+                                            <input type="checkbox" :value="p.name" x-model="editingRolePermissions" class="mt-0.5 rounded text-brand-600 focus:ring-brand-500">
+                                            <div class="flex-1">
+                                                <div class="font-bold text-[11px] text-slate-800 dark:text-slate-200" x-text="p.name"></div>
+                                                <div class="text-[9px] text-slate-400 line-clamp-1" x-text="p.description || p.module"></div>
+                                                <span class="inline-block mt-0.5 text-[8px] font-bold px-1 rounded" :class="p.sensitivity === 'Critical' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'" x-text="p.sensitivity || 'Internal'"></span>
+                                            </div>
+                                        </label>
+                                    </template>
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+                                <span class="text-xs text-slate-400" x-text="editingRolePermissions.length + ' permissions selected'"></span>
+                                <div class="space-x-2">
+                                    <button type="button" @click="adminRolePermissionsModalOpen = false" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">Cancel</button>
+                                    <button type="button" @click="saveRolePermissions()" class="px-4 py-2 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-xs">Save Permissions</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
 
                     <!-- SUBTAB 4: AUDIT LOGS -->
                     <div x-show="adminTab === 'audit'" class="space-y-4">

@@ -1864,6 +1864,89 @@ const API = {
         return res;
     },
 
+    async assignAdminUserRole(id, payload) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admin/users/${id}/roles/assign`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to assign user role.");
+        return res;
+    },
+
+    async revokeAdminUserRole(id, roleName, payload = {}) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admin/users/${id}/roles/${encodeURIComponent(roleName)}/revoke`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to revoke user role.");
+        return res;
+    },
+
+    async suspendAdminUserRole(id, roleName, payload = {}) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admin/users/${id}/roles/${encodeURIComponent(roleName)}/suspend`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to suspend user role.");
+        return res;
+    },
+
+    async reactivateAdminUserRole(id, roleName, payload = {}) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admin/users/${id}/roles/${encodeURIComponent(roleName)}/reactivate`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to reactivate user role.");
+        return res;
+    },
+
+    async getAdminUserScopes(id) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admin/users/${id}/scopes`, {
+            headers: this.getHeaders()
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to fetch user scopes.");
+        return res;
+    },
+
+    async assignAdminUserScope(id, payload) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admin/users/${id}/scopes`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to assign user scope.");
+        return res;
+    },
+
+    async revokeAdminUserScope(id, scopeId) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admin/users/${id}/scopes/${scopeId}`, {
+            method: "DELETE",
+            headers: this.getHeaders()
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to revoke user scope.");
+        return res;
+    },
+
+    async getAdminSodRules() {
+        const response = await this.request(`${this.baseUrl}/api/v1/admin/sod/rules`, {
+            headers: this.getHeaders()
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to fetch SoD rules.");
+        return res;
+    },
+
     async adminResetPassword(id, payload = {}) {
         const response = await this.request(`${this.baseUrl}/api/v1/admin/users/${id}/password-reset`, {
             method: "POST",
