@@ -36,20 +36,25 @@ class AuthService:
         """Retrieve all role names and resolved permissions for a user."""
         cursor = conn.cursor()
 
-        # Fetch roles
+        # Fetch active roles
         cursor.execute("""
             SELECT r.name FROM roles r
             JOIN user_roles ur ON r.id = ur.role_id
-            WHERE ur.user_id = ?;
+            WHERE ur.user_id = ?
+              AND (ur.status IS NULL OR ur.status = 'Active')
+              AND (ur.valid_until IS NULL OR ur.valid_until > datetime('now'))
+            ORDER BY ur.id;
         """, (user_id,))
         roles = [r[0] for r in cursor.fetchall()]
 
-        # Fetch distinct permissions across all user roles
+        # Fetch distinct permissions across all active user roles
         cursor.execute("""
             SELECT DISTINCT p.name FROM permissions p
             JOIN role_permissions rp ON p.id = rp.permission_id
             JOIN user_roles ur ON rp.role_id = ur.role_id
-            WHERE ur.user_id = ?;
+            WHERE ur.user_id = ?
+              AND (ur.status IS NULL OR ur.status = 'Active')
+              AND (ur.valid_until IS NULL OR ur.valid_until > datetime('now'));
         """, (user_id,))
         permissions = {r[0] for r in cursor.fetchall()}
 
@@ -73,7 +78,8 @@ class AuthService:
             cursor = conn.cursor()
             query = """
                 SELECT id, username, email, password_hash, first_name, last_name, phone,
-                       is_active, failed_login_attempts, locked_until, linked_student_id, linked_hostel_id, staff_id
+                       is_active, account_status, token_version,
+                       failed_login_attempts, locked_until, linked_student_id, linked_hostel_id, staff_id
                 FROM users
                 WHERE username = ? OR email = ?;
             """
@@ -175,6 +181,8 @@ class AuthService:
                 conn.commit()
 
             user_gender = user["gender"] if "gender" in user.keys() and user["gender"] else "Male"
+            acc_status = user["account_status"] if "account_status" in user.keys() and user["account_status"] else ("Active" if user["is_active"] else "Deactivated")
+            tok_ver = user["token_version"] if "token_version" in user.keys() and user["token_version"] is not None else 1
             return {
                 "id": user["id"],
                 "username": user["username"],
@@ -188,7 +196,9 @@ class AuthService:
                 "linked_student_id": user["linked_student_id"],
                 "linked_hostel_id": user["linked_hostel_id"],
                 "staff_id": staff_id_val,
-                "student_id": resolved_student_id
+                "student_id": resolved_student_id,
+                "account_status": acc_status,
+                "token_version": tok_ver
             }
         finally:
             if should_close:
@@ -242,6 +252,7 @@ class AuthService:
             "user_id": user["id"],
             "roles": user["roles"],
             "active_role": active_role,
+            "token_version": user.get("token_version", 1),
             "linked_student_id": user.get("linked_student_id"),
             "linked_hostel_id": user.get("linked_hostel_id")
         }
@@ -385,6 +396,23 @@ class AuthService:
                 conn.close()
 
     @classmethod
+    def revoke_user_sessions(cls, user_id: int, conn: Optional[sqlite3.Connection] = None) -> bool:
+        """Revoke all active sessions for a user by incrementing token_version and marking refresh tokens revoked."""
+        should_close = False
+        if conn is None:
+            conn = get_db_connection()
+            should_close = True
+        try:
+            cursor = conn.cursor()
+            cursor.execute("UPDATE users SET token_version = token_version + 1 WHERE id = ?;", (user_id,))
+            cursor.execute("UPDATE refresh_tokens SET is_revoked = 1 WHERE user_id = ?;", (user_id,))
+            conn.commit()
+            return True
+        finally:
+            if should_close:
+                conn.close()
+
+    @classmethod
     def revoke_refresh_token(cls, raw_refresh_token: str, conn: Optional[sqlite3.Connection] = None) -> bool:
         """Revoke a single refresh token during logout."""
         token_hash = hashlib.sha256(raw_refresh_token.encode("utf-8")).hexdigest()
@@ -477,7 +505,7 @@ class AuthService:
                 raise HTTPException(status_code=400, detail="Current password incorrect.")
 
             new_hash = hash_password(new_password)
-            cursor.execute("UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (new_hash, user_id))
+            cursor.execute("UPDATE users SET password_hash = ?, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (new_hash, user_id))
 
             # Revoke all active sessions
             cursor.execute("UPDATE refresh_tokens SET is_revoked = 1 WHERE user_id = ?;", (user_id,))
@@ -578,7 +606,7 @@ class AuthService:
                 raise HTTPException(status_code=400, detail="Reset token has expired.")
 
             new_hash = hash_password(new_password)
-            cursor.execute("UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (new_hash, row["user_id"]))
+            cursor.execute("UPDATE users SET password_hash = ?, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (new_hash, row["user_id"]))
             cursor.execute("UPDATE password_resets SET is_used = 1 WHERE id = ?;", (row["id"],))
             cursor.execute("UPDATE refresh_tokens SET is_revoked = 1 WHERE user_id = ?;", (row["user_id"],))
             conn.commit()

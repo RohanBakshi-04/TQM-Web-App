@@ -18,6 +18,11 @@ from backend.app.models.admin_dto import (
     UserStatusUpdate,
     UserRolesUpdate,
     UserPasswordResetAdmin,
+    UserRoleAssignRequest,
+    UserRoleActionRequest,
+    UserScopeAssignRequest,
+    UserScopeResponse,
+    SodRuleResponse,
     PermissionResponse,
     RoleDetailResponse,
     RoleCreateRequest,
@@ -312,5 +317,91 @@ def list_permission_history(
 ) -> List[Dict[str, Any]]:
     """Return audit history of permission changes."""
     return AdminService.get_permission_history(limit=limit)
+
+
+# ==================== 7. ROLE LIFECYCLE & MULTI-ROLE GOVERNANCE ====================
+
+@admin_router.post("/users/{user_id}/roles/assign", response_model=UserAdminDetail)
+def assign_user_role(
+    user_id: int,
+    payload: UserRoleAssignRequest,
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin"))
+) -> UserAdminDetail:
+    """Assign an additional role to user with optional validity period and SoD enforcement."""
+    return AdminService.assign_role_to_user(user_id=user_id, payload=payload, current_user=current_user)
+
+
+@admin_router.post("/users/{user_id}/roles/{role_name}/revoke", response_model=UserAdminDetail)
+def revoke_user_role(
+    user_id: int,
+    role_name: str,
+    payload: UserRoleActionRequest,
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin"))
+) -> UserAdminDetail:
+    """Revoke a specific role from a user."""
+    return AdminService.set_user_role_status(user_id=user_id, role_name=role_name, new_status="Revoked", payload=payload, current_user=current_user)
+
+
+@admin_router.post("/users/{user_id}/roles/{role_name}/suspend", response_model=UserAdminDetail)
+def suspend_user_role(
+    user_id: int,
+    role_name: str,
+    payload: UserRoleActionRequest,
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin"))
+) -> UserAdminDetail:
+    """Suspend a specific role on a user account."""
+    return AdminService.set_user_role_status(user_id=user_id, role_name=role_name, new_status="Suspended", payload=payload, current_user=current_user)
+
+
+@admin_router.post("/users/{user_id}/roles/{role_name}/reactivate", response_model=UserAdminDetail)
+def reactivate_user_role(
+    user_id: int,
+    role_name: str,
+    payload: UserRoleActionRequest,
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin"))
+) -> UserAdminDetail:
+    """Reactivate a suspended or revoked role on a user account."""
+    return AdminService.set_user_role_status(user_id=user_id, role_name=role_name, new_status="Active", payload=payload, current_user=current_user)
+
+
+# ==================== 8. 7-TIER DATA SCOPE ASSIGNMENTS ====================
+
+@admin_router.get("/users/{user_id}/scopes", response_model=List[UserScopeResponse])
+def get_user_scopes(
+    user_id: int,
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "institutional_admin", "it_admin"))
+) -> List[UserScopeResponse]:
+    """Retrieve all assigned data scopes across 7 tiers for a user."""
+    return AdminService.get_user_scopes(user_id=user_id)
+
+
+@admin_router.post("/users/{user_id}/scopes", response_model=UserScopeResponse, status_code=status.HTTP_201_CREATED)
+def assign_user_scope(
+    user_id: int,
+    payload: UserScopeAssignRequest,
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "institutional_admin"))
+) -> UserScopeResponse:
+    """Assign a data scope (institution, campus, hostel, block, floor, department, record) to a user."""
+    return AdminService.assign_user_scope(user_id=user_id, payload=payload, current_user=current_user)
+
+
+@admin_router.delete("/users/{user_id}/scopes/{scope_id}")
+def revoke_user_scope(
+    user_id: int,
+    scope_id: int,
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "institutional_admin"))
+) -> Dict[str, Any]:
+    """Revoke a user's assigned scope tier."""
+    return AdminService.revoke_user_scope(user_id=user_id, scope_assignment_id=scope_id, current_user=current_user)
+
+
+# ==================== 9. SEPARATION OF DUTIES RULES ====================
+
+@admin_router.get("/sod/rules", response_model=List[SodRuleResponse])
+def get_sod_rules(
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "auditor", "it_admin"))
+) -> List[SodRuleResponse]:
+    """Retrieve all active Separation of Duties (SoD) policies."""
+    return AdminService.get_sod_rules()
 
 

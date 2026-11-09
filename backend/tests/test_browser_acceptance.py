@@ -625,6 +625,78 @@ class TestBrowserAcceptance(unittest.TestCase):
         self.logout_role(page)
         context.close()
 
+    def test_10_m11_rbac_and_identity_management(self):
+        """Test M1.1 RBAC, User Lifecycle, Roles & Permissions in real browser."""
+        context = self.browser.new_context(viewport={"width": 1440, "height": 900})
+        page = context.new_page()
+        page.goto(self.base_url, wait_until="domcontentloaded")
+
+        self.login_role(page, "superadmin", "Password123!")
+        page.wait_for_timeout(1000)
+
+        # 1. Navigate to Administration -> Users subtab
+        page.evaluate("""() => {
+            const data = document.querySelector('[x-data]')._x_dataStack[0];
+            data.activeSection = 'admin';
+            data.adminTab = 'users';
+            if (typeof data.loadAdminUsers === 'function') {
+                data.loadAdminUsers();
+            }
+        }""")
+        page.wait_for_timeout(1000)
+
+        # 2. Verify Users table and account status pill
+        user_rows = page.locator("#admin-users-table tbody tr")
+        user_rows.first.wait_for(state="visible", timeout=5000)
+        self.assertGreaterEqual(user_rows.count(), 1, "Users table should render at least 1 user")
+
+        status_pill = page.locator("#admin-users-table tbody tr span:has-text('Active')").first
+        self.assertTrue(status_pill.is_visible(), "Account status pill should be visible")
+
+        # 3. Test View User Detail modal
+        detail_btn = page.locator("#admin-users-table button[title='View Details']").first
+        detail_btn.click()
+        page.wait_for_timeout(500)
+        detail_modal = page.locator("text=Security credentials, token version, assigned scopes, and login history").first
+        self.assertTrue(detail_modal.is_visible(), "User detail modal should open and display security info")
+
+        # Close detail modal
+        close_btn = page.locator("div[x-show='adminUserDetailModalOpen'] button:has-text('Close')").first
+        close_btn.click()
+        page.wait_for_timeout(300)
+
+        # 4. Switch to Roles subtab
+        page.evaluate("""() => {
+            const data = document.querySelector('[x-data]')._x_dataStack[0];
+            data.activeSection = 'admin';
+            data.adminTab = 'roles';
+            if (typeof data.loadAdminRolesAndPermissions === 'function') {
+                data.loadAdminRolesAndPermissions();
+            }
+        }""")
+        page.wait_for_timeout(1000)
+
+        # Verify Roles cards render
+        role_cards = page.locator("div[x-show=\"adminTab === 'roles'\"] span:has-text('SUPER_ADMIN')").first
+        role_cards.wait_for(state="visible", timeout=5000)
+        self.assertTrue(role_cards.is_visible(), "Super Admin role card should be visible")
+
+        # 5. Open Permissions modal on a role
+        perm_btn = page.locator("div[x-show=\"adminTab === 'roles'\"] button:has-text('Permissions')").first
+        perm_btn.click()
+        page.wait_for_timeout(500)
+        perm_modal_header = page.locator("text=Configure granular least-privilege permission mappings").first
+        self.assertTrue(perm_modal_header.is_visible(), "Role permissions modal should open")
+
+        # Close permissions modal
+        cancel_perm = page.locator("div[x-show='adminRolePermissionsModalOpen'] button:has-text('Cancel')").first
+        cancel_perm.click()
+        page.wait_for_timeout(300)
+
+        print("[PASS] Browser Acceptance: M1.1 RBAC, User Lifecycle & Permissions verified in browser")
+        self.logout_role(page)
+        context.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,3 +1,5 @@
+from backend.app.services.sod_service import SeparationOfDutiesService
+from backend.app.services.data_scope_service import DataScopeService
 """System Administration Service.
 
 Course: BBAT104 - Fundamentals of Total Quality Management (TQM)
@@ -13,6 +15,11 @@ from fastapi import HTTPException, status
 
 from backend.app.database.connection import get_db_connection
 from backend.app.models.admin_dto import (
+    UserRoleAssignRequest,
+    UserRoleActionRequest,
+    UserScopeAssignRequest,
+    UserScopeResponse,
+    SodRuleResponse,
     SystemSettingItem,
     SystemSettingsBulkUpdate,
     SystemSettingHistoryResponse,
@@ -214,7 +221,7 @@ class AdminService:
             # Query users
             query = f"""
                 SELECT u.id, u.username, u.email, u.first_name, u.last_name, u.phone,
-                       u.is_active, u.linked_student_id, u.linked_hostel_id,
+                       u.is_active, u.account_status, u.token_version, u.linked_student_id, u.linked_hostel_id,
                        u.failed_login_attempts, u.locked_until, u.created_at, u.updated_at,
                        GROUP_CONCAT(r.name) AS role_names
                 FROM users u
@@ -239,6 +246,8 @@ class AdminService:
                     last_name=r["last_name"] or "",
                     phone=r["phone"] or "",
                     is_active=bool(r["is_active"]),
+                    account_status=r["account_status"] if "account_status" in r.keys() and r["account_status"] else ("Active" if r["is_active"] else "Deactivated"),
+                    token_version=r["token_version"] if "token_version" in r.keys() and r["token_version"] is not None else 1,
                     roles=roles_list,
                     linked_student_id=r["linked_student_id"],
                     linked_hostel_id=r["linked_hostel_id"],
@@ -262,7 +271,7 @@ class AdminService:
             cursor = conn.cursor()
             cursor.execute("""
                 SELECT u.id, u.username, u.email, u.first_name, u.last_name, u.phone,
-                       u.is_active, u.linked_student_id, u.linked_hostel_id,
+                       u.is_active, u.account_status, u.token_version, u.linked_student_id, u.linked_hostel_id,
                        u.failed_login_attempts, u.locked_until, u.created_at, u.updated_at,
                        GROUP_CONCAT(r.name) AS role_names
                 FROM users u
@@ -337,12 +346,29 @@ class AdminService:
                     detail="Forbidden: The primary Super Admin account cannot be deactivated."
                 )
 
+            # Determine status and is_active
+            if payload.account_status:
+                acc_status = payload.account_status
+                is_active_val = 1 if acc_status == "Active" else 0
+            elif payload.is_active is not None:
+                is_active_val = 1 if payload.is_active else 0
+                acc_status = "Active" if payload.is_active else "Deactivated"
+            else:
+                is_active_val = u["is_active"]
+                acc_status = u["account_status"] if "account_status" in u.keys() and u["account_status"] else ("Active" if u["is_active"] else "Deactivated")
+
             now = datetime.now().isoformat()
             cursor.execute("""
                 UPDATE users
-                SET is_active = ?, updated_at = ?
+                SET is_active = ?, account_status = ?, status_reason = ?,
+                    status_updated_at = ?, status_updated_by_user_id = ?,
+                    token_version = CASE WHEN ? IN ('Suspended', 'Deactivated', 'Locked') THEN token_version + 1 ELSE token_version END,
+                    updated_at = ?
                 WHERE id = ?;
-            """, (1 if payload.is_active else 0, now, user_id))
+            """, (is_active_val, acc_status, payload.reason, now, actor_id, acc_status, now, user_id))
+
+            if acc_status in ("Suspended", "Deactivated", "Locked"):
+                cursor.execute("UPDATE refresh_tokens SET is_revoked = 1 WHERE user_id = ?;", (user_id,))
 
             cursor.execute("""
                 INSERT INTO audit_logs (user_id, username, action, entity_name, entity_id, details, latency_ms)
@@ -395,13 +421,20 @@ class AdminService:
                     raise HTTPException(status_code=400, detail=f"Role '{rname}' does not exist.")
                 role_ids.append(r_row["id"])
 
-            # Remove old roles and assign new
+            # Enforce SoD check
+            for rname in payload.roles:
+                SeparationOfDutiesService.check_role_self_assignment(actor_id, user_id, rname)
+
+            # Remove old roles and assign new with active status
             cursor.execute("DELETE FROM user_roles WHERE user_id = ?;", (user_id,))
             for rid in role_ids:
                 cursor.execute("""
-                    INSERT INTO user_roles (user_id, role_id, assigned_at)
-                    VALUES (?, ?, CURRENT_TIMESTAMP);
-                """, (user_id, rid))
+                    INSERT INTO user_roles (user_id, role_id, status, assigned_by_user_id, reason, assigned_at)
+                    VALUES (?, ?, 'Active', ?, ?, CURRENT_TIMESTAMP);
+                """, (user_id, rid, actor_id, payload.reason))
+
+            # Invalidate active token sessions to force permission revalidation
+            cursor.execute("UPDATE users SET token_version = token_version + 1 WHERE id = ?;", (user_id,))
 
             cursor.execute("""
                 INSERT INTO audit_logs (user_id, username, action, entity_name, entity_id, details, latency_ms)
@@ -574,14 +607,23 @@ class AdminService:
         """Complete list of 173 system permissions grouped by operational module."""
         with get_db_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute("SELECT id, name, module, description, created_at FROM permissions ORDER BY module, name ASC;")
+            cursor.execute("""
+                SELECT id, name, code, display_name, module, description, action, sensitivity, is_active, created_at
+                FROM permissions
+                ORDER BY module, name ASC;
+            """)
             rows = cursor.fetchall()
             return [
                 PermissionResponse(
                     id=r["id"],
                     name=r["name"],
+                    code=r["code"] or r["name"],
+                    display_name=r["display_name"] or r["name"],
                     module=r["module"],
                     description=r["description"] or "",
+                    action=r["action"] or "view",
+                    sensitivity=r["sensitivity"] or "Internal",
+                    is_active=bool(r["is_active"]) if r["is_active"] is not None else True,
                     created_at=r["created_at"]
                 )
                 for r in rows
@@ -951,3 +993,147 @@ class AdminService:
                 }
                 for r in rows
             ]
+
+
+    @classmethod
+    def assign_role_to_user(cls, user_id: int, payload: UserRoleAssignRequest, current_user: Dict[str, Any]) -> UserAdminDetail:
+        """Assign an additional role to user with optional validity period and SoD check."""
+        actor_id = cls._extract_user_id(current_user)
+        actor_username = current_user.get("username", "admin")
+
+        SeparationOfDutiesService.check_role_self_assignment(actor_id, user_id, payload.role)
+
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT id FROM users WHERE id = ?;", (user_id,))
+            if not cursor.fetchone():
+                raise HTTPException(status_code=404, detail="User not found.")
+
+            cursor.execute("SELECT id FROM roles WHERE name = ? OR code = ?;", (payload.role, payload.role.upper()))
+            r_row = cursor.fetchone()
+            if not r_row:
+                raise HTTPException(status_code=400, detail=f"Role '{payload.role}' does not exist.")
+            role_id = r_row["id"]
+
+            cursor.execute("""
+                INSERT INTO user_roles (user_id, role_id, status, assigned_by_user_id, valid_until, reason, assigned_at)
+                VALUES (?, ?, 'Active', ?, ?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(user_id, role_id) DO UPDATE SET
+                    status = 'Active',
+                    valid_until = excluded.valid_until,
+                    assigned_by_user_id = excluded.assigned_by_user_id,
+                    reason = excluded.reason,
+                    updated_at = CURRENT_TIMESTAMP;
+            """, (user_id, role_id, actor_id, payload.valid_until, payload.reason))
+
+            cursor.execute("UPDATE users SET token_version = token_version + 1 WHERE id = ?;", (user_id,))
+            cursor.execute("""
+                INSERT INTO audit_logs (user_id, username, action, entity_name, entity_id, details, latency_ms)
+                VALUES (?, ?, 'ASSIGN_ROLE', 'user_roles', ?, ?, 0.5);
+            """, (actor_id, actor_username, str(user_id), f"Assigned role '{payload.role}' to user #{user_id}. Reason: {payload.reason}"))
+            conn.commit()
+
+        return cls.get_user_detail(user_id)
+
+    @classmethod
+    def set_user_role_status(cls, user_id: int, role_name: str, new_status: str, payload: UserRoleActionRequest, current_user: Dict[str, Any]) -> UserAdminDetail:
+        """Mutate role assignment status (Active, Suspended, Revoked)."""
+        actor_id = cls._extract_user_id(current_user)
+        actor_username = current_user.get("username", "admin")
+
+        if user_id == 1 and role_name == "super_admin" and new_status in ("Suspended", "Revoked"):
+            raise HTTPException(status_code=400, detail="Cannot revoke or suspend super_admin on primary admin.")
+
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT id FROM roles WHERE name = ? OR code = ?;", (role_name, role_name.upper()))
+            r_row = cursor.fetchone()
+            if not r_row:
+                raise HTTPException(status_code=400, detail=f"Role '{role_name}' does not exist.")
+            role_id = r_row["id"]
+
+            cursor.execute("""
+                UPDATE user_roles
+                SET status = ?, reason = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE user_id = ? AND role_id = ?;
+            """, (new_status, payload.reason, user_id, role_id))
+
+            if cursor.rowcount == 0:
+                raise HTTPException(status_code=404, detail=f"Role '{role_name}' is not assigned to user #{user_id}.")
+
+            cursor.execute("UPDATE users SET token_version = token_version + 1 WHERE id = ?;", (user_id,))
+            cursor.execute("""
+                INSERT INTO audit_logs (user_id, username, action, entity_name, entity_id, details, latency_ms)
+                VALUES (?, ?, 'MUTATE_ROLE_STATUS', 'user_roles', ?, ?, 0.5);
+            """, (actor_id, actor_username, str(user_id), f"Changed role '{role_name}' status to '{new_status}' for user #{user_id}. Reason: {payload.reason}"))
+            conn.commit()
+
+        return cls.get_user_detail(user_id)
+
+    @classmethod
+    def get_user_scopes(cls, user_id: int) -> List[UserScopeResponse]:
+        """Retrieve all active scope assignments for a user across the 7 tiers."""
+        scopes = DataScopeService.get_user_scope_assignments(user_id)
+        return [UserScopeResponse(**s) for s in scopes]
+
+    @classmethod
+    def assign_user_scope(cls, user_id: int, payload: UserScopeAssignRequest, current_user: Dict[str, Any]) -> UserScopeResponse:
+        """Assign a scope tier to a user."""
+        actor_id = cls._extract_user_id(current_user)
+        actor_username = current_user.get("username", "admin")
+
+        scope_type = payload.scope_type.lower().strip()
+        if scope_type not in DataScopeService.VALID_SCOPES:
+            raise HTTPException(status_code=400, detail=f"Invalid scope type. Must be one of {DataScopeService.VALID_SCOPES}")
+
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT id FROM users WHERE id = ?;", (user_id,))
+            if not cursor.fetchone():
+                raise HTTPException(status_code=404, detail="User not found.")
+
+            cursor.execute("""
+                INSERT INTO user_scope_assignments (user_id, scope_type, scope_id, status, assigned_by_user_id, valid_until, notes, assigned_at)
+                VALUES (?, ?, ?, 'Active', ?, ?, ?, CURRENT_TIMESTAMP);
+            """, (user_id, scope_type, str(payload.scope_id), actor_id, payload.valid_until, payload.notes))
+            scope_id = cursor.lastrowid
+
+            cursor.execute("""
+                INSERT INTO audit_logs (user_id, username, action, entity_name, entity_id, details, latency_ms)
+                VALUES (?, ?, 'ASSIGN_USER_SCOPE', 'user_scope_assignments', ?, ?, 0.5);
+            """, (actor_id, actor_username, str(scope_id), f"Assigned scope {scope_type}:{payload.scope_id} to user #{user_id}"))
+            conn.commit()
+
+            cursor.execute("SELECT id, user_id, scope_type, scope_id, status, assigned_by_user_id, valid_until, notes, assigned_at FROM user_scope_assignments WHERE id = ?;", (scope_id,))
+            row = dict(cursor.fetchone())
+            return UserScopeResponse(**row)
+
+    @classmethod
+    def revoke_user_scope(cls, user_id: int, scope_assignment_id: int, current_user: Dict[str, Any]) -> Dict[str, Any]:
+        """Revoke a user's scope assignment."""
+        actor_id = cls._extract_user_id(current_user)
+        actor_username = current_user.get("username", "admin")
+
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                UPDATE user_scope_assignments
+                SET status = 'Revoked'
+                WHERE id = ? AND user_id = ?;
+            """, (scope_assignment_id, user_id))
+            if cursor.rowcount == 0:
+                raise HTTPException(status_code=404, detail="Scope assignment not found.")
+
+            cursor.execute("""
+                INSERT INTO audit_logs (user_id, username, action, entity_name, entity_id, details, latency_ms)
+                VALUES (?, ?, 'REVOKE_USER_SCOPE', 'user_scope_assignments', ?, ?, 0.5);
+            """, (actor_id, actor_username, str(scope_assignment_id), f"Revoked scope #{scope_assignment_id} for user #{user_id}"))
+            conn.commit()
+
+        return {"status": "success", "message": f"Scope assignment #{scope_assignment_id} revoked."}
+
+    @classmethod
+    def get_sod_rules(cls) -> List[SodRuleResponse]:
+        """Retrieve all active Separation of Duties rules."""
+        rules = SeparationOfDutiesService.get_active_rules()
+        return [SodRuleResponse(**r) for r in rules]

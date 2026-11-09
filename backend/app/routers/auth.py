@@ -1,5 +1,5 @@
 from backend.app.config import settings
-from backend.app.services.security import create_access_token, create_refresh_token
+from backend.app.services.security import create_access_token, create_refresh_token, decode_access_token
 """Authentication and RBAC API Router.
 
 Course: BBAT104 - Fundamentals of Total Quality Management (TQM)
@@ -151,7 +151,7 @@ def logout(
     response: Response,
     dto: Optional[RefreshTokenRequest] = None
 ) -> Dict[str, Any]:
-    """Revoke refresh token and clear session cookies."""
+    """Revoke refresh token, invalidate active JWT sessions via token_version, and clear session cookies."""
     raw_token = None
     if dto and dto.refresh_token:
         raw_token = dto.refresh_token
@@ -161,8 +161,22 @@ def logout(
     if raw_token:
         AuthService.revoke_refresh_token(raw_token)
 
+    # Invalidate JWT access token session if bearer provided
+    auth_header = request.headers.get("Authorization", "")
+    token_str = None
+    if auth_header.startswith("Bearer "):
+        token_str = auth_header[7:].strip()
+    elif "access_token" in request.cookies:
+        token_str = request.cookies.get("access_token")
+
+    if token_str:
+        payload = decode_access_token(token_str)
+        if payload and "user_id" in payload:
+            AuthService.revoke_user_sessions(payload["user_id"])
+
     response.delete_cookie(key="refresh_token", httponly=True, secure=(settings.app_env == "production"), samesite="lax")
-    return {"success": True, "message": "Successfully logged out. Refresh token revoked."}
+    response.delete_cookie(key="access_token", httponly=True, secure=(settings.app_env == "production"), samesite="lax")
+    return {"success": True, "message": "Successfully logged out. Refresh token and active session revoked."}
 
 
 

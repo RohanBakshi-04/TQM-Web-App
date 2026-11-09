@@ -45,6 +45,8 @@ class UserAdminSummary(BaseModel):
     last_name: str
     phone: Optional[str] = ""
     is_active: bool
+    account_status: Optional[str] = "Active"
+    token_version: Optional[int] = 1
     roles: List[str] = Field(default_factory=list)
     linked_student_id: Optional[int] = None
     linked_hostel_id: Optional[int] = None
@@ -67,7 +69,8 @@ class UserAdminListResponse(BaseModel):
 
 
 class UserStatusUpdate(BaseModel):
-    is_active: bool
+    is_active: Optional[bool] = None
+    account_status: Optional[str] = Field(None, description="Active, Suspended, Deactivated, Locked, Pending, Archived")
     reason: Optional[str] = Field("Administrative status toggle", max_length=255)
 
 
@@ -82,13 +85,59 @@ class UserPasswordResetAdmin(BaseModel):
     reason: Optional[str] = Field("Administrative password reset", max_length=255)
 
 
+class UserRoleAssignRequest(BaseModel):
+    role: str = Field(..., description="Role name or code to assign")
+    valid_until: Optional[str] = Field(None, description="ISO timestamp for role expiration")
+    reason: Optional[str] = Field("Role assignment", max_length=255)
+
+
+class UserRoleActionRequest(BaseModel):
+    reason: Optional[str] = Field("Role status mutation", max_length=255)
+
+
+class UserScopeAssignRequest(BaseModel):
+    scope_type: str = Field(..., description="institution, campus, hostel, block, floor, department, record")
+    scope_id: str = Field(..., description="Target identifier within the scope type")
+    valid_until: Optional[str] = Field(None, description="Optional ISO timestamp expiration")
+    notes: Optional[str] = Field(None, max_length=255)
+
+
+class UserScopeResponse(BaseModel):
+    id: int
+    user_id: int
+    scope_type: str
+    scope_id: str
+    status: str = "Active"
+    assigned_by_user_id: Optional[int] = None
+    valid_until: Optional[str] = None
+    notes: Optional[str] = None
+    assigned_at: Optional[str] = None
+
+
+class SodRuleResponse(BaseModel):
+    id: int
+    rule_code: str
+    rule_name: str
+    description: str
+    module: str
+    conflicting_action_a: str
+    conflicting_action_b: str
+    enforcement_level: str
+    is_active: bool = True
+
+
 # ==================== ROLES & PERMISSIONS DTOs ====================
 
 class PermissionResponse(BaseModel):
     id: int
     name: str
+    code: Optional[str] = None
+    display_name: Optional[str] = None
     module: str
     description: Optional[str] = ""
+    action: Optional[str] = "view"
+    sensitivity: Optional[str] = "Internal"
+    is_active: Optional[bool] = True
     created_at: Optional[str] = None
 
 

@@ -53,14 +53,35 @@ def get_current_user(
         cursor = conn.cursor()
         cursor.execute("""
             SELECT id, username, email, first_name, last_name, phone, is_active,
+                   account_status, token_version,
                    linked_student_id, linked_hostel_id, staff_id, gender
             FROM users
             WHERE id = ?;
         """, (user_id,))
         user_row = cursor.fetchone()
 
-        if not user_row or not user_row["is_active"]:
+        if not user_row:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account not found.")
+
+        # Account lifecycle checks
+        acc_status = user_row["account_status"] if "account_status" in user_row.keys() and user_row["account_status"] else ("Active" if user_row["is_active"] else "Deactivated")
+        if acc_status == "Suspended":
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account is suspended.")
+        if acc_status in ("Deactivated", "Archived") or not user_row["is_active"]:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account inactive or not found.")
+        if acc_status == "Locked":
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account is temporarily locked.")
+        if acc_status == "Pending":
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account registration is pending approval.")
+
+        # Session revocation (token_version validation)
+        user_tok_ver = user_row["token_version"] if "token_version" in user_row.keys() and user_row["token_version"] is not None else 1
+        payload_tok_ver = payload.get("token_version")
+        if payload_tok_ver is not None and payload_tok_ver < user_tok_ver:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication session has been revoked. Please log in again."
+            )
 
         roles, all_assigned_permissions = AuthService.get_user_roles_and_permissions(conn, user_id)
 
@@ -166,6 +187,8 @@ def get_current_user(
             "hostel_type": hostel_type,
             "staff_id": staff_id_val,
             "student_id": resolved_student_id,
+            "account_status": acc_status,
+            "token_version": user_tok_ver,
             "user_scopes": user_scopes
         }
     finally:
