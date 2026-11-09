@@ -4491,6 +4491,220 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             applied_now.append("023_sa03_sa04_department_management_and_operations")
             logger.info("Migration 023_sa03_sa04_department_management_and_operations applied successfully.")
 
+        # Migration 024: M1.1 Complete RBAC, Identity & Permission Architecture
+        if "024_m11_complete_rbac_and_identity" not in applied:
+            logger.info("Applying Migration 024_m11_complete_rbac_and_identity...")
+            begin_migration_transaction(conn)
+            cursor = conn.cursor()
+
+            # 1. Extend users table for Account Lifecycle & Token Versioning
+            cursor.execute("PRAGMA table_info(users);")
+            user_cols = {col[1] for col in cursor.fetchall()}
+            if "account_status" not in user_cols:
+                cursor.execute("ALTER TABLE users ADD COLUMN account_status TEXT DEFAULT 'Active';")
+            if "token_version" not in user_cols:
+                cursor.execute("ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 1;")
+            if "status_reason" not in user_cols:
+                cursor.execute("ALTER TABLE users ADD COLUMN status_reason TEXT;")
+            if "status_updated_at" not in user_cols:
+                cursor.execute("ALTER TABLE users ADD COLUMN status_updated_at TIMESTAMP;")
+            if "status_updated_by_user_id" not in user_cols:
+                cursor.execute("ALTER TABLE users ADD COLUMN status_updated_by_user_id INTEGER REFERENCES users(id);")
+
+            # Backfill users account_status & token_version
+            cursor.execute("""
+                UPDATE users
+                SET account_status = CASE WHEN is_active = 1 THEN 'Active' ELSE 'Deactivated' END
+                WHERE account_status IS NULL OR account_status = '';
+            """)
+            cursor.execute("""
+                UPDATE users
+                SET token_version = 1
+                WHERE token_version IS NULL OR token_version < 1;
+            """)
+
+            # 2. Extend permissions table with granular metadata (action, sensitivity, code, is_active)
+            cursor.execute("PRAGMA table_info(permissions);")
+            perm_cols = {col[1] for col in cursor.fetchall()}
+            if "code" not in perm_cols:
+                cursor.execute("ALTER TABLE permissions ADD COLUMN code TEXT;")
+            if "display_name" not in perm_cols:
+                cursor.execute("ALTER TABLE permissions ADD COLUMN display_name TEXT;")
+            if "action" not in perm_cols:
+                cursor.execute("ALTER TABLE permissions ADD COLUMN action TEXT DEFAULT 'view';")
+            if "sensitivity" not in perm_cols:
+                cursor.execute("ALTER TABLE permissions ADD COLUMN sensitivity TEXT DEFAULT 'Internal';")
+            if "is_active" not in perm_cols:
+                cursor.execute("ALTER TABLE permissions ADD COLUMN is_active INTEGER DEFAULT 1;")
+            if "updated_at" not in perm_cols:
+                cursor.execute("ALTER TABLE permissions ADD COLUMN updated_at TIMESTAMP;")
+
+            # Synchronize all canonical permissions from PERMISSIONS_LIST
+            for p_name, p_mod, p_desc in PERMISSIONS_LIST:
+                raw_act = p_name.split(":")[-1].split(".")[-1].lower()
+                action_map = {
+                    "create": "create", "read": "read", "view": "view", "update": "update",
+                    "delete": "delete", "manage": "manage", "assign": "assign", "export": "export",
+                    "approve": "approve", "reject": "reject", "verify": "verify", "action": "action",
+                    "review": "review", "submit": "submit", "restore": "restore", "download": "download"
+                }
+                action_val = action_map.get(raw_act, raw_act if raw_act else "view")
+                
+                if any(k in raw_act for k in ("delete", "manage", "admin", "restore", "config", "purge")):
+                    sensitivity = "Critical"
+                elif any(k in raw_act for k in ("create", "update", "approve", "reject", "action", "assign", "export")):
+                    sensitivity = "Restricted"
+                else:
+                    sensitivity = "Internal"
+
+                disp_words = [w.capitalize() for w in p_name.replace(":", " ").replace(".", " ").replace("_", " ").split()]
+                display_name = " ".join(disp_words)
+
+                cursor.execute("""
+                    INSERT INTO permissions (name, code, display_name, module, description, action, sensitivity, is_active)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+                    ON CONFLICT(name) DO UPDATE SET
+                        code = COALESCE(permissions.code, excluded.code),
+                        display_name = COALESCE(permissions.display_name, excluded.display_name),
+                        module = excluded.module,
+                        description = excluded.description,
+                        action = excluded.action,
+                        sensitivity = excluded.sensitivity,
+                        is_active = 1;
+                """, (p_name, p_name, display_name, p_mod, p_desc, action_val, sensitivity))
+
+            cursor.execute("UPDATE permissions SET code = name WHERE code IS NULL OR code = '';")
+            cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_permissions_code ON permissions(code);")
+
+            # 3. Synchronize roles and build lookup maps
+            cursor.execute("SELECT id, name FROM roles;")
+            role_id_map = {name: r_id for r_id, name in cursor.fetchall()}
+
+            for name, desc in ROLES_LIST:
+                meta = ROLE_METADATA.get(name, {})
+                r_code = meta.get("code", name.upper())
+                r_cat = meta.get("category", "Operational / Student Life")
+                r_dept = meta.get("department_code", "EXEC_ADMIN")
+                if name not in role_id_map:
+                    cursor.execute("""
+                        INSERT INTO roles (name, code, description, stakeholder_category, department_code, is_system, is_system_role)
+                        VALUES (?, ?, ?, ?, ?, 1, 1);
+                    """, (name, r_code, desc, r_cat, r_dept))
+                    role_id_map[name] = cursor.lastrowid
+                else:
+                    cursor.execute("""
+                        UPDATE roles
+                        SET code = COALESCE(code, ?),
+                            description = ?,
+                            stakeholder_category = COALESCE(stakeholder_category, ?),
+                            department_code = COALESCE(department_code, ?),
+                            is_system = 1,
+                            is_system_role = 1
+                        WHERE name = ?;
+                    """, (r_code, desc, r_cat, r_dept, name))
+
+            # 4. Synchronize role_permissions mappings for all 32 roles
+            cursor.execute("SELECT id, name FROM permissions;")
+            perm_id_map = {name: p_id for p_id, name in cursor.fetchall()}
+
+            role_perm_rows = []
+            for role_name, perm_names in ROLE_PERMISSIONS_MAP.items():
+                r_id = role_id_map.get(role_name)
+                if not r_id:
+                    continue
+                for p_name in perm_names:
+                    p_id = perm_id_map.get(p_name)
+                    if p_id:
+                        role_perm_rows.append((r_id, p_id))
+
+            cursor.executemany(
+                "INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);",
+                role_perm_rows
+            )
+
+            # 5. Extend user_roles table for role lifecycle & multi-role governance
+            cursor.execute("PRAGMA table_info(user_roles);")
+            ur_cols = {col[1] for col in cursor.fetchall()}
+            if "status" not in ur_cols:
+                cursor.execute("ALTER TABLE user_roles ADD COLUMN status TEXT DEFAULT 'Active';")
+            if "valid_from" not in ur_cols:
+                cursor.execute("ALTER TABLE user_roles ADD COLUMN valid_from TIMESTAMP;")
+            if "valid_until" not in ur_cols:
+                cursor.execute("ALTER TABLE user_roles ADD COLUMN valid_until TIMESTAMP;")
+            if "assigned_by_user_id" not in ur_cols:
+                cursor.execute("ALTER TABLE user_roles ADD COLUMN assigned_by_user_id INTEGER REFERENCES users(id);")
+            if "reason" not in ur_cols:
+                cursor.execute("ALTER TABLE user_roles ADD COLUMN reason TEXT;")
+            if "updated_at" not in ur_cols:
+                cursor.execute("ALTER TABLE user_roles ADD COLUMN updated_at TIMESTAMP;")
+
+            cursor.execute("UPDATE user_roles SET status = 'Active' WHERE status IS NULL OR status = '';")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_user_roles_status ON user_roles(user_id, role_id, status);")
+
+            # 6. Extend user_scope_assignments table for 7-tier data scopes
+            cursor.execute("PRAGMA table_info(user_scope_assignments);")
+            usa_cols = {col[1] for col in cursor.fetchall()}
+            if "status" not in usa_cols:
+                cursor.execute("ALTER TABLE user_scope_assignments ADD COLUMN status TEXT DEFAULT 'Active';")
+            if "assigned_by_user_id" not in usa_cols:
+                cursor.execute("ALTER TABLE user_scope_assignments ADD COLUMN assigned_by_user_id INTEGER REFERENCES users(id);")
+            if "valid_until" not in usa_cols:
+                cursor.execute("ALTER TABLE user_scope_assignments ADD COLUMN valid_until TIMESTAMP;")
+            if "notes" not in usa_cols:
+                cursor.execute("ALTER TABLE user_scope_assignments ADD COLUMN notes TEXT;")
+
+            cursor.execute("UPDATE user_scope_assignments SET status = 'Active' WHERE status IS NULL OR status = '';")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_user_scopes_type ON user_scope_assignments(user_id, scope_type, status);")
+
+            # 7. Create Separation of Duties (SoD) Rules table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS separation_of_duties_rules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    rule_code TEXT NOT NULL UNIQUE,
+                    rule_name TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    module TEXT NOT NULL,
+                    conflicting_action_a TEXT NOT NULL,
+                    conflicting_action_b TEXT NOT NULL,
+                    enforcement_level TEXT DEFAULT 'Strict',
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            sod_rules = [
+                ("SOD_LEAVE_SELF_APPROVE", "Leave Self-Approval Restriction", "Students cannot approve or verify their own leave applications or outpasses.", "leave", "leave:submit", "leave:approve"),
+                ("SOD_FEE_CASHIER_ADJUST", "Cashier Ledger Adjustment Restriction", "Cashiers cannot authorize fee waivers, ledger write-offs, or refunds.", "finance", "finance:collect", "finance:waive"),
+                ("SOD_MAINT_SELF_VERIFY", "Maintenance Technician Self-Verification Restriction", "Technicians cannot independently verify and close their own high-risk repairs.", "maintenance", "maintenance:execute", "maintenance:verify"),
+                ("SOD_AUDITOR_RECORD_MUTATION", "Auditor Mutation Prohibition", "Auditors cannot mutate operational attendance, billing, or student records.", "audit", "audit:inspect", "operational:mutate"),
+                ("SOD_DEPT_APPROVAL_MAKER_CHECKER", "Maker-Checker Department Approvals", "The creator of an operational change or budget request cannot approve it.", "department_operations", "approval:request", "approval:decide"),
+                ("SOD_ROLE_SELF_ELEVATION", "Privilege Self-Elevation Prohibition", "Users cannot assign or elevate privileged roles or scopes to themselves.", "admin", "user:identity", "role:assign")
+            ]
+
+            for r_code, r_name, r_desc, r_mod, r_a, r_b in sod_rules:
+                cursor.execute("""
+                    INSERT INTO separation_of_duties_rules (rule_code, rule_name, description, module, conflicting_action_a, conflicting_action_b, enforcement_level, is_active)
+                    VALUES (?, ?, ?, ?, ?, ?, 'Strict', 1)
+                    ON CONFLICT(rule_code) DO UPDATE SET
+                        rule_name = excluded.rule_name,
+                        description = excluded.description,
+                        conflicting_action_a = excluded.conflicting_action_a,
+                        conflicting_action_b = excluded.conflicting_action_b;
+                """, (r_code, r_name, r_desc, r_mod, r_a, r_b))
+
+            # Foreign key validation
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 024 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            record_migration(conn, "024_m11_complete_rbac_and_identity", "M1.1 Complete RBAC, Identity, Permission & Scope Architecture", commit=False)
+            conn.commit()
+            applied_now.append("024_m11_complete_rbac_and_identity")
+            logger.info("Migration 024_m11_complete_rbac_and_identity applied successfully.")
+
         return applied_now
 
     except Exception as e:
