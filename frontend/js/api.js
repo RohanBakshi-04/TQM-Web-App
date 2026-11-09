@@ -2611,14 +2611,31 @@ const API = {
         return body;
     },
 
-    async updateDepartmentTaskStatus(deptId, taskId, status, resolutionNotes = "") {
-        const res = await this.request(`${this.baseUrl}/api/v1/departments/${deptId}/tasks/${taskId}/status`, {
-            method: "PATCH",
+    async updateDepartmentTask(taskId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/departments/tasks/${taskId}`, {
+            method: "PUT",
             headers: this.getHeaders(),
-            body: JSON.stringify({ status, resolution_notes: resolutionNotes })
+            body: JSON.stringify(data)
         });
         const body = await res.json();
-        if (!res.ok) throw new Error(body.detail || "Failed to update task status.");
+        if (!res.ok) throw new Error(body.detail || "Failed to update task.");
+        return body;
+    },
+
+    async getDepartmentTaskComments(taskId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/departments/tasks/${taskId}/comments`, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to load task comments.");
+        return await res.json();
+    },
+
+    async addDepartmentTaskComment(taskId, commentText) {
+        const res = await this.request(`${this.baseUrl}/api/v1/departments/tasks/${taskId}/comments`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify({ comment_text: commentText })
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to add task comment.");
         return body;
     },
 
@@ -2640,26 +2657,26 @@ const API = {
         return body;
     },
 
-    async reviewDepartmentApproval(deptId, approvalId, data) {
-        const res = await this.request(`${this.baseUrl}/api/v1/departments/${deptId}/approvals/${approvalId}/review`, {
+    async actionDepartmentApproval(approvalId, status, comments = "") {
+        const res = await this.request(`${this.baseUrl}/api/v1/departments/approvals/${approvalId}/action`, {
             method: "POST",
             headers: this.getHeaders(),
-            body: JSON.stringify(data)
+            body: JSON.stringify({ status, comments })
         });
         const body = await res.json();
-        if (!res.ok) throw new Error(body.detail || "Failed to review approval.");
+        if (!res.ok) throw new Error(body.detail || "Failed to action approval request.");
         return body;
     },
 
-    async getDepartmentServiceDesk(deptId, filters = {}) {
+    async getDepartmentRequests(deptId, filters = {}) {
         const qs = new URLSearchParams(filters).toString();
-        const res = await this.request(`${this.baseUrl}/api/v1/departments/${deptId}/service-desk${qs ? '?' + qs : ''}`, { headers: this.getHeaders() });
+        const res = await this.request(`${this.baseUrl}/api/v1/departments/${deptId}/requests${qs ? '?' + qs : ''}`, { headers: this.getHeaders() });
         if (!res.ok) throw new Error((await res.json()).detail || "Failed to load service desk requests.");
         return await res.json();
     },
 
-    async createDepartmentServiceDesk(deptId, data) {
-        const res = await this.request(`${this.baseUrl}/api/v1/departments/${deptId}/service-desk`, {
+    async createDepartmentRequest(deptId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/departments/${deptId}/requests`, {
             method: "POST",
             headers: this.getHeaders(),
             body: JSON.stringify(data)
@@ -2669,9 +2686,9 @@ const API = {
         return body;
     },
 
-    async updateDepartmentServiceDeskStatus(deptId, reqId, data) {
-        const res = await this.request(`${this.baseUrl}/api/v1/departments/${deptId}/service-desk/${reqId}/status`, {
-            method: "PATCH",
+    async updateDepartmentRequest(requestId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/departments/requests/${requestId}`, {
+            method: "PUT",
             headers: this.getHeaders(),
             body: JSON.stringify(data)
         });
@@ -2714,10 +2731,32 @@ const API = {
         return body;
     },
 
-    async getDepartmentSLARules(deptId) {
-        const res = await this.request(`${this.baseUrl}/api/v1/departments/${deptId}/sla-rules`, { headers: this.getHeaders() });
-        if (!res.ok) throw new Error((await res.json()).detail || "Failed to load SLA rules.");
+    async updateDepartmentResource(resourceId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/departments/resources/${resourceId}`, {
+            method: "PUT",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update resource.");
+        return body;
+    },
+
+    async getDepartmentSLAPolicies(deptId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/departments/${deptId}/sla`, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to load SLA policies.");
         return await res.json();
+    },
+
+    async upsertDepartmentSLAPolicy(deptId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/departments/${deptId}/sla`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to save SLA policy.");
+        return body;
     },
 
     async getDepartmentMeetings(deptId) {
@@ -2726,10 +2765,43 @@ const API = {
         return await res.json();
     },
 
+    async createDepartmentMeeting(deptId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/departments/${deptId}/meetings`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to schedule meeting.");
+        return body;
+    },
+
+    async updateDepartmentMeeting(meetingId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/departments/meetings/${meetingId}`, {
+            method: "PUT",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update meeting.");
+        return body;
+    },
+
     async getDepartmentDocuments(deptId) {
         const res = await this.request(`${this.baseUrl}/api/v1/departments/${deptId}/documents`, { headers: this.getHeaders() });
         if (!res.ok) throw new Error((await res.json()).detail || "Failed to load documents.");
         return await res.json();
+    },
+
+    async createDepartmentDocument(deptId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/departments/${deptId}/documents`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to upload document.");
+        return body;
     }
 };
 
