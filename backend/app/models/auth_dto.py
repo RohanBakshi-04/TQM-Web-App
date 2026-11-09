@@ -202,6 +202,8 @@ class UserProfileResponse(BaseModel):
     linked_hostel_id: Optional[int] = None
     staff_id: Optional[str] = None
     student_id: Optional[str] = None
+    account_status: Optional[str] = "Active"
+    token_version: Optional[int] = 1
 
 
 class SwitchRoleRequest(BaseModel):

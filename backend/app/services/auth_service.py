@@ -93,6 +93,28 @@ class AuthService:
                 cls._log_login(conn, None, username_or_email, ip_address, user_agent, "FAILED", "User not found")
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password.")
 
+            # Check account lifecycle status (M1.1)
+            raw_acc_status = user["account_status"] if "account_status" in user.keys() else "Active"
+            acc_status = raw_acc_status or "Active"
+            if acc_status == "Suspended":
+                cls._log_login(conn, user["id"], username_or_email, ip_address, user_agent, "BLOCKED", "Account suspended")
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Your account has been suspended by administration. Access denied."
+                )
+            elif acc_status == "Deactivated":
+                cls._log_login(conn, user["id"], username_or_email, ip_address, user_agent, "BLOCKED", "Account deactivated")
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Your account has been deactivated. Contact administration."
+                )
+            elif acc_status == "Locked":
+                cls._log_login(conn, user["id"], username_or_email, ip_address, user_agent, "BLOCKED", "Account administratively locked")
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Your account has been locked. Contact administration."
+                )
+
             # Check if account is deactivated or pending registration approval
             if not user["is_active"]:
                 cursor.execute("""
