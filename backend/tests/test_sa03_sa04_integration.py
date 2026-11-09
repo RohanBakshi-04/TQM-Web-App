@@ -331,6 +331,120 @@ class TestSA03SA04Integration(unittest.TestCase):
         self.assertGreaterEqual(len(summaries), 17)
         self.assertLess(elapsed_ms, 250.0)
 
+    # -------------------------------------------------------------
+    # Workflow H: SLA Policy Configuration & Calculation
+    # -------------------------------------------------------------
+    def test_workflow_h_sla_policy_configuration_and_deadline(self):
+        sla_payload = {
+            "category": "Maintenance",
+            "priority": "Urgent",
+            "resolution_hours": 4,
+            "escalation_after_hours": 2
+        }
+        res_sla = self.client.post(f"/api/v1/departments/{self.maint_dept_id}/sla", json=sla_payload, headers=self.sa_headers)
+        self.assertEqual(res_sla.status_code, 200)
+
+        # Create service desk request and assert SLA is applied
+        req_payload = {
+            "receiving_department_id": self.maint_dept_id,
+            "category": "Maintenance",
+            "priority": "Urgent",
+            "title": "Main Water Pump Breakdown",
+            "description": "Urgent pump replacement required to prevent hostel outage",
+            "sla_hours": 4
+        }
+        res_req = self.client.post(f"/api/v1/departments/{self.hostel_dept_id}/requests", json=req_payload, headers=self.sa_headers)
+        self.assertEqual(res_req.status_code, 201)
+        req = res_req.json()
+        self.assertIsNotNone(req["due_date"])
+
+    # -------------------------------------------------------------
+    # Workflow I: Announcement Broadcast & Active Scope
+    # -------------------------------------------------------------
+    def test_workflow_i_announcement_broadcast_and_audience(self):
+        payload = {
+            "title": "Semester Break Facility Shutdown",
+            "content": "All facilities will undergo routine maintenance starting Dec 15.",
+            "priority": "Normal",
+            "is_pinned": True
+        }
+        res_cr = self.client.post(f"/api/v1/departments/{self.hostel_dept_id}/announcements", json=payload, headers=self.sa_headers)
+        self.assertEqual(res_cr.status_code, 201)
+
+        res_list = self.client.get(f"/api/v1/departments/{self.hostel_dept_id}/announcements", headers=self.sa_headers)
+        self.assertEqual(res_list.status_code, 200)
+        titles = [a["title"] for a in res_list.json()]
+        self.assertIn("Semester Break Facility Shutdown", titles)
+
+    # -------------------------------------------------------------
+    # Workflow J: Department Meetings & Minutes Lifecycle
+    # -------------------------------------------------------------
+    def test_workflow_j_meeting_lifecycle_and_minutes(self):
+        payload = {
+            "title": "Bi-Weekly Residential Safety Review",
+            "agenda": "Review fire drills and security protocols",
+            "scheduled_at": "2026-11-20 10:00:00",
+            "duration_minutes": 60,
+            "location": "Boardroom A"
+        }
+        res_cr = self.client.post(f"/api/v1/departments/{self.hostel_dept_id}/meetings", json=payload, headers=self.sa_headers)
+        self.assertEqual(res_cr.status_code, 201)
+        meeting_id = res_cr.json()["id"]
+
+        res_up = self.client.put(
+            f"/api/v1/departments/meetings/{meeting_id}",
+            json={"status": "Completed", "minutes_of_meeting": "All fire extinguishers certified operational."},
+            headers=self.sa_headers
+        )
+        self.assertEqual(res_up.status_code, 200)
+        self.assertEqual(res_up.json()["status"], "Completed")
+
+    # -------------------------------------------------------------
+    # Workflow K: SOP Operational Documents Management
+    # -------------------------------------------------------------
+    def test_workflow_k_sop_operational_documents(self):
+        payload = {
+            "title": "Hostel Evacuation Standard Operating Procedure",
+            "document_type": "SOP",
+            "file_path": "/docs/sop/evacuation_plan_v2.pdf",
+            "version": "2.1",
+            "is_public_to_department": 1
+        }
+        res_cr = self.client.post(f"/api/v1/departments/{self.hostel_dept_id}/documents", json=payload, headers=self.sa_headers)
+        self.assertEqual(res_cr.status_code, 201)
+
+        res_list = self.client.get(f"/api/v1/departments/{self.hostel_dept_id}/documents", headers=self.sa_headers)
+        self.assertEqual(res_list.status_code, 200)
+        docs = [d["title"] for d in res_list.json()]
+        self.assertIn("Hostel Evacuation Standard Operating Procedure", docs)
+
+    # -------------------------------------------------------------
+    # Workflow L: SA-01 Executive Overview Metric Integration
+    # -------------------------------------------------------------
+    def test_workflow_l_sa01_executive_overview_integration(self):
+        res = self.client.get("/api/v1/dashboard/executive-overview", headers=self.sa_headers)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertIn("institution_overview", data)
+        self.assertGreaterEqual(data["institution_overview"]["departments"], 17)
+
+    # -------------------------------------------------------------
+    # Workflow M: SA-02 Infrastructure Relational Linkage
+    # -------------------------------------------------------------
+    def test_workflow_m_sa02_infrastructure_relational_linkage(self):
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("PRAGMA foreign_key_check(departments);")
+        violations = cursor.fetchall()
+        self.assertEqual(len(violations), 0, f"FK violations on departments table: {violations}")
+
+        cursor.execute("SELECT institution_id FROM departments WHERE institution_id IS NOT NULL LIMIT 1;")
+        inst_id = cursor.fetchone()[0]
+        cursor.execute("SELECT id, name FROM institutions WHERE id = ?;", (inst_id,))
+        inst = cursor.fetchone()
+        conn.close()
+        self.assertIsNotNone(inst, f"Department references invalid institution_id: {inst_id}")
+
 
 if __name__ == "__main__":
     unittest.main()
