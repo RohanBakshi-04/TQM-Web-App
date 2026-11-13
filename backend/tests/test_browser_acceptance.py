@@ -697,6 +697,56 @@ class TestBrowserAcceptance(unittest.TestCase):
         self.logout_role(page)
         context.close()
 
+    def test_11_m12_governance_and_administration(self):
+        """Verify M1.2 Institutional Governance & Administrative Management console in browser."""
+        context = self.browser.new_context(viewport={"width": 1440, "height": 900})
+        page = context.new_page()
+
+        # 1. Login as Super Admin
+        self.login_role(page, "superadmin")
+        page.wait_for_timeout(1000)
+
+        # 2. Navigate to System Admin -> Governance & Policies (M1.2)
+        page.evaluate("""() => {
+            const data = document.querySelector('[x-data]')._x_dataStack[0];
+            data.activeSection = 'admin';
+            data.adminTab = 'governance';
+            if (typeof data.loadAdminGovernance === 'function') {
+                data.loadAdminGovernance();
+            }
+        }""")
+        page.wait_for_timeout(1500)
+
+        # 3. Verify Top Banner and Metric Cards render
+        header = page.locator("text=Institutional Governance & Administrative Console").first
+        header.wait_for(state="visible", timeout=6000)
+        self.assertTrue(header.is_visible(), "Governance console header should be visible")
+
+        leadership_metric = page.locator("text=Leadership Appointments").first
+        self.assertTrue(leadership_metric.is_visible(), "Leadership Appointments card should render")
+
+        # 4. Switch to Policies subtab
+        page.evaluate("""() => {
+            const data = document.querySelector('[x-data]')._x_dataStack[0];
+            data.govSubTab = 'policies';
+        }""")
+        page.wait_for_timeout(500)
+        policy_header = page.locator("text=Governance Policies (Maker-Checker Enforced)").first
+        self.assertTrue(policy_header.is_visible(), "Governance Policies section should render")
+
+        # 5. Switch to Calendar subtab
+        page.evaluate("""() => {
+            const data = document.querySelector('[x-data]')._x_dataStack[0];
+            data.govSubTab = 'calendar';
+        }""")
+        page.wait_for_timeout(500)
+        cal_header = page.locator("text=Institutional Administrative Calendar").first
+        self.assertTrue(cal_header.is_visible(), "Administrative Calendar section should render")
+
+        print("[PASS] Browser Acceptance: M1.2 Institutional Governance & Policies verified in browser")
+        self.logout_role(page)
+        context.close()
+
 
 if __name__ == "__main__":
     unittest.main()

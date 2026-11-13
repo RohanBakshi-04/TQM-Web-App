@@ -272,6 +272,39 @@ def require_roles(*allowed_roles):
     return role_checker
 
 
+def require_any_permission(*required_permissions):
+    """Enforce that authenticated user possesses AT LEAST ONE of the specified permissions via their ACTIVE ROLE.
+
+    Supports both standardized module.resource.action and legacy module:action formats.
+    """
+    raw_perms = set()
+    for p in required_permissions:
+        if isinstance(p, (list, tuple, set)):
+            raw_perms.update(p)
+        else:
+            raw_perms.add(p)
+
+    def permission_checker(current_user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+        active_role = (current_user.get("active_role") or current_user.get("role") or "").strip()
+        norm_active = normalize_role_name(active_role)
+        role_code = current_user.get("role_code") or norm_active.upper()
+
+        if norm_active == "super_admin" or role_code == "SUPER_ADMIN":
+            return current_user
+
+        user_perms = set(current_user.get("permissions", []))
+        for p in raw_perms:
+            equiv = get_equivalent_permission(p)
+            if p in user_perms or equiv in user_perms:
+                return current_user
+
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Access denied. Missing one of required permission(s): {', '.join(sorted(raw_perms))} for active role '{active_role}'."
+        )
+    return permission_checker
+
+
 def require_permissions(*required_permissions):
     """Enforce that authenticated user possesses all specified permissions via their ACTIVE ROLE.
 

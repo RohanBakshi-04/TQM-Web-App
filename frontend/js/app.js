@@ -4719,6 +4719,42 @@ selectPreset(preset) {
             } catch (err) {
                 this.showToast(`Restore error: ${err.message}`, "error");
             }
+        },
+
+        // =========================================================================
+        // M1.2: INSTITUTIONAL GOVERNANCE & ADMINISTRATIVE MANAGEMENT STATE & METHODS
+        // =========================================================================
+        govSubTab: "hierarchy",
+        governanceSummary: null,
+        governanceHierarchy: null,
+        governanceLeadership: [],
+        governanceStaff: [],
+        governancePolicies: [],
+        governanceCalendar: [],
+        governanceInspections: [],
+
+        async loadAdminGovernance() {
+            try {
+                const [summary, hierarchy, leadership, staff, policies, calendar, inspections] = await Promise.all([
+                    window.API.getGovernanceSummary().catch(() => null),
+                    window.API.getGovernanceHierarchy().catch(() => null),
+                    window.API.listGovernanceLeadership().catch(() => []),
+                    window.API.listGovernanceStaff().catch(() => []),
+                    window.API.listGovernancePolicies().catch(() => []),
+                    window.API.listGovernanceCalendar().catch(() => []),
+                    window.API.listGovernanceInspections().catch(() => [])
+                ]);
+                this.governanceSummary = summary;
+                this.governanceHierarchy = hierarchy;
+                this.governanceLeadership = leadership;
+                this.governanceStaff = staff;
+                this.governancePolicies = policies;
+                this.governanceCalendar = calendar;
+                this.governanceInspections = inspections;
+            } catch (err) {
+                console.error("Failed to load governance data:", err);
+                this.showToast(`Governance error: ${err.message}`, "error");
+            }
         }
     }));
 });

@@ -8655,6 +8655,12 @@
                                 <i class="fa-solid fa-city"></i>
                                 <span>Infrastructure (SA-02)</span>
                             </button>
+                            <button type="button" @click="adminTab = 'governance'; loadAdminGovernance();"
+                                    :class="adminTab === 'governance' ? 'bg-brand-900 text-white font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                    class="px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-2 whitespace-nowrap">
+                                <i class="fa-solid fa-landmark"></i>
+                                <span>Governance & Policies (M1.2)</span>
+                            </button>
 
                         </div>
                     </div>
@@ -10343,6 +10349,262 @@
                                             </template>
                                         </div>
                                     </div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- ============================================================= -->
+                    <!-- SUBTAB 9: M1.2 INSTITUTIONAL GOVERNANCE & ADMINISTRATIVE MANAGEMENT -->
+                    <!-- ============================================================= -->
+                    <div x-show="adminTab === 'governance'" class="space-y-6">
+                        <!-- Top Governance Header Banner -->
+                        <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-brand-900 rounded-3xl p-6 text-white shadow-xl relative overflow-hidden">
+                            <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+                                <div>
+                                    <div class="flex items-center space-x-3 mb-2">
+                                        <span class="px-3 py-1 rounded-full text-xs font-black bg-white/20 text-white tracking-wider uppercase backdrop-blur-md">
+                                            M1.2 Institutional Governance
+                                        </span>
+                                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 flex items-center gap-1.5">
+                                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                            <span>Autonomous Operations</span>
+                                        </span>
+                                    </div>
+                                    <h2 class="text-2xl font-black tracking-tight">Institutional Governance & Administrative Console</h2>
+                                    <p class="text-xs text-white/70 mt-1 max-w-xl">
+                                        End-to-End Enterprise Governance: Multi-Tier Hierarchy, Leadership & Staff Rostering, Maker-Checker Policy Lifecycle, 4-Tier Hierarchical Configuration Inheritance, Scoped Calendars, and Safety & Compliance Inspections.
+                                    </p>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <button type="button" @click="loadAdminGovernance()"
+                                            class="px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold rounded-xl text-xs backdrop-blur-md transition flex items-center space-x-2">
+                                        <i class="fa-solid fa-arrows-rotate"></i>
+                                        <span>Refresh Governance</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 4 Stat Metric Cards -->
+                        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
+                                <div class="flex items-center justify-between text-slate-500 text-xs font-medium">
+                                    <span>Leadership Appointments</span>
+                                    <i class="fa-solid fa-user-tie text-indigo-500"></i>
+                                </div>
+                                <div class="text-2xl font-black mt-2 text-slate-900 dark:text-white" x-text="governanceSummary?.active_leadership_count ?? 0"></div>
+                                <div class="text-[11px] text-slate-400 mt-1">Exclusive executive seats</div>
+                            </div>
+                            <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
+                                <div class="flex items-center justify-between text-slate-500 text-xs font-medium">
+                                    <span>Assigned Admin Staff</span>
+                                    <i class="fa-solid fa-users-gear text-emerald-500"></i>
+                                </div>
+                                <div class="text-2xl font-black mt-2 text-slate-900 dark:text-white" x-text="governanceSummary?.active_staff_count ?? 0"></div>
+                                <div class="text-[11px] text-slate-400 mt-1">Across 4 institutional tiers</div>
+                            </div>
+                            <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
+                                <div class="flex items-center justify-between text-slate-500 text-xs font-medium">
+                                    <span>Active Policies</span>
+                                    <i class="fa-solid fa-book-bookmark text-amber-500"></i>
+                                </div>
+                                <div class="text-2xl font-black mt-2 text-slate-900 dark:text-white" x-text="governanceSummary?.active_policies_count ?? 0"></div>
+                                <div class="text-[11px] text-slate-400 mt-1">Maker-Checker ratified</div>
+                            </div>
+                            <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
+                                <div class="flex items-center justify-between text-slate-500 text-xs font-medium">
+                                    <span>Compliance Inspections</span>
+                                    <i class="fa-solid fa-clipboard-check text-rose-500"></i>
+                                </div>
+                                <div class="text-2xl font-black mt-2 text-slate-900 dark:text-white" x-text="governanceSummary?.inspections_count ?? 0"></div>
+                                <div class="text-[11px] text-slate-400 mt-1">Scheduled & completed</div>
+                            </div>
+                        </div>
+
+                        <!-- Sub-Navigation for Governance Sections -->
+                        <div class="flex items-center space-x-2 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto">
+                            <button type="button" @click="govSubTab = 'hierarchy'"
+                                    :class="govSubTab === 'hierarchy' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                    class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-network-wired"></i>
+                                <span>Hierarchy & Leadership</span>
+                            </button>
+                            <button type="button" @click="govSubTab = 'staff'"
+                                    :class="govSubTab === 'staff' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                    class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-id-badge"></i>
+                                <span>Staff Assignments</span>
+                            </button>
+                            <button type="button" @click="govSubTab = 'policies'"
+                                    :class="govSubTab === 'policies' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                    class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-file-contract"></i>
+                                <span>Policies & SoD</span>
+                            </button>
+                            <button type="button" @click="govSubTab = 'calendar'"
+                                    :class="govSubTab === 'calendar' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                    class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-calendar-days"></i>
+                                <span>Administrative Calendar</span>
+                            </button>
+                            <button type="button" @click="govSubTab = 'inspections'"
+                                    :class="govSubTab === 'inspections' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                    class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-list-check"></i>
+                                <span>Inspections & Audits</span>
+                            </button>
+                        </div>
+
+                        <!-- SECTION 1: Hierarchy & Leadership -->
+                        <div x-show="govSubTab === 'hierarchy'" class="space-y-6">
+                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                <!-- Hierarchy Tree Panel -->
+                                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+                                    <h3 class="text-sm font-bold text-slate-800 dark:text-white mb-3 flex items-center gap-2">
+                                        <i class="fa-solid fa-sitemap text-indigo-500"></i>
+                                        <span>4-Tier Institutional Tree Structure</span>
+                                    </h3>
+                                    <div class="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl space-y-2 text-xs">
+                                        <div class="font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
+                                            <i class="fa-solid fa-university"></i>
+                                            <span x-text="governanceHierarchy?.name || 'Institution Root'"></span>
+                                            <span class="text-[10px] px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700">Tier 1: Institution</span>
+                                        </div>
+                                        <div class="pl-4 space-y-2 border-l-2 border-indigo-200 dark:border-indigo-800">
+                                            <template x-for="c in (governanceHierarchy?.campuses || [])" :key="c.id">
+                                                <div>
+                                                    <div class="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                                                        <i class="fa-solid fa-map-location-dot text-emerald-500"></i>
+                                                        <span x-text="c.name"></span>
+                                                        <span class="text-[9px] px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700">Campus</span>
+                                                    </div>
+                                                    <div class="pl-4 space-y-1 border-l-2 border-slate-200 dark:border-slate-700 mt-1">
+                                                        <template x-for="h in (c.hostels || [])" :key="h.id">
+                                                            <div class="text-slate-600 dark:text-slate-400 flex items-center gap-2">
+                                                                <i class="fa-solid fa-hotel text-amber-500"></i>
+                                                                <span x-text="h.name"></span>
+                                                                <span class="text-[9px] text-slate-400" x-text="'(' + (h.blocks ? h.blocks.length : 0) + ' blocks)'"></span>
+                                                            </div>
+                                                        </template>
+                                                    </div>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Active Leadership Roster -->
+                                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+                                    <h3 class="text-sm font-bold text-slate-800 dark:text-white mb-3 flex items-center gap-2">
+                                        <i class="fa-solid fa-user-shield text-indigo-500"></i>
+                                        <span>Active Leadership Appointments</span>
+                                    </h3>
+                                    <div class="space-y-2 max-h-80 overflow-y-auto">
+                                        <template x-for="l in governanceLeadership" :key="l.id">
+                                            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between text-xs">
+                                                <div>
+                                                    <div class="font-bold text-slate-800 dark:text-slate-100" x-text="l.position_title"></div>
+                                                    <div class="text-[11px] text-slate-500" x-text="l.full_name + ' (' + l.username + ')'"></div>
+                                                    <div class="text-[10px] text-indigo-600 capitalize" x-text="l.entity_type + ' #' + l.entity_id"></div>
+                                                </div>
+                                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700" x-text="l.status"></span>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- SECTION 2: Policies & SoD Maker-Checker -->
+                        <div x-show="govSubTab === 'policies'" class="space-y-6">
+                            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+                                <div class="flex items-center justify-between mb-4">
+                                    <h3 class="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                                        <i class="fa-solid fa-shield-halved text-amber-500"></i>
+                                        <span>Governance Policies (Maker-Checker Enforced)</span>
+                                    </h3>
+                                </div>
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-xs text-left">
+                                        <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-500 uppercase text-[10px]">
+                                            <tr>
+                                                <th class="p-3">Policy Code</th>
+                                                <th class="p-3">Title</th>
+                                                <th class="p-3">Category</th>
+                                                <th class="p-3">Scope</th>
+                                                <th class="p-3">Version</th>
+                                                <th class="p-3">Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                            <template x-for="p in governancePolicies" :key="p.id">
+                                                <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
+                                                    <td class="p-3 font-mono font-bold text-indigo-600" x-text="p.policy_code"></td>
+                                                    <td class="p-3 font-semibold text-slate-800 dark:text-slate-200" x-text="p.title"></td>
+                                                    <td class="p-3 text-slate-500" x-text="p.category"></td>
+                                                    <td class="p-3 capitalize" x-text="p.scope_type"></td>
+                                                    <td class="p-3 font-bold" x-text="'v' + p.current_version"></td>
+                                                    <td class="p-3">
+                                                        <span :class="{
+                                                            'bg-emerald-100 text-emerald-700': p.status === 'Active',
+                                                            'bg-amber-100 text-amber-700': p.status === 'Draft' || p.status === 'Submitted',
+                                                            'bg-indigo-100 text-indigo-700': p.status === 'Approved'
+                                                        }" class="px-2 py-0.5 rounded text-[10px] font-bold" x-text="p.status"></span>
+                                                    </td>
+                                                </tr>
+                                            </template>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- SECTION 3: Administrative Calendar -->
+                        <div x-show="govSubTab === 'calendar'" class="space-y-6">
+                            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+                                <h3 class="text-sm font-bold text-slate-800 dark:text-white mb-3 flex items-center gap-2">
+                                    <i class="fa-solid fa-calendar-check text-indigo-500"></i>
+                                    <span>Institutional Administrative Calendar</span>
+                                </h3>
+                                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                    <template x-for="ev in governanceCalendar" :key="ev.id">
+                                        <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 text-xs">
+                                            <div class="flex items-center justify-between mb-1">
+                                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-700" x-text="ev.event_type"></span>
+                                                <span class="text-[10px] text-slate-400" x-text="ev.start_date"></span>
+                                            </div>
+                                            <div class="font-bold text-slate-800 dark:text-slate-100 mt-1" x-text="ev.title"></div>
+                                            <p class="text-slate-500 text-[11px] mt-1 line-clamp-2" x-text="ev.description"></p>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- SECTION 4: Inspections & Audits -->
+                        <div x-show="govSubTab === 'inspections'" class="space-y-6">
+                            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+                                <h3 class="text-sm font-bold text-slate-800 dark:text-white mb-3 flex items-center gap-2">
+                                    <i class="fa-solid fa-clipboard-check text-rose-500"></i>
+                                    <span>Compliance & Safety Inspections</span>
+                                </h3>
+                                <div class="space-y-3">
+                                    <template x-for="ins in governanceInspections" :key="ins.id">
+                                        <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex items-center justify-between text-xs">
+                                            <div>
+                                                <div class="font-bold text-slate-800 dark:text-slate-100" x-text="ins.inspection_type + ' - ' + ins.title"></div>
+                                                <div class="text-[11px] text-slate-500 capitalize" x-text="'Target: ' + ins.entity_type + ' #' + ins.entity_id + ' | Scheduled: ' + ins.scheduled_date"></div>
+                                                <div class="text-[10px] text-indigo-600" x-text="'Inspector: ' + (ins.inspector_full_name || ins.inspector_username)"></div>
+                                            </div>
+                                            <span :class="{
+                                                'bg-emerald-100 text-emerald-700': ins.status === 'Completed' || ins.status === 'Closed',
+                                                'bg-amber-100 text-amber-700': ins.status === 'Scheduled',
+                                                'bg-blue-100 text-blue-700': ins.status === 'In_Progress'
+                                            }" class="px-2.5 py-1 rounded-lg text-[10px] font-bold" x-text="ins.status"></span>
+                                        </div>
+                                    </template>
                                 </div>
                             </div>
                         </div>

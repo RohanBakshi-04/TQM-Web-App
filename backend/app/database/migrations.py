@@ -4734,6 +4734,216 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             applied_now.append("024_m11_complete_rbac_and_identity")
             logger.info("Migration 024_m11_complete_rbac_and_identity applied successfully.")
 
+        # Migration 025: M1.2 Institutional Governance & Administrative Management
+        if "025_m12_institutional_governance_and_administration" not in applied:
+            logger.info("Applying Migration 025_m12_institutional_governance_and_administration...")
+            begin_migration_transaction(conn)
+            cursor = conn.cursor()
+
+            # 1. Institutional Leadership Assignments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS institutional_leadership_assignments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    entity_type TEXT NOT NULL CHECK(entity_type IN ('institution', 'campus', 'hostel', 'department', 'unit')),
+                    entity_id INTEGER NOT NULL,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    position_title TEXT NOT NULL,
+                    role_code TEXT NOT NULL,
+                    appointment_status TEXT NOT NULL DEFAULT 'Active' CHECK(appointment_status IN ('Active', 'Suspended', 'Terminated', 'Expired', 'Replaced')),
+                    is_exclusive INTEGER NOT NULL DEFAULT 1 CHECK(is_exclusive IN (0, 1)),
+                    start_date TEXT NOT NULL,
+                    end_date TEXT,
+                    appointed_by_user_id INTEGER REFERENCES users(id),
+                    termination_reason TEXT,
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_leadership_entity ON institutional_leadership_assignments(entity_type, entity_id, appointment_status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_leadership_user ON institutional_leadership_assignments(user_id, appointment_status);")
+
+            # 2. Institutional Staff Assignments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS institutional_staff_assignments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    entity_type TEXT NOT NULL CHECK(entity_type IN ('institution', 'campus', 'hostel', 'department', 'unit')),
+                    entity_id INTEGER NOT NULL,
+                    designation TEXT NOT NULL DEFAULT 'Administrative Staff',
+                    assignment_type TEXT NOT NULL DEFAULT 'Primary' CHECK(assignment_type IN ('Primary', 'Secondary', 'Temporary')),
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Transferred', 'Suspended', 'Terminated', 'On_Leave')),
+                    start_date TEXT NOT NULL,
+                    end_date TEXT,
+                    assigned_by_user_id INTEGER REFERENCES users(id),
+                    transfer_reason TEXT,
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_staff_assignments_user ON institutional_staff_assignments(user_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_staff_assignments_entity ON institutional_staff_assignments(entity_type, entity_id, status);")
+
+            # 3. Governance Policies
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS governance_policies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    policy_code TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    category TEXT NOT NULL CHECK(category IN ('Institutional_Admin', 'Hostel_Admin', 'Residential_Life', 'Administrative_Approvals', 'Staff_Responsibilities', 'Campus_Governance', 'Hostel_Standards', 'Security_Admin', 'Financial_Admin', 'Mess_Admin', 'Maintenance_Admin', 'Emergency_Procedures')),
+                    description TEXT,
+                    content TEXT NOT NULL,
+                    scope_type TEXT NOT NULL DEFAULT 'institution' CHECK(scope_type IN ('institution', 'campus', 'hostel', 'department', 'global')),
+                    scope_id TEXT NOT NULL DEFAULT '1',
+                    version_number INTEGER NOT NULL DEFAULT 1,
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Submitted', 'Under_Review', 'Approved', 'Published', 'Active', 'Superseded', 'Archived')),
+                    effective_date TEXT,
+                    review_date TEXT,
+                    author_user_id INTEGER NOT NULL REFERENCES users(id),
+                    reviewer_user_id INTEGER REFERENCES users(id),
+                    approver_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    published_at TIMESTAMP,
+                    superseded_by_policy_id INTEGER REFERENCES governance_policies(id),
+                    change_summary TEXT,
+                    attachment_url TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_policies_scope ON governance_policies(scope_type, scope_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_policies_code ON governance_policies(policy_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_policies_author ON governance_policies(author_user_id);")
+
+            # 4. Governance Policy Versions (Immutable History)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS governance_policy_versions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    policy_id INTEGER NOT NULL REFERENCES governance_policies(id) ON DELETE CASCADE,
+                    version_number INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    change_summary TEXT,
+                    effective_date TEXT,
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(policy_id, version_number)
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_policy_versions ON governance_policy_versions(policy_id, version_number);")
+
+            # 5. Institutional Configurations (Hierarchical Scope Inheritance)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS institutional_configs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    scope_type TEXT NOT NULL CHECK(scope_type IN ('institution', 'campus', 'hostel', 'department')),
+                    scope_id TEXT NOT NULL,
+                    config_key TEXT NOT NULL,
+                    config_value TEXT NOT NULL,
+                    is_secret INTEGER NOT NULL DEFAULT 0 CHECK(is_secret IN (0, 1)),
+                    description TEXT,
+                    updated_by_user_id INTEGER REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(scope_type, scope_id, config_key)
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_configs_lookup ON institutional_configs(scope_type, scope_id, config_key);")
+
+            # 6. Institutional Administrative Calendar Events
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS institutional_calendar_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    title TEXT NOT NULL,
+                    category TEXT NOT NULL CHECK(category IN ('Institutional_Event', 'Campus_Event', 'Hostel_Event', 'Admin_Deadline', 'Policy_Review', 'Inspection_Date', 'Governance_Meeting', 'Reporting_Deadline', 'Admin_Notice')),
+                    description TEXT,
+                    start_time TIMESTAMP NOT NULL,
+                    end_time TIMESTAMP NOT NULL,
+                    scope_type TEXT NOT NULL DEFAULT 'institution' CHECK(scope_type IN ('institution', 'campus', 'hostel', 'department', 'global')),
+                    scope_id TEXT NOT NULL DEFAULT '1',
+                    responsible_department_id INTEGER REFERENCES departments(id),
+                    responsible_user_id INTEGER REFERENCES users(id),
+                    status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(status IN ('Scheduled', 'In_Progress', 'Completed', 'Postponed', 'Cancelled')),
+                    reminder_lead_hours INTEGER DEFAULT 24,
+                    is_recurring INTEGER DEFAULT 0,
+                    created_by_user_id INTEGER REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_calendar_scope_time ON institutional_calendar_events(scope_type, scope_id, start_time);")
+
+            # 7. Governance Inspections
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS governance_inspections (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    inspection_code TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    category TEXT NOT NULL CHECK(category IN ('Hostel_Sanitation', 'Safety_Security', 'Mess_Hygiene', 'Structural_Maintenance', 'Student_Welfare', 'Fire_Safety', 'Regulatory_Compliance', 'Inventory_Audit')),
+                    scope_type TEXT NOT NULL CHECK(scope_type IN ('institution', 'campus', 'hostel', 'block', 'floor')),
+                    scope_id TEXT NOT NULL,
+                    scheduled_date TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(status IN ('Scheduled', 'In_Progress', 'Completed', 'Findings_Identified', 'Corrective_Action_Pending', 'Verified_Closed', 'Escalated', 'Cancelled')),
+                    lead_inspector_user_id INTEGER NOT NULL REFERENCES users(id),
+                    secondary_inspector_user_id INTEGER REFERENCES users(id),
+                    checklist_json TEXT NOT NULL DEFAULT '[]',
+                    score_percent REAL,
+                    overall_remarks TEXT,
+                    completed_at TIMESTAMP,
+                    closed_at TIMESTAMP,
+                    closed_by_user_id INTEGER REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_inspections_scope ON governance_inspections(scope_type, scope_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_inspections_code ON governance_inspections(inspection_code);")
+
+            # 8. Inspection Corrective Actions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS inspection_corrective_actions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    inspection_id INTEGER NOT NULL REFERENCES governance_inspections(id) ON DELETE CASCADE,
+                    item_description TEXT NOT NULL,
+                    severity TEXT NOT NULL DEFAULT 'Medium' CHECK(severity IN ('Low', 'Medium', 'High', 'Critical')),
+                    corrective_action_required TEXT NOT NULL,
+                    assigned_owner_user_id INTEGER REFERENCES users(id),
+                    due_date TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'In_Progress', 'Remediated', 'Verified', 'Escalated')),
+                    remediation_notes TEXT,
+                    remediated_at TIMESTAMP,
+                    verified_by_user_id INTEGER REFERENCES users(id),
+                    verified_at TIMESTAMP,
+                    evidence_attachment_url TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_corrective_actions_insp ON inspection_corrective_actions(inspection_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_corrective_actions_owner ON inspection_corrective_actions(assigned_owner_user_id);")
+
+            # 9. SoD Maker-Checker rule for Governance Policy Approval
+            cursor.execute("""
+                INSERT INTO separation_of_duties_rules (rule_code, rule_name, description, module, conflicting_action_a, conflicting_action_b, enforcement_level, is_active)
+                VALUES ('SOD_POLICY_MAKER_CHECKER', 'Governance Policy Maker-Checker Rule', 'The author or submitter of a governance policy cannot independently approve or publish it.', 'governance', 'policy:submit', 'policy:approve', 'Strict', 1)
+                ON CONFLICT(rule_code) DO NOTHING;
+            """)
+
+            # Foreign key validation
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 025 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            record_migration(conn, "025_m12_institutional_governance_and_administration", "M1.2 Institutional Governance & Administrative Management", commit=False)
+            conn.commit()
+            applied_now.append("025_m12_institutional_governance_and_administration")
+            logger.info("Migration 025_m12_institutional_governance_and_administration applied successfully.")
+
         return applied_now
 
     except Exception as e:

@@ -2885,6 +2885,175 @@ const API = {
         const body = await res.json();
         if (!res.ok) throw new Error(body.detail || "Failed to upload document.");
         return body;
+    },
+
+    // =========================================================================
+    // M1.2: INSTITUTIONAL GOVERNANCE & ADMINISTRATIVE MANAGEMENT
+    // =========================================================================
+
+    async getGovernanceSummary() {
+        const res = await this.request(`${this.baseUrl}/api/v1/governance/summary`, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to load governance summary.");
+        return await res.json();
+    },
+
+    async getGovernanceHierarchy() {
+        const res = await this.request(`${this.baseUrl}/api/v1/governance/hierarchy`, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to load governance hierarchy tree.");
+        return await res.json();
+    },
+
+    async updateInstitutionStatus(instId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/governance/institutions/${instId}/status`, {
+            method: "PATCH",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update institution status.");
+        return body;
+    },
+
+    async getGovernanceActivity(limit = 50) {
+        const res = await this.request(`${this.baseUrl}/api/v1/governance/institutions/1/activity?limit=${limit}`, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to load activity log.");
+        return await res.json();
+    },
+
+    async listGovernanceLeadership(entityType = "", entityId = "") {
+        let url = `${this.baseUrl}/api/v1/governance/leadership`;
+        const params = [];
+        if (entityType) params.push(`entity_type=${entityType}`);
+        if (entityId) params.push(`entity_id=${entityId}`);
+        if (params.length) url += `?${params.join("&")}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to load leadership roster.");
+        return await res.json();
+    },
+
+    async appointLeadership(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/governance/leadership`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to appoint leadership.");
+        return body;
+    },
+
+    async listGovernanceStaff(entityType = "", entityId = "", status = "") {
+        let url = `${this.baseUrl}/api/v1/governance/staff`;
+        const params = [];
+        if (entityType) params.push(`entity_type=${entityType}`);
+        if (entityId) params.push(`entity_id=${entityId}`);
+        if (status) params.push(`status=${status}`);
+        if (params.length) url += `?${params.join("&")}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to list staff.");
+        return await res.json();
+    },
+
+    async assignGovernanceStaff(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/governance/staff`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to assign staff.");
+        return body;
+    },
+
+    async listGovernancePolicies(category = "", scopeType = "", status = "") {
+        let url = `${this.baseUrl}/api/v1/governance/policies`;
+        const params = [];
+        if (category) params.push(`category=${category}`);
+        if (scopeType) params.push(`scope_type=${scopeType}`);
+        if (status) params.push(`status=${status}`);
+        if (params.length) url += `?${params.join("&")}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to list policies.");
+        return await res.json();
+    },
+
+    async createGovernancePolicy(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/governance/policies`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create policy draft.");
+        return body;
+    },
+
+    async submitGovernancePolicy(policyId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/governance/policies/${policyId}/submit`, {
+            method: "POST",
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to submit policy.");
+        return body;
+    },
+
+    async approveGovernancePolicy(policyId, data = {}) {
+        const res = await this.request(`${this.baseUrl}/api/v1/governance/policies/${policyId}/approve`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to approve policy.");
+        return body;
+    },
+
+    async publishGovernancePolicy(policyId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/governance/policies/${policyId}/publish`, {
+            method: "POST",
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to publish policy.");
+        return body;
+    },
+
+    async getEffectiveGovernanceConfigs(entityType, entityId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/governance/configs/effective/${entityType}/${entityId}`, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to load effective configs.");
+        return await res.json();
+    },
+
+    async setGovernanceConfig(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/governance/configs`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to set config.");
+        return body;
+    },
+
+    async listGovernanceCalendar(startDate = "", endDate = "", eventType = "") {
+        let url = `${this.baseUrl}/api/v1/governance/calendar`;
+        const params = [];
+        if (startDate) params.push(`start_date=${startDate}`);
+        if (endDate) params.push(`end_date=${endDate}`);
+        if (eventType) params.push(`event_type=${eventType}`);
+        if (params.length) url += `?${params.join("&")}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to load calendar events.");
+        return await res.json();
+    },
+
+    async listGovernanceInspections(status = "") {
+        let url = `${this.baseUrl}/api/v1/governance/inspections`;
+        if (status) url += `?status=${status}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to load inspections.");
+        return await res.json();
     }
 };
 
