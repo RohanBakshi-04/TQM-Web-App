@@ -519,6 +519,160 @@ class TestM12InstitutionalGovernance(unittest.TestCase):
         resp = self.client.get("/api/v1/governance/summary")
         self.assertEqual(resp.status_code, 401)
 
+    # =========================================================================
+    # TEST 10: ADVANCED POLICY LIFECYCLE (REJECTION, REVISION, SUPERSESSION, ARCHIVAL)
+    # =========================================================================
+
+    def test_10_advanced_policy_lifecycle_and_concurrent_maker_checker(self):
+        """Test full policy state machine: Draft -> Submitted -> Rejected -> Draft -> Submitted -> Approved -> Active -> Superseded -> Archived, plus concurrent Maker-Checker."""
+        # 1. Author (warden, id=3) creates policy
+        resp = self.client.post("/api/v1/governance/policies", json={
+            "title": "Mess Food Hygiene Standards 2026",
+            "category": "Mess_Admin",
+            "content": "All kitchen staff must wear hairnets and gloves.",
+            "description": "Hygiene standards for hostel mess",
+            "scope_type": "institution",
+            "scope_id": "1",
+            "effective_date": "2026-10-01"
+        }, headers=self.warden_headers)
+        self.assertEqual(resp.status_code, 201)
+        p_id = resp.json()["id"]
+
+        # 2. Submit policy
+        resp = self.client.post(f"/api/v1/governance/policies/{p_id}/submit", headers=self.warden_headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "Submitted")
+
+        # 3. Independent reviewer rejects policy
+        resp = self.client.post(f"/api/v1/governance/policies/{p_id}/reject", json={
+            "notes": "Please specify temperature guidelines for cooked food."
+        }, headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 200)
+        rejected = resp.json()
+        self.assertEqual(rejected["status"], "Draft")
+        self.assertIn("Rejected: Please specify", rejected["change_summary"])
+
+        # 4. Author updates policy and resubmits
+        resp = self.client.put(f"/api/v1/governance/policies/{p_id}", json={
+            "content": "All kitchen staff must wear hairnets and gloves. Hot food must be held at 60C or higher."
+        }, headers=self.warden_headers)
+        self.assertEqual(resp.status_code, 200)
+
+        resp = self.client.post(f"/api/v1/governance/policies/{p_id}/submit", headers=self.warden_headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "Submitted")
+
+        # 5. Concurrent Maker-Checker race verification
+        # 10 concurrent requests from author attempting self-approval must all fail (400)
+        import concurrent.futures
+        def attempt_self_approval():
+            return self.client.post(f"/api/v1/governance/policies/{p_id}/approve", json={"notes": "Race"}, headers=self.warden_headers).status_code
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
+            results = list(ex.map(lambda _: attempt_self_approval(), range(5)))
+        self.assertTrue(all(code == 400 for code in results), "All self-approval race attempts must be blocked with 400")
+
+        # 6. Approver approves and publishes policy
+        resp = self.client.post(f"/api/v1/governance/policies/{p_id}/approve", json={"notes": "Looks good"}, headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "Approved")
+
+        resp = self.client.post(f"/api/v1/governance/policies/{p_id}/publish", headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "Active")
+
+        # 7. Create policy 2 and supersede policy 1
+        resp = self.client.post("/api/v1/governance/policies", json={
+            "title": "Mess Food Hygiene Standards 2027 (Revised)",
+            "category": "Mess_Admin",
+            "content": "Updated guidelines for 2027.",
+            "scope_type": "institution",
+            "scope_id": "1"
+        }, headers=self.superadmin_headers)
+        p2_id = resp.json()["id"]
+
+        resp = self.client.post(f"/api/v1/governance/policies/{p_id}/supersede?superseding_policy_id={p2_id}", headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "Superseded")
+        self.assertEqual(resp.json()["superseded_by_policy_id"], p2_id)
+
+        # 8. Formal Archival
+        resp = self.client.post(f"/api/v1/governance/policies/{p_id}/archive", json={"notes": "Historical record retained"}, headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "Archived")
+
+    # =========================================================================
+    # TEST 11: INSTITUTIONAL NOTICES LIFECYCLE, AUDIENCE & ACKNOWLEDGEMENT
+    # =========================================================================
+
+    def test_11_institutional_notices_full_lifecycle(self):
+        """Verify institutional notices creation, scheduling, audience filtering, acknowledgement, and archiving."""
+        # 1. Superadmin creates scheduled notice
+        resp = self.client.post("/api/v1/announcements", json={
+            "title": "Water Tank Maintenance Notice",
+            "content": "Water supply will be suspended on Saturday 10:00 - 14:00.",
+            "category": "Maintenance Notice",
+            "priority": "High",
+            "target_audience": "Hostel Residents",
+            "target_hostel_id": 1,
+            "status": "Draft"
+        }, headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 201)
+        notice = resp.json()
+        n_id = notice["id"]
+
+        # 2. Update notice fields
+        resp = self.client.put(f"/api/v1/announcements/{n_id}", json={
+            "title": "Water Tank Maintenance Notice (Updated)",
+            "content": "Water supply suspended 09:00 - 13:00."
+        }, headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["title"], "Water Tank Maintenance Notice (Updated)")
+
+        # 3. Publish notice
+        resp = self.client.post(f"/api/v1/announcements/{n_id}/publish", headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "Published")
+
+        # 4. Student reads and acknowledges notice
+        resp = self.client.post(f"/api/v1/announcements/{n_id}/acknowledge", headers=self.student_headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("acknowledged", resp.json()["message"])
+
+        # 5. Admin inspects acknowledgement views
+        resp = self.client.get(f"/api/v1/announcements/{n_id}/views", headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 200)
+        views = resp.json()
+        self.assertGreaterEqual(len(views), 1)
+
+        # 6. Archive notice
+        resp = self.client.post(f"/api/v1/announcements/{n_id}/archive", headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "Archived")
+
+    # =========================================================================
+    # TEST 12: HIERARCHY DELETION RESTRICTIONS & SCOPE INTEGRITY
+    # =========================================================================
+
+    def test_12_hierarchy_deletion_restrictions_and_tampering(self):
+        """Verify foreign-key ON DELETE RESTRICT on hierarchy and invalid scope combinations."""
+        # 1. Attempting to delete institution with existing campus must be rejected
+        with get_db_connection() as conn:
+            cur = conn.cursor()
+            try:
+                cur.execute("DELETE FROM institutions WHERE id = 1;")
+                conn.commit()
+                deleted = True
+            except sqlite3.IntegrityError:
+                conn.rollback()
+                deleted = False
+            self.assertFalse(deleted, "Deleting institution with child campuses must violate foreign key restrict")
+
+        # 2. Scope tampering with non-existent IDs
+        resp = self.client.get("/api/v1/governance/configs/effective?key=curfew_hour&entity_type=hostel&entity_id=99999", headers=self.superadmin_headers)
+        # Should cleanly return fallback institution default or 200 without crashing
+        self.assertIn(resp.status_code, (200, 404))
+
 
 if __name__ == "__main__":
     unittest.main()

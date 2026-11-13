@@ -371,14 +371,43 @@ def revise_policy(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@router.post("/policies/{policy_id}/archive", response_model=PolicyDetailResponse, summary="Archive Policy")
-def archive_policy(
+@router.post("/policies/{policy_id}/reject", response_model=PolicyDetailResponse, summary="Reject Submitted Policy")
+def reject_policy(
     policy_id: int,
+    payload: PolicyActionRequest,
+    current_user: Dict[str, Any] = Depends(require_any_permission("institution:manage", "settings:manage"))
+):
+    with get_db_connection() as conn:
+        try:
+            reason = payload.notes or "Administrative rejection during review"
+            return GovernanceService.reject_policy(conn, policy_id, current_user["id"], reason)
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post("/policies/{policy_id}/supersede", response_model=PolicyDetailResponse, summary="Supersede Active Policy")
+def supersede_policy(
+    policy_id: int,
+    superseding_policy_id: int = Query(..., description="ID of the superseding policy"),
     current_user: Dict[str, Any] = Depends(require_permissions(["institution:manage"]))
 ):
     with get_db_connection() as conn:
         try:
-            return GovernanceService.archive_policy(conn, policy_id, current_user["id"])
+            return GovernanceService.supersede_policy(conn, policy_id, superseding_policy_id, current_user["id"])
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post("/policies/{policy_id}/archive", response_model=PolicyDetailResponse, summary="Archive Policy")
+def archive_policy(
+    policy_id: int,
+    payload: Optional[PolicyActionRequest] = None,
+    current_user: Dict[str, Any] = Depends(require_permissions(["institution:manage"]))
+):
+    with get_db_connection() as conn:
+        try:
+            reason = payload.notes if payload else None
+            return GovernanceService.archive_policy(conn, policy_id, current_user["id"], reason)
         except ValueError as e:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 

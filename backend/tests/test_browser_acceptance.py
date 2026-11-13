@@ -743,6 +743,42 @@ class TestBrowserAcceptance(unittest.TestCase):
         cal_header = page.locator("text=Institutional Administrative Calendar").first
         self.assertTrue(cal_header.is_visible(), "Administrative Calendar section should render")
 
+        # 6. Switch to Inspections subtab
+        page.evaluate("""() => {
+            const data = document.querySelector('[x-data]')._x_dataStack[0];
+            data.govSubTab = 'inspections';
+        }""")
+        page.wait_for_timeout(500)
+        insp_header = page.locator("text=Compliance & Safety Inspections").first
+        self.assertTrue(insp_header.is_visible(), "Compliance & Safety Inspections section should render")
+
+        # 7. Switch to Configs subtab
+        page.evaluate("""() => {
+            const data = document.querySelector('[x-data]')._x_dataStack[0];
+            data.govSubTab = 'configs';
+        }""")
+        page.wait_for_timeout(500)
+        config_header = page.locator("text=4-Tier Configuration Cascade & Overrides").first
+        self.assertTrue(config_header.is_visible(), "4-Tier Configuration Cascade section should render")
+
+        # 8. Switch to Notices subtab
+        page.evaluate("""() => {
+            const data = document.querySelector('[x-data]')._x_dataStack[0];
+            data.govSubTab = 'notices';
+        }""")
+        page.wait_for_timeout(500)
+        notice_header = page.locator("text=Scoped Institutional Notices & Communications").first
+        self.assertTrue(notice_header.is_visible(), "Scoped Institutional Notices section should render")
+
+        # 9. Switch back to Hierarchy subtab
+        page.evaluate("""() => {
+            const data = document.querySelector('[x-data]')._x_dataStack[0];
+            data.govSubTab = 'hierarchy';
+        }""")
+        page.wait_for_timeout(500)
+        tree_header = page.locator("text=4-Tier Institutional Tree Structure").first
+        self.assertTrue(tree_header.is_visible(), "Hierarchy tree structure should render")
+
         print("[PASS] Browser Acceptance: M1.2 Institutional Governance & Policies verified in browser")
         self.logout_role(page)
         context.close()

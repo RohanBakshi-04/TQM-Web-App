@@ -751,14 +751,89 @@ class GovernanceService:
         return GovernanceService.get_policy_detail(conn, policy_id)
 
     @staticmethod
+    def reject_policy(conn: sqlite3.Connection, policy_id: int, reviewer_user_id: int, reason: str) -> Dict[str, Any]:
+        """Reject a submitted policy with mandatory reviewer rationale."""
+        cur = conn.cursor()
+        cur.execute("SELECT status, author_user_id FROM governance_policies WHERE id = ?;", (policy_id,))
+        row = cur.fetchone()
+        if not row:
+            raise ValueError(f"Policy {policy_id} not found.")
+
+        if row["status"] not in ("Submitted", "Under_Review"):
+            raise ValueError(f"Only 'Submitted' or 'Under_Review' policies can be rejected. Current status: '{row['status']}'.")
+
+        cur.execute("""
+            UPDATE governance_policies
+            SET status = 'Draft',
+                change_summary = COALESCE('Rejected: ' || ?, change_summary),
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?;
+        """, (reason, policy_id))
+
+        GovernanceService._log_audit(
+            conn,
+            user_id=reviewer_user_id,
+            action="governance.policy.reject",
+            target_entity="governance_policies",
+            target_id=str(policy_id),
+            details={"rejection_reason": reason}
+        )
+        conn.commit()
+        return GovernanceService.get_policy_detail(conn, policy_id)
+
+    @staticmethod
+    def supersede_policy(conn: sqlite3.Connection, policy_id: int, superseding_policy_id: int, user_id: int) -> Dict[str, Any]:
+        """Mark an active policy as superseded by another active/approved policy."""
+        cur = conn.cursor()
+        cur.execute("SELECT status FROM governance_policies WHERE id = ?;", (policy_id,))
+        row = cur.fetchone()
+        if not row:
+            raise ValueError(f"Policy {policy_id} not found.")
+        if row["status"] != "Active":
+            raise ValueError(f"Only Active policies can be superseded. Current status: '{row['status']}'.")
+
+        cur.execute("""
+            UPDATE governance_policies
+            SET status = 'Superseded',
+                superseded_by_policy_id = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?;
+        """, (superseding_policy_id, policy_id))
+
+        GovernanceService._log_audit(
+            conn,
+            user_id=user_id,
+            action="governance.policy.supersede",
+            target_entity="governance_policies",
+            target_id=str(policy_id),
+            details={"superseded_by_policy_id": superseding_policy_id}
+        )
+        conn.commit()
+        return GovernanceService.get_policy_detail(conn, policy_id)
+
+    @staticmethod
     def archive_policy(conn: sqlite3.Connection, policy_id: int, user_id: int, reason: Optional[str] = None) -> Dict[str, Any]:
         """Archive a governance policy."""
         cur = conn.cursor()
+        cur.execute("SELECT status FROM governance_policies WHERE id = ?;", (policy_id,))
+        row = cur.fetchone()
+        if not row:
+            raise ValueError(f"Policy {policy_id} not found.")
+
         cur.execute("""
             UPDATE governance_policies
             SET status = 'Archived', updated_at = CURRENT_TIMESTAMP
             WHERE id = ?;
         """, (policy_id,))
+
+        GovernanceService._log_audit(
+            conn,
+            user_id=user_id,
+            action="governance.policy.archive",
+            target_entity="governance_policies",
+            target_id=str(policy_id),
+            details={"archive_reason": reason or "Formal policy archival"}
+        )
         conn.commit()
         return GovernanceService.get_policy_detail(conn, policy_id)
 

@@ -203,6 +203,7 @@ class PolicyResponse(BaseModel):
     author_username: Optional[str] = None
     approver_name: Optional[str] = None
     approver_username: Optional[str] = None
+    superseded_by_policy_id: Optional[int] = None
 
 
 class PolicyDetailResponse(PolicyResponse):
