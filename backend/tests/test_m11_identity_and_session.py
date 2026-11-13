@@ -518,5 +518,72 @@ class TestM11IdentityAndSession(unittest.TestCase):
         self.assertEqual(post_results, [401, 401, 401, 401, 401])
 
 
+
+    def test_17_malformed_token_version_rejected(self):
+        """Malformed token_version (string, list, or empty) fails cleanly with 401 Unauthorized."""
+        with get_db_connection() as conn:
+            user = conn.execute("SELECT id, username, token_version FROM users WHERE username = 'superadmin'").fetchone()
+            user_id = user["id"]
+
+        for malformed in ["not-an-int", "", [], {"ver": 1}]:
+            bad_token = create_access_token({
+                "sub": "superadmin",
+                "user_id": user_id,
+                "roles": ["super_admin"],
+                "active_role": "super_admin",
+                "token_version": malformed
+            })
+            resp = self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {bad_token}"})
+            self.assertEqual(resp.status_code, 401)
+            self.assertIn("revoked", resp.json()["detail"].lower())
+
+    def test_18_user_with_token_version_gt_1_uses_authoritative_version_and_never_defaults_to_1(self):
+        """Users with token_version > 1 always receive authoritative token_version and never fallback to 1."""
+        username = "messmanager"
+        with get_db_connection() as conn:
+            # Set user token_version to 7
+            conn.execute("UPDATE users SET token_version = 7, account_status = 'Active' WHERE username = ?", (username,))
+            conn.commit()
+
+        # 1. Login must issue token with token_version == 7
+        login_resp = self.client.post("/api/v1/auth/login", json={
+            "username_or_email": username,
+            "password": "Password123!"
+        })
+        self.assertEqual(login_resp.status_code, 200)
+        login_data = login_resp.json()
+        self.assertEqual(login_data["user"]["token_version"], 7)
+        token = login_data["access_token"]
+        raw_refresh = login_resp.cookies.get("refresh_token")
+
+        # 2. Token with version 7 must succeed against DB
+        me_resp = self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(me_resp.status_code, 200)
+
+        # 3. A fallback token with version 1 must be REJECTED with 401
+        fallback_v1_token = create_access_token({
+            "sub": username,
+            "user_id": login_data["user"]["id"],
+            "roles": login_data["user"]["roles"],
+            "active_role": "mess_manager",
+            "token_version": 1
+        })
+        fallback_resp = self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {fallback_v1_token}"})
+        self.assertEqual(fallback_resp.status_code, 401)
+        self.assertIn("revoked", fallback_resp.json()["detail"].lower())
+
+        # 4. Token refresh must issue token with version 7 (not 1)
+        rot_resp = self.client.post("/api/v1/auth/refresh", json={"refresh_token": raw_refresh})
+        self.assertEqual(rot_resp.status_code, 200)
+        new_token = rot_resp.json()["access_token"]
+        self.assertEqual(rot_resp.json()["user"]["token_version"], 7)
+        self.assertEqual(self.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {new_token}"}).status_code, 200)
+
+        # Cleanup
+        with get_db_connection() as conn:
+            conn.execute("UPDATE users SET token_version = 1 WHERE username = ?", (username,))
+            conn.commit()
+
+
 if __name__ == "__main__":
     unittest.main()

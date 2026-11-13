@@ -77,7 +77,13 @@ def get_current_user(
         # Session revocation (token_version validation: exact equality required)
         user_tok_ver = user_row["token_version"] if "token_version" in user_row.keys() and user_row["token_version"] is not None else 1
         payload_tok_ver = payload.get("token_version")
-        if payload_tok_ver is None or int(payload_tok_ver) != int(user_tok_ver):
+        try:
+            if payload_tok_ver is None or int(payload_tok_ver) != int(user_tok_ver):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Authentication session has been revoked. Please log in again."
+                )
+        except (ValueError, TypeError):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Authentication session has been revoked. Please log in again."
