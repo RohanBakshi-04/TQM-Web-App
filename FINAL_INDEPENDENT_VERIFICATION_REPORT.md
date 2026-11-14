@@ -3,7 +3,7 @@
 ### Total Quality Management (TQM) Course: BBAT104
 **Project:** Enterprise Hostel Management System  
 **Baseline Verification Checkpoint:** `3f6b55e`  
-**Remediated Checkpoint Lineage:** `3f6b55e` $\to$ `44e0223` $\to$ `2e6012a` $\to$ `7900090` $\to$ `430cc4f` $\to$ `d21f353` $\to$ `201420e` $\to$ `cd69bfa`  
+**Remediated Checkpoint Lineage:** 3f6b55e $	o$ 44e0223 $	o$ 2e6012a $	o$ 7900090 $	o$ 430cc4f $	o$ d21f353 $	o$ 201420e $	o$ cd69bfa $	o$ 74a4c00 $	o$ fd6def
 **Active Working Branch:** `feature/master-enterprise-hms`  
 **Date of Audit:** November 14, 2026  
 **Auditor:** Principal Enterprise Software Architect, Application Security Engineer & Lead TQM Auditor  
@@ -276,9 +276,9 @@ The complete independent verification package consists of the following **29 aud
 ### Archive Details:
 - **Archive Path:** `C:\Users\nrgam\Downloads\HMS_M52_Verification_Package_Remediated.zip`
 - **Total Packaged Items:** **29 items**
-- **Uncompressed Archive Contents Size:** **28,895,364 bytes**
-- **Compressed Package Size:** **5,251,408 bytes**
-- **Package SHA-256 Checksum:** 5deb4555e3bd648177de4bb65867f04c6691f3a06a18b743cb82c2dc48630668
+- **Uncompressed Archive Contents Size:** **28,841,103 bytes**
+- **Compressed Package Size:** **5,251,409 bytes**
+- **Package SHA-256 Checksum:** c292b9f8c96f3a65557b445aa78ae87496630e7159b4988ef9c26c448e5ea06
 
 ---
 
