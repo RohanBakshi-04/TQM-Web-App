@@ -234,6 +234,7 @@ document.addEventListener("alpine:init", () => {
                 { id: "finance", label: "Fee & Finance", icon: "fa-file-invoice-dollar" },
                 { id: "mess", label: "Mess & Dining", icon: "fa-utensils" },
                 { id: "inventory", label: "Inventory & Stock", icon: "fa-boxes-stacked" },
+                { id: "medical", label: "Clinic & Healthcare", icon: "fa-notes-medical" },
                 { id: "announcements", label: "Announcements", icon: "fa-bullhorn" },
                 { id: "admin", label: "System Admin", icon: "fa-sliders" }
             ],
@@ -378,6 +379,7 @@ document.addEventListener("alpine:init", () => {
             ],
             medical_officer: [
                 { id: "dashboard", label: "Infirmary Console", icon: "fa-gauge-high" },
+                { id: "medical", label: "Clinic & Healthcare", icon: "fa-notes-medical" },
                 { id: "attendance", label: "Medical Absences", icon: "fa-clipboard-user" },
                 { id: "announcements", label: "Health Advisories", icon: "fa-bullhorn" }
             ],
@@ -1289,6 +1291,129 @@ document.addEventListener("alpine:init", () => {
             is_active: true
         },
 
+
+        // M4.1 Security & Surveillance State
+        gateEntriesList: [],
+        securityIncidentsList: [],
+        nightPatrolsList: [],
+        visitorBlacklistList: [],
+        emergencySOSList: [],
+        emergencyBroadcastsList: [],
+        gateEntryModalOpen: false,
+        newGateEntry: {
+            entry_type: "Vehicle",
+            driver_or_person_name: "",
+            contact_phone: "",
+            vehicle_number: "",
+            company_or_agency: "",
+            purpose: "",
+            destination_hostel_id: 1,
+            gate_number: "Main Gate",
+            remarks: ""
+        },
+        gateExitModalOpen: false,
+        selectedGateEntry: null,
+        gateExitRemarks: "",
+        securityIncidentModalOpen: false,
+        newSecurityIncident: {
+            incident_category: "Theft",
+            title: "",
+            description: "",
+            location_hostel_id: 1,
+            specific_location: "",
+            incident_time: new Date().toISOString().slice(0, 16),
+            severity: "Medium"
+        },
+        securityActionModalOpen: false,
+        selectedSecurityIncident: null,
+        securityActionPayload: {
+            action: "Investigate",
+            findings: "",
+            corrective_action: ""
+        },
+        nightPatrolModalOpen: false,
+        newNightPatrol: {
+            patrol_date: new Date().toISOString().split("T")[0],
+            shift: "Night_1",
+            route_name: "Perimeter Outer Wall",
+            checkpoint_name: "Checkpoint Alpha",
+            status: "Normal",
+            observations: ""
+        },
+        blacklistModalOpen: false,
+        newBlacklist: {
+            visitor_name: "",
+            phone: "",
+            id_proof_number: "",
+            reason_for_ban: ""
+        },
+        emergencySOSModalOpen: false,
+        newEmergencySOS: {
+            alarm_type: "Medical_Emergency",
+            location_hostel_id: 1,
+            specific_location: "",
+            details: ""
+        },
+        emergencySOSActionModalOpen: false,
+        selectedSOSAlarm: null,
+        emergencySOSActionPayload: {
+            action: "Dispatch",
+            response_notes: ""
+        },
+        emergencyBroadcastModalOpen: false,
+        newEmergencyBroadcast: {
+            title: "",
+            message: "",
+            severity: "Urgent",
+            target_scope: "Campus_Wide",
+            target_hostel_id: null,
+            broadcast_channels: "In-App,Web-Push"
+        },
+
+        // M4.1 Medical & Healthcare State
+        medicalSubTab: "opd", // "opd" | "certificates" | "profiles"
+        clinicOPDVisitsList: [],
+        sickLeaveCertificatesList: [],
+        studentMedicalProfile: null,
+        clinicOPDModalOpen: false,
+        newClinicOPD: {
+            student_id: null,
+            visit_date: new Date().toISOString().split("T")[0],
+            vitals_bp: "120/80",
+            vitals_pulse: 75,
+            vitals_temp_f: 98.6,
+            vitals_spo2: 99,
+            symptoms: "",
+            diagnosis: "",
+            prescription: "",
+            doctor_notes: "",
+            requires_bed_rest: false,
+            bed_rest_days: 0,
+            follow_up_date: null,
+            dispensations: []
+        },
+        sickLeaveCertModalOpen: false,
+        newSickLeaveCert: {
+            opd_visit_id: null,
+            student_id: null,
+            leave_request_id: null,
+            recommended_start_date: new Date().toISOString().split("T")[0],
+            recommended_end_date: "",
+            diagnosis_summary: "",
+            hospital_admit: false
+        },
+        medicalProfileModalOpen: false,
+        medicalProfileForm: {
+            student_id: null,
+            blood_group: "B+",
+            known_allergies: "",
+            chronic_conditions: "",
+            emergency_contact_name: "",
+            emergency_contact_phone: "",
+            current_medications: "",
+            dietary_restrictions: "",
+            insurance_policy_no: ""
+        },
         async init() {
             // Load authorized hostels for warden registrations and room allocations
             this.loadAuthorizedHostels();
@@ -3060,6 +3185,15 @@ selectPreset(preset) {
             } else if (section === 'visitors') {
                 this.loadActiveVisitors();
                 this.loadVisitorLogs();
+                this.loadGateEntries();
+                this.loadSecurityIncidents();
+                this.loadNightPatrols();
+                this.loadBlacklist();
+                this.loadEmergencySOS();
+                this.loadEmergencyBroadcasts();
+            } else if (section === 'medical') {
+                this.loadClinicOPDVisits();
+                this.loadSickLeaveCertificates();
             } else if (section === 'finance') {
                 this.loadFeeStructures();
                 this.loadInvoicesList();
@@ -5573,9 +5707,12 @@ selectPreset(preset) {
         adminAuditLogsEndDate: '',
         selectedAuditLog: null,
         adminAuditLogDetailModalOpen: false,
-        adminBackupsList: [],
-        backupNote: '',
-
+        adminBackupsList: [],
+
+        backupNote: '',
+
+
+
         // --- SA-02: ENTERPRISE INFRASTRUCTURE & CAMPUS GOVERNANCE STATE ---
         infraSubTab: 'hierarchy', // hierarchy | campuses | hostels | buildings_blocks | rooms_beds | capacity | import_export | profile
         infraLoading: false,
@@ -6243,7 +6380,332 @@ selectPreset(preset) {
                 console.error("Failed to load governance data:", err);
                 this.showToast(`Governance error: ${err.message}`, "error");
             }
-        }
+        },
+        // =====================================================================
+        // M4.1 SECURITY & SURVEILLANCE METHODS
+        // =====================================================================
+        async loadGateEntries() {
+            try {
+                this.gateEntriesList = await window.API.getGateEntries({ limit: 100 });
+            } catch (err) {
+                console.error("Failed to load gate entries:", err);
+            }
+        },
+
+        async handleCreateGateEntry() {
+            try {
+                await window.API.createGateEntry({
+                    entry_type: this.newGateEntry.entry_type,
+                    driver_or_person_name: this.newGateEntry.driver_or_person_name,
+                    contact_phone: this.newGateEntry.contact_phone,
+                    vehicle_number: this.newGateEntry.vehicle_number || null,
+                    company_or_agency: this.newGateEntry.company_or_agency || null,
+                    purpose: this.newGateEntry.purpose,
+                    destination_hostel_id: parseInt(this.newGateEntry.destination_hostel_id) || null,
+                    gate_number: this.newGateEntry.gate_number || "Main Gate",
+                    remarks: this.newGateEntry.remarks || ""
+                });
+                this.showToast("Gate entry recorded successfully.", "success");
+                this.gateEntryModalOpen = false;
+                this.newGateEntry = { entry_type: "Vehicle", driver_or_person_name: "", contact_phone: "", vehicle_number: "", company_or_agency: "", purpose: "", destination_hostel_id: 1, gate_number: "Main Gate", remarks: "" };
+                await this.loadGateEntries();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        openGateExitModal(entry) {
+            this.selectedGateEntry = entry;
+            this.gateExitRemarks = "";
+            this.gateExitModalOpen = true;
+        },
+
+        async handleExitGateEntry() {
+            if (!this.selectedGateEntry) return;
+            try {
+                await window.API.exitGateEntry(this.selectedGateEntry.id, { remarks: this.gateExitRemarks });
+                this.showToast("Gate exit verified and session closed.", "success");
+                this.gateExitModalOpen = false;
+                await this.loadGateEntries();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadSecurityIncidents() {
+            try {
+                this.securityIncidentsList = await window.API.getSecurityIncidents({ limit: 100 });
+            } catch (err) {
+                console.error("Failed to load security incidents:", err);
+            }
+        },
+
+        async handleCreateSecurityIncident() {
+            try {
+                await window.API.createSecurityIncident({
+                    incident_category: this.newSecurityIncident.incident_category,
+                    title: this.newSecurityIncident.title,
+                    description: this.newSecurityIncident.description,
+                    location_hostel_id: parseInt(this.newSecurityIncident.location_hostel_id) || null,
+                    specific_location: this.newSecurityIncident.specific_location,
+                    incident_time: this.newSecurityIncident.incident_time,
+                    severity: this.newSecurityIncident.severity
+                });
+                this.showToast("Security incident logged and broadcasted.", "success");
+                this.securityIncidentModalOpen = false;
+                this.newSecurityIncident = { incident_category: "Theft", title: "", description: "", location_hostel_id: 1, specific_location: "", incident_time: new Date().toISOString().slice(0, 16), severity: "Medium" };
+                await this.loadSecurityIncidents();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        openSecurityActionModal(inc) {
+            this.selectedSecurityIncident = inc;
+            this.securityActionPayload = { action: "Investigate", findings: "", corrective_action: "" };
+            this.securityActionModalOpen = true;
+        },
+
+        async handleActionSecurityIncident() {
+            if (!this.selectedSecurityIncident) return;
+            try {
+                await window.API.actionSecurityIncident(this.selectedSecurityIncident.id, this.securityActionPayload);
+                this.showToast("Incident status updated successfully.", "success");
+                this.securityActionModalOpen = false;
+                await this.loadSecurityIncidents();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadNightPatrols() {
+            try {
+                this.nightPatrolsList = await window.API.getNightPatrols({ limit: 100 });
+            } catch (err) {
+                console.error("Failed to load night patrols:", err);
+            }
+        },
+
+        async handleCreateNightPatrol() {
+            try {
+                await window.API.createNightPatrol({
+                    patrol_date: this.newNightPatrol.patrol_date,
+                    shift: this.newNightPatrol.shift,
+                    route_name: this.newNightPatrol.route_name,
+                    checkpoint_name: this.newNightPatrol.checkpoint_name,
+                    status: this.newNightPatrol.status,
+                    observations: this.newNightPatrol.observations || ""
+                });
+                this.showToast("Night patrol checkpoint scan verified.", "success");
+                this.nightPatrolModalOpen = false;
+                await this.loadNightPatrols();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadBlacklist() {
+            try {
+                this.visitorBlacklistList = await window.API.getBlacklist();
+            } catch (err) {
+                console.error("Failed to load visitor blacklist:", err);
+            }
+        },
+
+        async handleCreateBlacklist() {
+            try {
+                await window.API.createBlacklist({
+                    visitor_name: this.newBlacklist.visitor_name,
+                    phone: this.newBlacklist.phone,
+                    id_proof_number: this.newBlacklist.id_proof_number || null,
+                    reason_for_ban: this.newBlacklist.reason_for_ban
+                });
+                this.showToast("Visitor added to ban list.", "success");
+                this.blacklistModalOpen = false;
+                this.newBlacklist = { visitor_name: "", phone: "", id_proof_number: "", reason_for_ban: "" };
+                await this.loadBlacklist();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadEmergencySOS() {
+            try {
+                this.emergencySOSList = await window.API.getEmergencySOS();
+            } catch (err) {
+                console.error("Failed to load emergency SOS alarms:", err);
+            }
+        },
+
+        async handleTriggerEmergencySOS() {
+            try {
+                await window.API.triggerEmergencySOS({
+                    alarm_type: this.newEmergencySOS.alarm_type,
+                    location_hostel_id: parseInt(this.newEmergencySOS.location_hostel_id) || null,
+                    specific_location: this.newEmergencySOS.specific_location,
+                    details: this.newEmergencySOS.details || ""
+                });
+                this.showToast("CRITICAL: Emergency SOS alarm broadcasted!", "warning");
+                this.emergencySOSModalOpen = false;
+                this.newEmergencySOS = { alarm_type: "Medical_Emergency", location_hostel_id: 1, specific_location: "", details: "" };
+                await this.loadEmergencySOS();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        openEmergencySOSActionModal(alarm) {
+            this.selectedSOSAlarm = alarm;
+            this.emergencySOSActionPayload = { action: "Dispatch", response_notes: "" };
+            this.emergencySOSActionModalOpen = true;
+        },
+
+        async handleActionEmergencySOS() {
+            if (!this.selectedSOSAlarm) return;
+            try {
+                await window.API.actionEmergencySOS(this.selectedSOSAlarm.id, this.emergencySOSActionPayload);
+                this.showToast("Emergency SOS response logged.", "success");
+                this.emergencySOSActionModalOpen = false;
+                await this.loadEmergencySOS();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadEmergencyBroadcasts() {
+            try {
+                this.emergencyBroadcastsList = await window.API.getEmergencyBroadcasts();
+            } catch (err) {
+                console.error("Failed to load emergency broadcasts:", err);
+            }
+        },
+
+        async handleCreateEmergencyBroadcast() {
+            try {
+                await window.API.createEmergencyBroadcast({
+                    title: this.newEmergencyBroadcast.title,
+                    message: this.newEmergencyBroadcast.message,
+                    severity: this.newEmergencyBroadcast.severity,
+                    target_scope: this.newEmergencyBroadcast.target_scope,
+                    target_hostel_id: parseInt(this.newEmergencyBroadcast.target_hostel_id) || null,
+                    broadcast_channels: this.newEmergencyBroadcast.broadcast_channels || "In-App,Web-Push"
+                });
+                this.showToast("Campus emergency broadcast published.", "success");
+                this.emergencyBroadcastModalOpen = false;
+                this.newEmergencyBroadcast = { title: "", message: "", severity: "Urgent", target_scope: "Campus_Wide", target_hostel_id: null, broadcast_channels: "In-App,Web-Push" };
+                await this.loadEmergencyBroadcasts();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        // =====================================================================
+        // M4.1 MEDICAL & HEALTHCARE METHODS
+        // =====================================================================
+        async loadClinicOPDVisits() {
+            try {
+                this.clinicOPDVisitsList = await window.API.getClinicOPDVisits({ limit: 100 });
+            } catch (err) {
+                console.error("Failed to load clinic OPD visits:", err);
+            }
+        },
+
+        addClinicDispensationItem() {
+            this.newClinicOPD.dispensations.push({
+                medicine_name: "",
+                dosage: "1 tablet BD",
+                quantity_dispensed: 5,
+                batch_number: "",
+                expiry_date: ""
+            });
+        },
+
+        removeClinicDispensationItem(index) {
+            this.newClinicOPD.dispensations.splice(index, 1);
+        },
+
+        async handleCreateClinicOPDVisit() {
+            try {
+                await window.API.createClinicOPDVisit({
+                    student_id: parseInt(this.newClinicOPD.student_id),
+                    visit_date: this.newClinicOPD.visit_date,
+                    vitals_bp: this.newClinicOPD.vitals_bp || "",
+                    vitals_pulse: parseInt(this.newClinicOPD.vitals_pulse) || 0,
+                    vitals_temp_f: parseFloat(this.newClinicOPD.vitals_temp_f) || 98.6,
+                    vitals_spo2: parseInt(this.newClinicOPD.vitals_spo2) || 99,
+                    symptoms: this.newClinicOPD.symptoms,
+                    diagnosis: this.newClinicOPD.diagnosis,
+                    prescription: this.newClinicOPD.prescription || "",
+                    doctor_notes: this.newClinicOPD.doctor_notes || "",
+                    requires_bed_rest: !!this.newClinicOPD.requires_bed_rest,
+                    bed_rest_days: parseInt(this.newClinicOPD.bed_rest_days) || 0,
+                    follow_up_date: this.newClinicOPD.follow_up_date || null,
+                    dispensations: this.newClinicOPD.dispensations
+                });
+                this.showToast("Clinic OPD consultation recorded.", "success");
+                this.clinicOPDModalOpen = false;
+                this.newClinicOPD = { student_id: null, visit_date: new Date().toISOString().split("T")[0], vitals_bp: "120/80", vitals_pulse: 75, vitals_temp_f: 98.6, vitals_spo2: 99, symptoms: "", diagnosis: "", prescription: "", doctor_notes: "", requires_bed_rest: false, bed_rest_days: 0, follow_up_date: null, dispensations: [] };
+                await this.loadClinicOPDVisits();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadSickLeaveCertificates() {
+            try {
+                this.sickLeaveCertificatesList = await window.API.getSickLeaveCertificates();
+            } catch (err) {
+                console.error("Failed to load sick leave certificates:", err);
+            }
+        },
+
+        async handleCreateSickLeaveCertificate() {
+            try {
+                await window.API.createSickLeaveCertificate({
+                    opd_visit_id: parseInt(this.newSickLeaveCert.opd_visit_id),
+                    student_id: parseInt(this.newSickLeaveCert.student_id),
+                    leave_request_id: parseInt(this.newSickLeaveCert.leave_request_id) || null,
+                    recommended_start_date: this.newSickLeaveCert.recommended_start_date,
+                    recommended_end_date: this.newSickLeaveCert.recommended_end_date,
+                    diagnosis_summary: this.newSickLeaveCert.diagnosis_summary,
+                    hospital_admit: !!this.newSickLeaveCert.hospital_admit
+                });
+                this.showToast("Medical sick leave certificate issued.", "success");
+                this.sickLeaveCertModalOpen = false;
+                this.newSickLeaveCert = { opd_visit_id: null, student_id: null, leave_request_id: null, recommended_start_date: new Date().toISOString().split("T")[0], recommended_end_date: "", diagnosis_summary: "", hospital_admit: false };
+                await this.loadSickLeaveCertificates();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadStudentMedicalProfile(studentId) {
+            try {
+                this.studentMedicalProfile = await window.API.getStudentMedicalProfile(studentId);
+            } catch (err) {
+                this.studentMedicalProfile = null;
+            }
+        },
+
+        async handleSaveStudentMedicalProfile() {
+            try {
+                await window.API.upsertStudentMedicalProfile({
+                    student_id: parseInt(this.medicalProfileForm.student_id),
+                    blood_group: this.medicalProfileForm.blood_group,
+                    known_allergies: this.medicalProfileForm.known_allergies || "",
+                    chronic_conditions: this.medicalProfileForm.chronic_conditions || "",
+                    emergency_contact_name: this.medicalProfileForm.emergency_contact_name,
+                    emergency_contact_phone: this.medicalProfileForm.emergency_contact_phone,
+                    current_medications: this.medicalProfileForm.current_medications || "",
+                    dietary_restrictions: this.medicalProfileForm.dietary_restrictions || "",
+                    insurance_policy_no: this.medicalProfileForm.insurance_policy_no || ""
+                });
+                this.showToast("Student medical profile updated.", "success");
+                this.medicalProfileModalOpen = false;
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
     }));
 });
 

@@ -3846,6 +3846,241 @@ const API = {
         const body = await res.json();
         if (!res.ok) throw new Error(body.detail || "Failed to capture gateway payment.");
         return body;
+    },
+
+    // =========================================================================
+    // M4.1 SECURITY, SURVEILLANCE & EMERGENCY APIS
+    // =========================================================================
+    async getGateEntries(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/security/gate-entries?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch gate entry logs.");
+        return body;
+    },
+
+    async createGateEntry(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/security/gate-entries`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to log gate entry.");
+        return body;
+    },
+
+    async exitGateEntry(id, data = {}) {
+        const res = await this.request(`${this.baseUrl}/api/v1/security/gate-entries/${id}/exit`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to log gate exit.");
+        return body;
+    },
+
+    async getSecurityIncidents(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/security/incidents?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch security incidents.");
+        return body;
+    },
+
+    async createSecurityIncident(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/security/incidents`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to report security incident.");
+        return body;
+    },
+
+    async actionSecurityIncident(id, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/security/incidents/${id}/action`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to action security incident.");
+        return body;
+    },
+
+    async getNightPatrols(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/security/patrols?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch patrol logs.");
+        return body;
+    },
+
+    async createNightPatrol(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/security/patrols`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to log night patrol.");
+        return body;
+    },
+
+    async getBlacklist() {
+        const res = await this.request(`${this.baseUrl}/api/v1/security/blacklist`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch blacklist.");
+        return body;
+    },
+
+    async createBlacklist(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/security/blacklist`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to blacklist visitor.");
+        return body;
+    },
+
+    async getEmergencySOS(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/security/emergency/sos?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch emergency SOS alarms.");
+        return body;
+    },
+
+    async triggerEmergencySOS(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/security/emergency/sos`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to trigger emergency SOS.");
+        return body;
+    },
+
+    async actionEmergencySOS(id, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/security/emergency/sos/${id}/action`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to action emergency SOS.");
+        return body;
+    },
+
+    async getEmergencyBroadcasts(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/security/emergency/broadcasts?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch emergency broadcasts.");
+        return body;
+    },
+
+    async createEmergencyBroadcast(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/security/emergency/broadcasts`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create emergency broadcast.");
+        return body;
+    },
+
+    // =========================================================================
+    // M4.1 MEDICAL & HEALTHCARE APIS
+    // =========================================================================
+    async getStudentMedicalProfile(studentId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/medical/profiles/${studentId}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch student medical profile.");
+        return body;
+    },
+
+    async upsertStudentMedicalProfile(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/medical/profiles`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to save medical profile.");
+        return body;
+    },
+
+    async getClinicOPDVisits(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/medical/opd-visits?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch clinic OPD visits.");
+        return body;
+    },
+
+    async getClinicOPDVisit(id) {
+        const res = await this.request(`${this.baseUrl}/api/v1/medical/opd-visits/${id}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch OPD visit details.");
+        return body;
+    },
+
+    async createClinicOPDVisit(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/medical/opd-visits`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to record OPD consultation.");
+        return body;
+    },
+
+    async getSickLeaveCertificates(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/medical/certificates?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch medical certificates.");
+        return body;
+    },
+
+    async createSickLeaveCertificate(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/medical/certificates`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to issue sick leave certificate.");
+        return body;
     }
 };
 

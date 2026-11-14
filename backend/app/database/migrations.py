@@ -5601,6 +5601,238 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             applied_now.append("029_m32_mess_rebates_kitchen_ops_recipes_and_procurement_po")
             logger.info("Migration 029_m32_mess_rebates_kitchen_ops_recipes_and_procurement_po applied successfully.")
 
+        # =====================================================================
+        # MIGRATION 030: M4.1 SECURITY, SURVEILLANCE, MEDICAL & EMERGENCY
+        # =====================================================================
+        if "030_m41_security_surveillance_medical_and_emergency" not in applied:
+            logger.info("Applying Migration 030_m41_security_surveillance_medical_and_emergency...")
+
+            # 1. Gate In/Out Logs
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS gate_entry_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    entry_number TEXT NOT NULL UNIQUE,
+                    entry_type TEXT NOT NULL CHECK(entry_type IN ('Vehicle', 'Delivery', 'Staff', 'Student_Gate', 'Contractor', 'Visitor')),
+                    driver_or_person_name TEXT NOT NULL,
+                    contact_phone TEXT NOT NULL,
+                    vehicle_number TEXT NULL,
+                    company_or_agency TEXT NULL,
+                    purpose TEXT NOT NULL,
+                    destination_hostel_id INTEGER NULL REFERENCES hostels(id) ON DELETE SET NULL,
+                    gate_number TEXT NOT NULL DEFAULT 'Main Gate',
+                    entry_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    exit_time TIMESTAMP NULL,
+                    status TEXT NOT NULL DEFAULT 'Inside' CHECK(status IN ('Inside', 'Exited', 'Overstay')),
+                    security_guard_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                    remarks TEXT DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_gate_entry_status ON gate_entry_logs(status, entry_time);")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_gate_entry_vehicle ON gate_entry_logs(vehicle_number);")
+
+            # 2. Security Incidents
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS security_incidents (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    incident_number TEXT NOT NULL UNIQUE,
+                    incident_category TEXT NOT NULL CHECK(incident_category IN ('Theft', 'Trespassing', 'Physical_Altercation', 'Unauthorized_Entry', 'Property_Damage', 'Substance_Violation', 'Other')),
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    location_hostel_id INTEGER NULL REFERENCES hostels(id) ON DELETE SET NULL,
+                    specific_location TEXT NOT NULL,
+                    incident_time TIMESTAMP NOT NULL,
+                    severity TEXT NOT NULL DEFAULT 'Medium' CHECK(severity IN ('Low', 'Medium', 'High', 'Critical')),
+                    reported_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                    status TEXT NOT NULL DEFAULT 'Reported' CHECK(status IN ('Reported', 'Under_Investigation', 'Resolved', 'Escalated', 'Dismissed')),
+                    investigating_officer_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                    findings TEXT NULL,
+                    corrective_action TEXT NULL,
+                    resolved_at TIMESTAMP NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_security_incidents_status ON security_incidents(status, severity);")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_security_incidents_date ON security_incidents(incident_time);")
+
+            # 3. Night Patrol Logs
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS night_patrol_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    patrol_date DATE NOT NULL,
+                    shift TEXT NOT NULL CHECK(shift IN ('Night_1', 'Night_2', 'Day_Patrol')),
+                    route_name TEXT NOT NULL,
+                    checkpoint_name TEXT NOT NULL,
+                    scanned_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    security_guard_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                    status TEXT NOT NULL DEFAULT 'Normal' CHECK(status IN ('Normal', 'Incident_Observed', 'Secured_Tampered')),
+                    observations TEXT DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_night_patrol_date ON night_patrol_logs(patrol_date, shift);")
+
+            # 4. Visitor Blacklist
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS visitor_blacklist (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    visitor_name TEXT NOT NULL,
+                    phone TEXT NOT NULL,
+                    id_proof_number TEXT NULL,
+                    reason_for_ban TEXT NOT NULL,
+                    banned_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                    banned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_visitor_blacklist_phone ON visitor_blacklist(phone, is_active);")
+
+            # 5. Student Medical Profiles
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS student_medical_profiles (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    student_id INTEGER NOT NULL UNIQUE REFERENCES students(id) ON DELETE CASCADE,
+                    blood_group TEXT NOT NULL CHECK(blood_group IN ('A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-')),
+                    known_allergies TEXT DEFAULT '',
+                    chronic_conditions TEXT DEFAULT '',
+                    emergency_contact_name TEXT NOT NULL,
+                    emergency_contact_phone TEXT NOT NULL,
+                    current_medications TEXT DEFAULT '',
+                    dietary_restrictions TEXT DEFAULT '',
+                    insurance_policy_no TEXT DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_student_medical_blood ON student_medical_profiles(blood_group);")
+
+            # 6. Clinic OPD Visits
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS clinic_opd_visits (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    visit_number TEXT NOT NULL UNIQUE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    visit_date DATE NOT NULL,
+                    vitals_bp TEXT DEFAULT '',
+                    vitals_pulse INTEGER DEFAULT 0,
+                    vitals_temp_f REAL DEFAULT 98.6,
+                    vitals_spo2 INTEGER DEFAULT 99,
+                    symptoms TEXT NOT NULL,
+                    diagnosis TEXT NOT NULL,
+                    prescription TEXT DEFAULT '',
+                    doctor_notes TEXT DEFAULT '',
+                    requires_bed_rest INTEGER NOT NULL DEFAULT 0,
+                    bed_rest_days INTEGER NOT NULL DEFAULT 0,
+                    medical_officer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                    follow_up_date DATE NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_opd_visits_student ON clinic_opd_visits(student_id, visit_date);")
+
+            # 7. Sick Leave Certificates
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS sick_leave_certificates (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    certificate_number TEXT NOT NULL UNIQUE,
+                    opd_visit_id INTEGER NOT NULL REFERENCES clinic_opd_visits(id) ON DELETE CASCADE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    leave_request_id INTEGER NULL REFERENCES leave_requests(id) ON DELETE SET NULL,
+                    recommended_start_date DATE NOT NULL,
+                    recommended_end_date DATE NOT NULL,
+                    diagnosis_summary TEXT NOT NULL,
+                    hospital_admit INTEGER NOT NULL DEFAULT 0,
+                    issued_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                    status TEXT NOT NULL DEFAULT 'Issued' CHECK(status IN ('Issued', 'Revoked')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_sick_certificates_student ON sick_leave_certificates(student_id);")
+
+            # 8. Clinic Dispensations
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS clinic_dispensations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    opd_visit_id INTEGER NOT NULL REFERENCES clinic_opd_visits(id) ON DELETE CASCADE,
+                    medicine_name TEXT NOT NULL,
+                    dosage TEXT NOT NULL,
+                    quantity_dispensed INTEGER NOT NULL CHECK(quantity_dispensed > 0),
+                    batch_number TEXT DEFAULT '',
+                    expiry_date DATE NULL,
+                    dispensed_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 9. Emergency SOS Alarms
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS emergency_sos_alarms (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    alarm_code TEXT NOT NULL UNIQUE,
+                    alarm_type TEXT NOT NULL CHECK(alarm_type IN ('Medical_Emergency', 'Fire_Smoke', 'Security_Threat', 'Violence_Assault', 'Natural_Disaster', 'Other')),
+                    location_hostel_id INTEGER NULL REFERENCES hostels(id) ON DELETE SET NULL,
+                    specific_location TEXT NOT NULL,
+                    triggered_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                    triggered_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Dispatched', 'Resolved', 'False_Alarm')),
+                    response_notes TEXT DEFAULT '',
+                    resolved_at TIMESTAMP NULL,
+                    resolved_by_user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_emergency_sos_status ON emergency_sos_alarms(status, triggered_at);")
+
+            # 10. Emergency Broadcasts
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS emergency_broadcasts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    broadcast_code TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    message TEXT NOT NULL,
+                    severity TEXT NOT NULL DEFAULT 'Urgent' CHECK(severity IN ('Advisory', 'Urgent', 'Critical')),
+                    target_scope TEXT NOT NULL DEFAULT 'Campus_Wide' CHECK(target_scope IN ('Campus_Wide', 'Hostel_Specific')),
+                    target_hostel_id INTEGER NULL REFERENCES hostels(id) ON DELETE SET NULL,
+                    broadcast_channels TEXT NOT NULL DEFAULT 'In-App,Web-Push',
+                    issued_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    issued_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    expires_at TIMESTAMP NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_emergency_broadcast_active ON emergency_broadcasts(is_active, issued_at);")
+
+            # 11. SoD Rules
+            cursor.execute("""
+                INSERT INTO separation_of_duties_rules (rule_code, rule_name, description, module, conflicting_action_a, conflicting_action_b, enforcement_level, is_active)
+                VALUES (
+                    'SOD_SECURITY_INCIDENT_RESOLUTION',
+                    'Security Incident Resolution Maker-Checker Rule',
+                    'A security guard who reported an incident cannot single-handedly mark it Resolved/Dismissed without Supervisor review',
+                    'security',
+                    'security:incident_report',
+                    'security:incident_resolve',
+                    'Strict',
+                    1
+                )
+                ON CONFLICT(rule_code) DO NOTHING;
+            """)
+
+            # 12. Foreign key validation
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 030 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            record_migration(conn, "030_m41_security_surveillance_medical_and_emergency", "M4.1 Security, Surveillance, Medical & Emergency", commit=False)
+            applied_now.append("030_m41_security_surveillance_medical_and_emergency")
+            logger.info("Migration 030_m41_security_surveillance_medical_and_emergency applied successfully.")
+
+
         conn.commit()
         conn.execute("PRAGMA foreign_keys = ON;")
         return applied_now

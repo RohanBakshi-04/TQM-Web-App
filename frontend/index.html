@@ -7603,6 +7603,31 @@
                                     class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
                                 <i class="fa-solid fa-clock-rotate-left mr-1.5"></i>Visitor History
                             </button>
+                        <button @click="visitorSubTab = 'gate'; loadGateEntries()"
+                                :class="visitorSubTab === 'gate' ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-300 font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+                                class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                            <i class="fa-solid fa-car mr-1.5"></i>Gate In/Out
+                        </button>
+                        <button @click="visitorSubTab = 'incidents'; loadSecurityIncidents()"
+                                :class="visitorSubTab === 'incidents' ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-300 font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+                                class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                            <i class="fa-solid fa-shield-halved mr-1.5"></i>Incidents
+                        </button>
+                        <button @click="visitorSubTab = 'patrols'; loadNightPatrols()"
+                                :class="visitorSubTab === 'patrols' ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-300 font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+                                class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                            <i class="fa-solid fa-person-military-pointing mr-1.5"></i>Night Patrols
+                        </button>
+                        <button @click="visitorSubTab = 'blacklist'; loadBlacklist()"
+                                :class="visitorSubTab === 'blacklist' ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-300 font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+                                class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                            <i class="fa-solid fa-ban mr-1.5"></i>Blacklist
+                        </button>
+                        <button @click="visitorSubTab = 'emergency'; loadEmergencySOS(); loadEmergencyBroadcasts()"
+                                :class="visitorSubTab === 'emergency' ? 'bg-rose-600 text-white font-bold shadow-xs' : 'text-rose-600 dark:text-rose-400 hover:text-rose-800'"
+                                class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                            <i class="fa-solid fa-bell mr-1.5 animate-pulse"></i>Emergency SOS
+                        </button>
                         </div>
                     </div>
 
@@ -7800,6 +7825,344 @@
                             </div>
                         </div>
                     </div>
+                
+                    <!-- 4. GATE IN/OUT LOGS -->
+                    <div x-show="visitorSubTab === 'gate'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Gate In/Out Access Control</h4>
+                                <p class="text-[11px] text-slate-500">Track entry/exit of delivery vehicles, supply trucks, contractors, and staff with auto blacklist verification.</p>
+                            </div>
+                            <button @click="gateEntryModalOpen = true" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Log Gate Entry</span>
+                            </button>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                                    <thead class="bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                        <tr>
+                                            <th class="py-3.5 px-4">Pass #</th>
+                                            <th class="py-3.5 px-4">Type</th>
+                                            <th class="py-3.5 px-4">Driver / Person</th>
+                                            <th class="py-3.5 px-4">Vehicle # / Agency</th>
+                                            <th class="py-3.5 px-4">Purpose & Gate</th>
+                                            <th class="py-3.5 px-4">Entry Time</th>
+                                            <th class="py-3.5 px-4">Status</th>
+                                            <th class="py-3.5 px-4 text-right">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-for="g in gateEntriesList" :key="g.id">
+                                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                                <td class="py-3.5 px-4 font-mono font-bold text-indigo-600 dark:text-indigo-400" x-text="g.entry_number"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800" x-text="g.entry_type"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <div class="font-bold text-slate-900 dark:text-white" x-text="g.driver_or_person_name"></div>
+                                                    <div class="text-[10px] text-slate-400 font-mono" x-text="g.contact_phone"></div>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <div class="font-mono font-bold text-slate-800 dark:text-slate-200" x-text="g.vehicle_number || 'No Vehicle'"></div>
+                                                    <div class="text-[10px] text-slate-400" x-text="g.company_or_agency || '—'"></div>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <div class="font-semibold text-slate-800 dark:text-slate-200" x-text="g.purpose"></div>
+                                                    <div class="text-[10px] text-slate-400" x-text="g.gate_number"></div>
+                                                </td>
+                                                <td class="py-3.5 px-4 font-mono text-[11px]" x-text="g.entry_time"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                                          :class="g.status === 'Inside' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'"
+                                                          x-text="g.status"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4 text-right">
+                                                    <template x-if="g.status === 'Inside'">
+                                                        <button @click="openGateExitModal(g)" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs transition-colors flex items-center space-x-1 ml-auto">
+                                                            <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                                                            <span>Log Exit</span>
+                                                        </button>
+                                                    </template>
+                                                    <template x-if="g.status === 'Exited'">
+                                                        <span class="text-[11px] text-slate-400">Exited at <span class="font-mono" x-text="g.exit_time ? g.exit_time.slice(11, 16) : '—'"></span></span>
+                                                    </template>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 5. SECURITY INCIDENTS -->
+                    <div x-show="visitorSubTab === 'incidents'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Campus Security Incidents & Investigations</h4>
+                                <p class="text-[11px] text-slate-500">Log theft, trespassing, altercations with Maker-Checker escalation and independent resolution review.</p>
+                            </div>
+                            <button @click="securityIncidentModalOpen = true" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                                <span>Report Incident</span>
+                            </button>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                                    <thead class="bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                        <tr>
+                                            <th class="py-3.5 px-4">Incident #</th>
+                                            <th class="py-3.5 px-4">Category</th>
+                                            <th class="py-3.5 px-4">Title & Details</th>
+                                            <th class="py-3.5 px-4">Location</th>
+                                            <th class="py-3.5 px-4">Severity</th>
+                                            <th class="py-3.5 px-4">Status</th>
+                                            <th class="py-3.5 px-4 text-right">Maker-Checker Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-for="inc in securityIncidentsList" :key="inc.id">
+                                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                                <td class="py-3.5 px-4 font-mono font-bold text-indigo-600 dark:text-indigo-400" x-text="inc.incident_number"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800" x-text="inc.incident_category"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <div class="font-bold text-slate-900 dark:text-white" x-text="inc.title"></div>
+                                                    <div class="text-[10px] text-slate-400 max-w-xs truncate" x-text="inc.description"></div>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <div class="font-semibold text-slate-800 dark:text-slate-200" x-text="inc.specific_location"></div>
+                                                    <div class="text-[10px] text-slate-400" x-text="inc.incident_time"></div>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                                          :class="{
+                                                              'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400': inc.severity === 'Low',
+                                                              'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400': inc.severity === 'Medium',
+                                                              'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400': inc.severity === 'High',
+                                                              'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400': inc.severity === 'Critical'
+                                                          }"
+                                                          x-text="inc.severity"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                                          :class="{
+                                                              'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400': inc.status === 'Reported',
+                                                              'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400': inc.status === 'Under_Investigation',
+                                                              'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400': inc.status === 'Resolved',
+                                                              'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400': inc.status === 'Escalated',
+                                                              'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-400': inc.status === 'Dismissed'
+                                                          }"
+                                                          x-text="inc.status"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4 text-right">
+                                                    <template x-if="inc.status !== 'Resolved' && inc.status !== 'Dismissed'">
+                                                        <button @click="openSecurityActionModal(inc)" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs transition-colors flex items-center space-x-1 ml-auto">
+                                                            <i class="fa-solid fa-gavel"></i>
+                                                            <span>Action / Resolve</span>
+                                                        </button>
+                                                    </template>
+                                                    <template x-if="inc.status === 'Resolved' || inc.status === 'Dismissed'">
+                                                        <span class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold"><i class="fa-solid fa-check mr-1"></i>Case Closed</span>
+                                                    </template>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 6. NIGHT PATROLS -->
+                    <div x-show="visitorSubTab === 'patrols'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Guard Night Patrolling & Checkpoints</h4>
+                                <p class="text-[11px] text-slate-500">Perimeter physical security rounds, NFC tag checkpoint scanning, and discrepancy monitoring.</p>
+                            </div>
+                            <button @click="nightPatrolModalOpen = true" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Log Patrol Checkpoint</span>
+                            </button>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                                    <thead class="bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                        <tr>
+                                            <th class="py-3.5 px-4">Date & Shift</th>
+                                            <th class="py-3.5 px-4">Route Name</th>
+                                            <th class="py-3.5 px-4">Checkpoint Scanned</th>
+                                            <th class="py-3.5 px-4">Scan Timestamp</th>
+                                            <th class="py-3.5 px-4">Status</th>
+                                            <th class="py-3.5 px-4">Observations</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-for="p in nightPatrolsList" :key="p.id">
+                                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                                <td class="py-3.5 px-4">
+                                                    <div class="font-bold text-slate-900 dark:text-white" x-text="p.patrol_date"></div>
+                                                    <span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-slate-800" x-text="p.shift"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4 font-semibold text-slate-800 dark:text-slate-200" x-text="p.route_name"></td>
+                                                <td class="py-3.5 px-4 font-bold text-indigo-600 dark:text-indigo-400" x-text="p.checkpoint_name"></td>
+                                                <td class="py-3.5 px-4 font-mono text-[11px]" x-text="p.scanned_at"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                                          :class="p.status === 'Normal' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400'"
+                                                          x-text="p.status"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4 text-slate-500" x-text="p.observations || '—'"></td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 7. VISITOR BLACKLIST -->
+                    <div x-show="visitorSubTab === 'blacklist'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Campus Access Banned Persons & Blacklist</h4>
+                                <p class="text-[11px] text-slate-500">Authorized blacklist preventing unauthorized ingress across all physical campus gates.</p>
+                            </div>
+                            <button @click="blacklistModalOpen = true" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-ban"></i>
+                                <span>Blacklist Person</span>
+                            </button>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                                    <thead class="bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                        <tr>
+                                            <th class="py-3.5 px-4">Person Name</th>
+                                            <th class="py-3.5 px-4">Contact Phone</th>
+                                            <th class="py-3.5 px-4">ID Proof Number</th>
+                                            <th class="py-3.5 px-4">Reason for Ban</th>
+                                            <th class="py-3.5 px-4">Banned Date</th>
+                                            <th class="py-3.5 px-4">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-for="bl in visitorBlacklistList" :key="bl.id">
+                                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                                <td class="py-3.5 px-4 font-bold text-rose-600 dark:text-rose-400" x-text="bl.visitor_name"></td>
+                                                <td class="py-3.5 px-4 font-mono font-semibold" x-text="bl.phone"></td>
+                                                <td class="py-3.5 px-4 font-mono text-slate-500" x-text="bl.id_proof_number || '—'"></td>
+                                                <td class="py-3.5 px-4 text-slate-700 dark:text-slate-300" x-text="bl.reason_for_ban"></td>
+                                                <td class="py-3.5 px-4 font-mono text-[11px]" x-text="bl.banned_at ? bl.banned_at.slice(0, 10) : '—'"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400" x-text="bl.is_active ? 'Banned' : 'Inactive'"></span>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 8. EMERGENCY SOS & CRISIS BROADCASTS -->
+                    <div x-show="visitorSubTab === 'emergency'" class="space-y-6">
+                        <!-- Emergency SOS Section -->
+                        <div class="space-y-4">
+                            <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-rose-200 dark:border-rose-900/40">
+                                <div>
+                                    <h4 class="text-xs font-bold text-rose-600 uppercase tracking-wider flex items-center">
+                                        <i class="fa-solid fa-triangle-exclamation mr-1.5 animate-pulse"></i>
+                                        Instant Emergency SOS Alarms & Dispatch
+                                    </h4>
+                                    <p class="text-[11px] text-slate-500">Real-time panic alarms triggered by students, wardens, or security personnel with immediate response logging.</p>
+                                </div>
+                                <button @click="emergencySOSModalOpen = true" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all animate-pulse">
+                                    <i class="fa-solid fa-bell"></i>
+                                    <span>Trigger SOS Alarm</span>
+                                </button>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                <template x-for="sos in emergencySOSList" :key="sos.id">
+                                    <div class="bg-white dark:bg-slate-900 rounded-3xl border p-5 space-y-3 shadow-xs transition-all"
+                                         :class="sos.status === 'Active' ? 'border-rose-400 bg-rose-50/20' : (sos.status === 'Dispatched' ? 'border-amber-400 bg-amber-50/20' : 'border-slate-200 dark:border-slate-800')">
+                                        <div class="flex items-center justify-between">
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                                  :class="{
+                                                      'bg-rose-600 text-white animate-pulse': sos.status === 'Active',
+                                                      'bg-amber-100 text-amber-700': sos.status === 'Dispatched',
+                                                      'bg-emerald-100 text-emerald-700': sos.status === 'Resolved',
+                                                      'bg-slate-100 text-slate-600': sos.status === 'False_Alarm'
+                                                  }"
+                                                  x-text="sos.status"></span>
+                                            <span class="font-mono text-xs font-bold text-rose-600" x-text="sos.alarm_code"></span>
+                                        </div>
+                                        <div>
+                                            <h4 class="text-sm font-bold text-slate-900 dark:text-white" x-text="sos.alarm_type.replace('_', ' ')"></h4>
+                                            <div class="text-xs text-slate-600 dark:text-slate-300 mt-1 flex items-center">
+                                                <i class="fa-solid fa-location-dot text-rose-500 mr-1.5"></i>
+                                                <span x-text="sos.specific_location"></span>
+                                            </div>
+                                        </div>
+                                        <div class="text-[11px] text-slate-500 pt-2 border-t border-slate-100 dark:border-slate-800" x-show="sos.response_notes">
+                                            <span class="font-semibold text-slate-700 dark:text-slate-300">Response Notes:</span> <span x-text="sos.response_notes"></span>
+                                        </div>
+                                        <div class="pt-2" x-show="sos.status === 'Active' || sos.status === 'Dispatched'">
+                                            <button @click="openEmergencySOSActionModal(sos)" class="w-full py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center space-x-1">
+                                                <i class="fa-solid fa-truck-medical"></i>
+                                                <span>Respond / Resolve</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <!-- Campus Emergency Broadcasts -->
+                        <div class="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+                            <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                                <div>
+                                    <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Campus-Wide Emergency Broadcast Alerts</h4>
+                                    <p class="text-[11px] text-slate-500">Publish urgent evacuation bulletins, weather warnings, or lockdown instructions.</p>
+                                </div>
+                                <button @click="emergencyBroadcastModalOpen = true" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                    <i class="fa-solid fa-bullhorn"></i>
+                                    <span>Publish Broadcast</span>
+                                </button>
+                            </div>
+
+                            <div class="space-y-3">
+                                <template x-for="brd in emergencyBroadcastsList" :key="brd.id">
+                                    <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2 shadow-xs">
+                                        <div class="flex items-center justify-between">
+                                            <div class="flex items-center space-x-2">
+                                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                                      :class="brd.severity === 'Critical' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'"
+                                                      x-text="brd.severity"></span>
+                                                <span class="text-xs font-bold font-mono text-slate-400" x-text="brd.broadcast_code"></span>
+                                            </div>
+                                            <span class="text-[11px] text-slate-400 font-mono" x-text="brd.issued_at"></span>
+                                        </div>
+                                        <h4 class="text-sm font-bold text-slate-900 dark:text-white" x-text="brd.title"></h4>
+                                        <p class="text-xs text-slate-600 dark:text-slate-300" x-text="brd.message"></p>
+                                        <div class="text-[10px] text-slate-400 pt-1" x-text="'Target: ' + brd.target_scope + ' • Channels: ' + brd.broadcast_channels"></div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+
                 </section>
 
                 <!-- VISITOR DETAILS MODAL -->
@@ -7835,6 +8198,372 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- Gate Entry Modal -->
+                <div x-show="gateEntryModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Record Campus Gate Entry</h3>
+                            <button @click="gateEntryModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateGateEntry()" class="space-y-3 text-xs">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Entry Type</label>
+                                    <select x-model="newGateEntry.entry_type" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Vehicle">Vehicle</option>
+                                        <option value="Delivery">Delivery Agent</option>
+                                        <option value="Contractor">Contractor / Labor</option>
+                                        <option value="Staff">Faculty / Staff</option>
+                                        <option value="Student_Gate">Student (No Outpass)</option>
+                                        <option value="Visitor">Visitor</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Gate Number</label>
+                                    <input type="text" x-model="newGateEntry.gate_number" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Driver / Person Name</label>
+                                    <input type="text" x-model="newGateEntry.driver_or_person_name" required placeholder="Full Name" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Contact Phone</label>
+                                    <input type="text" x-model="newGateEntry.contact_phone" required placeholder="Phone Number" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Vehicle Number</label>
+                                    <input type="text" x-model="newGateEntry.vehicle_number" placeholder="DL-01-AB-1234" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Company / Agency</label>
+                                    <input type="text" x-model="newGateEntry.company_or_agency" placeholder="Amazon, Zomato, etc." class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Purpose</label>
+                                <input type="text" x-model="newGateEntry.purpose" required placeholder="Water tanker supply / Food delivery" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Remarks</label>
+                                <textarea x-model="newGateEntry.remarks" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="gateEntryModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Confirm Entry</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Gate Exit Modal -->
+                <div x-show="gateExitModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Verify Gate Exit</h3>
+                            <button @click="gateExitModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <div class="space-y-3 text-xs">
+                            <p class="text-slate-600 dark:text-slate-300">Confirm departure for <span class="font-bold text-indigo-600" x-text="selectedGateEntry ? selectedGateEntry.driver_or_person_name : ''"></span> (<span class="font-mono" x-text="selectedGateEntry ? selectedGateEntry.entry_number : ''"></span>).</p>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Exit Remarks</label>
+                                <input type="text" x-model="gateExitRemarks" placeholder="Material inspected / clean departure" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="gateExitModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="button" @click="handleExitGateEntry()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Log Exit</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Security Incident Report Modal -->
+                <div x-show="securityIncidentModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Log Security Incident</h3>
+                            <button @click="securityIncidentModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateSecurityIncident()" class="space-y-3 text-xs">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Incident Category</label>
+                                    <select x-model="newSecurityIncident.incident_category" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Theft">Theft</option>
+                                        <option value="Trespassing">Trespassing</option>
+                                        <option value="Physical_Altercation">Physical Altercation</option>
+                                        <option value="Unauthorized_Entry">Unauthorized Entry</option>
+                                        <option value="Property_Damage">Property Damage</option>
+                                        <option value="Substance_Violation">Substance Violation</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Severity</label>
+                                    <select x-model="newSecurityIncident.severity" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Low">Low</option>
+                                        <option value="Medium">Medium</option>
+                                        <option value="High">High</option>
+                                        <option value="Critical">Critical</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Title</label>
+                                <input type="text" x-model="newSecurityIncident.title" required placeholder="Brief incident headline" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Specific Location</label>
+                                    <input type="text" x-model="newSecurityIncident.specific_location" required placeholder="Bicycle stand, Mess backyard..." class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Incident Time</label>
+                                    <input type="datetime-local" x-model="newSecurityIncident.incident_time" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Detailed Description</label>
+                                <textarea x-model="newSecurityIncident.description" required rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="securityIncidentModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold">Report Incident</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Security Action Modal (Maker-Checker) -->
+                <div x-show="securityActionModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Action Security Incident</h3>
+                            <button @click="securityActionModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleActionSecurityIncident()" class="space-y-3 text-xs">
+                            <p class="text-slate-600 dark:text-slate-300">Updating investigation record for <span class="font-bold text-indigo-600" x-text="selectedSecurityIncident ? selectedSecurityIncident.incident_number : ''"></span>.</p>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Investigation Action</label>
+                                <select x-model="securityActionPayload.action" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                    <option value="Investigate">Mark Under Investigation</option>
+                                    <option value="Resolve">Resolve Case</option>
+                                    <option value="Escalate">Escalate to Chief Security / Police</option>
+                                    <option value="Dismiss">Dismiss Incident</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Investigation Findings</label>
+                                <textarea x-model="securityActionPayload.findings" rows="2" placeholder="Summary of statements, CCTV review, or evidence" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Corrective Action Taken</label>
+                                <input type="text" x-model="securityActionPayload.corrective_action" placeholder="Disciplinary notice issued / police report lodged" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="securityActionModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Apply Action</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Night Patrol Modal -->
+                <div x-show="nightPatrolModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Record Night Patrol Checkpoint</h3>
+                            <button @click="nightPatrolModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateNightPatrol()" class="space-y-3 text-xs">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Patrol Date</label>
+                                    <input type="date" x-model="newNightPatrol.patrol_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Shift</label>
+                                    <select x-model="newNightPatrol.shift" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Night_1">Night Shift 1 (22:00 - 02:00)</option>
+                                        <option value="Night_2">Night Shift 2 (02:00 - 06:00)</option>
+                                        <option value="Day_Patrol">Day Patrol Round</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Route Name</label>
+                                    <input type="text" x-model="newNightPatrol.route_name" required placeholder="Perimeter Outer Wall" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Checkpoint Name</label>
+                                    <input type="text" x-model="newNightPatrol.checkpoint_name" required placeholder="Checkpoint Alpha" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Checkpoint Status</label>
+                                <select x-model="newNightPatrol.status" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                    <option value="Normal">Normal & Secured</option>
+                                    <option value="Incident_Observed">Incident Observed</option>
+                                    <option value="Secured_Tampered">Lock / Seal Tampered</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Observations</label>
+                                <textarea x-model="newNightPatrol.observations" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="nightPatrolModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Record Scan</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Blacklist Modal -->
+                <div x-show="blacklistModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Add Person to Blacklist</h3>
+                            <button @click="blacklistModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateBlacklist()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Full Name</label>
+                                <input type="text" x-model="newBlacklist.visitor_name" required placeholder="Person Name" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Phone Number</label>
+                                <input type="text" x-model="newBlacklist.phone" required placeholder="Mobile Number" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">ID Proof (Optional)</label>
+                                <input type="text" x-model="newBlacklist.id_proof_number" placeholder="Aadhaar / DL Number" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Reason for Ban</label>
+                                <textarea x-model="newBlacklist.reason_for_ban" required rows="2" placeholder="e.g. Repeated trespass, curfew violation, unruly conduct" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="blacklistModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold">Ban Individual</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Emergency SOS Modal -->
+                <div x-show="emergencySOSModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-rose-400">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-rose-600 flex items-center">
+                                <i class="fa-solid fa-triangle-exclamation mr-1.5 animate-pulse"></i>
+                                Trigger Emergency SOS Alarm
+                            </h3>
+                            <button @click="emergencySOSModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleTriggerEmergencySOS()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Alarm Category</label>
+                                <select x-model="newEmergencySOS.alarm_type" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                    <option value="Medical_Emergency">Medical Emergency</option>
+                                    <option value="Fire_Smoke">Fire / Smoke Detected</option>
+                                    <option value="Security_Threat">Security Threat / Intruder</option>
+                                    <option value="Violence_Assault">Violence / Assault</option>
+                                    <option value="Natural_Disaster">Natural Disaster / Structural</option>
+                                    <option value="Other">Other Immediate Crisis</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Specific Location</label>
+                                <input type="text" x-model="newEmergencySOS.specific_location" required placeholder="Room 304, 3rd Floor East Wing" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Situation Details</label>
+                                <textarea x-model="newEmergencySOS.details" rows="2" placeholder="Describe symptoms or active danger..." class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="emergencySOSModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold animate-pulse">Broadcast SOS Now</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Emergency SOS Action Modal -->
+                <div x-show="emergencySOSActionModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Emergency Response Console</h3>
+                            <button @click="emergencySOSActionModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleActionEmergencySOS()" class="space-y-3 text-xs">
+                            <p class="text-slate-600 dark:text-slate-300">Updating alarm <span class="font-bold text-rose-600 font-mono" x-text="selectedSOSAlarm ? selectedSOSAlarm.alarm_code : ''"></span>.</p>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Response Action</label>
+                                <select x-model="emergencySOSActionPayload.action" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                    <option value="Dispatch">Dispatch Response Team / Ambulance</option>
+                                    <option value="Resolve">Mark Resolved (Crisis Neutralized)</option>
+                                    <option value="False_Alarm">Mark False Alarm</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Response Notes</label>
+                                <textarea x-model="emergencySOSActionPayload.response_notes" rows="2" placeholder="First responders on site..." class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="emergencySOSActionModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Submit Response</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Emergency Broadcast Modal -->
+                <div x-show="emergencyBroadcastModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Publish Emergency Broadcast</h3>
+                            <button @click="emergencyBroadcastModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateEmergencyBroadcast()" class="space-y-3 text-xs">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Severity</label>
+                                    <select x-model="newEmergencyBroadcast.severity" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Urgent">Urgent Warning</option>
+                                        <option value="Critical">Critical Evacuation / Threat</option>
+                                        <option value="Advisory">Safety Advisory</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Target Scope</label>
+                                    <select x-model="newEmergencyBroadcast.target_scope" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Campus_Wide">Entire Campus</option>
+                                        <option value="Hostel_Specific">Hostel Specific</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Broadcast Title</label>
+                                <input type="text" x-model="newEmergencyBroadcast.title" required placeholder="Evacuation / Weather Alert Headline" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Emergency Message & Instructions</label>
+                                <textarea x-model="newEmergencyBroadcast.message" required rows="3" placeholder="Stay indoors, assemble at sports ground..." class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="emergencyBroadcastModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Publish Broadcast</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
 
                 <!-- 4. FEE & FINANCIAL MANAGEMENT SECTION -->
                 <section x-show="activeSection === 'finance'" class="animate-fade-in space-y-6">
@@ -11020,6 +11749,386 @@
 
 
 
+
+
+                
+                <!-- ========================================== -->
+                <!-- MEDICAL & HEALTHCARE SECTION (M4.1)        -->
+                <!-- ========================================== -->
+                <section x-show="activeSection === 'medical'" class="animate-fade-in space-y-6">
+                    <!-- Header & Sub-navigation -->
+                    <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-10 h-10 rounded-2xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center text-lg">
+                                <i class="fa-solid fa-notes-medical"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-xl font-bold text-slate-900 dark:text-white">Campus Infirmary & Healthcare Operations</h2>
+                                <p class="text-xs text-slate-500 dark:text-slate-400">Doctor OPD consultations, medicine dispensations, sick leave certificates, and student health records.</p>
+                            </div>
+                        </div>
+
+                        <!-- Sub-tab switcher -->
+                        <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl text-xs font-semibold space-x-1 overflow-x-auto">
+                            <button @click="medicalSubTab = 'opd'; loadClinicOPDVisits()"
+                                    :class="medicalSubTab === 'opd' ? 'bg-white dark:bg-slate-900 text-teal-600 dark:text-teal-300 font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                                <i class="fa-solid fa-stethoscope mr-1.5"></i>OPD Consultations
+                            </button>
+                            <button @click="medicalSubTab = 'certificates'; loadSickLeaveCertificates()"
+                                    :class="medicalSubTab === 'certificates' ? 'bg-white dark:bg-slate-900 text-teal-600 dark:text-teal-300 font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                                <i class="fa-solid fa-file-medical mr-1.5"></i>Sick Leave Certificates
+                            </button>
+                            <button @click="medicalSubTab = 'profiles'"
+                                    :class="medicalSubTab === 'profiles' ? 'bg-white dark:bg-slate-900 text-teal-600 dark:text-teal-300 font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                                <i class="fa-solid fa-heart-pulse mr-1.5"></i>Health Profiles
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 1. OPD CONSULTATIONS -->
+                    <div x-show="medicalSubTab === 'opd'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Clinic OPD Consultations & Dispensations</h4>
+                                <p class="text-[11px] text-slate-500">Record patient vitals, diagnosis, prescriptions, and pharmaceutical inventory dispensation.</p>
+                            </div>
+                            <button @click="clinicOPDModalOpen = true" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Record OPD Visit</span>
+                            </button>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                                    <thead class="bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                        <tr>
+                                            <th class="py-3.5 px-4">Visit #</th>
+                                            <th class="py-3.5 px-4">Student</th>
+                                            <th class="py-3.5 px-4">Date</th>
+                                            <th class="py-3.5 px-4">Vitals</th>
+                                            <th class="py-3.5 px-4">Diagnosis & Prescription</th>
+                                            <th class="py-3.5 px-4">Bed Rest</th>
+                                            <th class="py-3.5 px-4">Dispensations</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-for="v in clinicOPDVisitsList" :key="v.id">
+                                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                                <td class="py-3.5 px-4 font-mono font-bold text-teal-600 dark:text-teal-400" x-text="v.visit_number"></td>
+                                                <td class="py-3.5 px-4 font-bold text-slate-900 dark:text-white" x-text="'Student #' + v.student_id"></td>
+                                                <td class="py-3.5 px-4 font-mono text-[11px]" x-text="v.visit_date"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <div class="font-mono text-[11px] text-slate-800 dark:text-slate-200" x-text="'BP: ' + (v.vitals_bp || '—') + ' | ' + v.vitals_temp_f + '°F'"></div>
+                                                    <div class="text-[10px] text-slate-400 font-mono" x-text="'Pulse: ' + v.vitals_pulse + ' bpm | SpO2: ' + v.vitals_spo2 + '%'"></div>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <div class="font-bold text-slate-900 dark:text-white" x-text="v.diagnosis"></div>
+                                                    <div class="text-[10px] text-slate-400 max-w-xs truncate" x-text="v.prescription || '—'"></div>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold"
+                                                          :class="v.requires_bed_rest ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-800'"
+                                                          x-text="v.requires_bed_rest ? (v.bed_rest_days + ' days rest') : 'No Rest'"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="font-semibold text-teal-600 dark:text-teal-400" x-text="(v.dispensations ? v.dispensations.length : 0) + ' items issued'"></span>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. SICK LEAVE CERTIFICATES -->
+                    <div x-show="medicalSubTab === 'certificates'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Official Sick Leave Medical Certificates</h4>
+                                <p class="text-[11px] text-slate-500">Doctor issued medical certificates linking clinic consultations to resident leave requests.</p>
+                            </div>
+                            <button @click="sickLeaveCertModalOpen = true" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Issue Medical Certificate</span>
+                            </button>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                                    <thead class="bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                        <tr>
+                                            <th class="py-3.5 px-4">Certificate #</th>
+                                            <th class="py-3.5 px-4">Student</th>
+                                            <th class="py-3.5 px-4">Rest Duration</th>
+                                            <th class="py-3.5 px-4">Diagnosis Summary</th>
+                                            <th class="py-3.5 px-4">Hospitalized</th>
+                                            <th class="py-3.5 px-4">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-for="cert in sickLeaveCertificatesList" :key="cert.id">
+                                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                                <td class="py-3.5 px-4 font-mono font-bold text-teal-600 dark:text-teal-400" x-text="cert.certificate_number"></td>
+                                                <td class="py-3.5 px-4 font-bold text-slate-900 dark:text-white" x-text="'Student #' + cert.student_id"></td>
+                                                <td class="py-3.5 px-4 font-mono text-[11px]" x-text="cert.recommended_start_date + ' to ' + cert.recommended_end_date"></td>
+                                                <td class="py-3.5 px-4 text-slate-800 dark:text-slate-200" x-text="cert.diagnosis_summary"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold"
+                                                          :class="cert.hospital_admit ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'"
+                                                          x-text="cert.hospital_admit ? 'Yes (Hospitalized)' : 'No (Hostel Rest)'"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" x-text="cert.status"></span>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. STUDENT HEALTH PROFILES -->
+                    <div x-show="medicalSubTab === 'profiles'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Resident Emergency Medical Profiles</h4>
+                                <p class="text-[11px] text-slate-500">Blood group registry, critical allergy alerts, and emergency contact details.</p>
+                            </div>
+                            <button @click="medicalProfileModalOpen = true" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                                <span>Edit Health Profile</span>
+                            </button>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+                            <div class="flex items-center space-x-3">
+                                <input type="number" x-model="medicalProfileForm.student_id" placeholder="Enter Student ID" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold">
+                                <button @click="loadStudentMedicalProfile(medicalProfileForm.student_id)" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-xs font-bold transition-colors">
+                                    <i class="fa-solid fa-magnifying-glass mr-1"></i>Search Profile
+                                </button>
+                            </div>
+
+                            <template x-if="studentMedicalProfile">
+                                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
+                                    <div class="p-4 rounded-2xl bg-teal-50/50 dark:bg-teal-950/20 border border-teal-200 dark:border-teal-900">
+                                        <div class="text-[10px] uppercase font-bold text-teal-600">Blood Group</div>
+                                        <div class="text-2xl font-black text-teal-700 dark:text-teal-300 mt-1" x-text="studentMedicalProfile.blood_group"></div>
+                                    </div>
+                                    <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
+                                        <div class="text-[10px] uppercase font-bold text-slate-400">Allergies</div>
+                                        <div class="text-sm font-bold text-rose-600 mt-1" x-text="studentMedicalProfile.known_allergies || 'None recorded'"></div>
+                                    </div>
+                                    <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
+                                        <div class="text-[10px] uppercase font-bold text-slate-400">Emergency Contact</div>
+                                        <div class="text-sm font-bold text-slate-900 dark:text-white mt-1" x-text="studentMedicalProfile.emergency_contact_name"></div>
+                                        <div class="text-xs font-mono text-slate-500" x-text="studentMedicalProfile.emergency_contact_phone"></div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Clinic OPD Modal -->
+                <div x-show="clinicOPDModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-xl w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] overflow-y-auto">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Record Clinic OPD Consultation</h3>
+                            <button @click="clinicOPDModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateClinicOPDVisit()" class="space-y-3 text-xs">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Student ID</label>
+                                    <input type="number" x-model="newClinicOPD.student_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Visit Date</label>
+                                    <input type="date" x-model="newClinicOPD.visit_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-4 gap-2">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">BP (mmHg)</label>
+                                    <input type="text" x-model="newClinicOPD.vitals_bp" placeholder="120/80" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Pulse (bpm)</label>
+                                    <input type="number" x-model="newClinicOPD.vitals_pulse" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Temp (°F)</label>
+                                    <input type="number" step="0.1" x-model="newClinicOPD.vitals_temp_f" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">SpO2 (%)</label>
+                                    <input type="number" x-model="newClinicOPD.vitals_spo2" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Chief Symptoms</label>
+                                    <input type="text" x-model="newClinicOPD.symptoms" required placeholder="Fever, cough, body pain" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Diagnosis</label>
+                                    <input type="text" x-model="newClinicOPD.diagnosis" required placeholder="Viral URI, Gastroenteritis..." class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Doctor Prescription & Advice</label>
+                                <textarea x-model="newClinicOPD.prescription" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3 items-center">
+                                <div>
+                                    <label class="flex items-center space-x-2 cursor-pointer font-semibold text-slate-700 dark:text-slate-300">
+                                        <input type="checkbox" x-model="newClinicOPD.requires_bed_rest" class="rounded text-teal-600">
+                                        <span>Recommend Hostel Bed Rest</span>
+                                    </label>
+                                </div>
+                                <div x-show="newClinicOPD.requires_bed_rest">
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Days of Rest</label>
+                                    <input type="number" x-model="newClinicOPD.bed_rest_days" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+
+                            <!-- Dynamic Dispensations -->
+                            <div class="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-slate-800 dark:text-white">Dispensed Medicines</span>
+                                    <button type="button" @click="addClinicDispensationItem()" class="text-teal-600 hover:text-teal-700 font-bold text-[11px] flex items-center space-x-1">
+                                        <i class="fa-solid fa-plus"></i><span>Add Medicine</span>
+                                    </button>
+                                </div>
+                                <div class="space-y-2">
+                                    <template x-for="(d, idx) in newClinicOPD.dispensations" :key="idx">
+                                        <div class="flex items-center space-x-2 bg-slate-50 dark:bg-slate-800/40 p-2 rounded-xl">
+                                            <input type="text" x-model="d.medicine_name" placeholder="Medicine Name" required class="flex-1 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+                                            <input type="text" x-model="d.dosage" placeholder="Dosage" required class="w-24 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+                                            <input type="number" x-model="d.quantity_dispensed" placeholder="Qty" required class="w-16 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+                                            <button type="button" @click="removeClinicDispensationItem(idx)" class="text-rose-500 hover:text-rose-700 px-1">
+                                                <i class="fa-solid fa-trash-can"></i>
+                                            </button>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <div class="flex justify-end space-x-2 pt-3">
+                                <button type="button" @click="clinicOPDModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold">Save Consultation</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Sick Leave Certificate Modal -->
+                <div x-show="sickLeaveCertModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Issue Official Medical Sick Leave Certificate</h3>
+                            <button @click="sickLeaveCertModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateSickLeaveCertificate()" class="space-y-3 text-xs">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">OPD Visit ID</label>
+                                    <input type="number" x-model="newSickLeaveCert.opd_visit_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Student ID</label>
+                                    <input type="number" x-model="newSickLeaveCert.student_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Leave Start Date</label>
+                                    <input type="date" x-model="newSickLeaveCert.recommended_start_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Leave End Date</label>
+                                    <input type="date" x-model="newSickLeaveCert.recommended_end_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Medical Diagnosis Summary</label>
+                                <textarea x-model="newSickLeaveCert.diagnosis_summary" required rows="2" placeholder="e.g. Diagnosed with acute gastroenteritis and dehydration. Advised bed rest." class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div class="flex items-center">
+                                <label class="flex items-center space-x-2 cursor-pointer font-semibold text-slate-700 dark:text-slate-300">
+                                    <input type="checkbox" x-model="newSickLeaveCert.hospital_admit" class="rounded text-teal-600">
+                                    <span>Hospitalized / Inpatient Care</span>
+                                </label>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="sickLeaveCertModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold">Issue Certificate</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Medical Profile Edit Modal -->
+                <div x-show="medicalProfileModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Resident Health Profile</h3>
+                            <button @click="medicalProfileModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleSaveStudentMedicalProfile()" class="space-y-3 text-xs">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Student ID</label>
+                                    <input type="number" x-model="medicalProfileForm.student_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Blood Group</label>
+                                    <select x-model="medicalProfileForm.blood_group" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-teal-600">
+                                        <option value="A+">A+</option>
+                                        <option value="A-">A-</option>
+                                        <option value="B+">B+</option>
+                                        <option value="B-">B-</option>
+                                        <option value="AB+">AB+</option>
+                                        <option value="AB-">AB-</option>
+                                        <option value="O+">O+</option>
+                                        <option value="O-">O-</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Known Allergies</label>
+                                    <input type="text" x-model="medicalProfileForm.known_allergies" placeholder="Penicillin, Peanuts" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Chronic Conditions</label>
+                                    <input type="text" x-model="medicalProfileForm.chronic_conditions" placeholder="Asthma, Diabetes" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Emergency Contact Name</label>
+                                    <input type="text" x-model="medicalProfileForm.emergency_contact_name" required placeholder="Parent / Guardian" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Emergency Contact Phone</label>
+                                    <input type="text" x-model="medicalProfileForm.emergency_contact_phone" required placeholder="Mobile Number" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="medicalProfileModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold">Save Health Profile</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
 
 
                 <!-- ========================================== -->
