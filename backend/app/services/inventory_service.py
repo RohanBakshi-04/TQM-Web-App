@@ -16,7 +16,9 @@ from backend.app.models.inventory_dto import (
     InventoryCategoryCreate, InventoryCategoryResponse,
     InventoryItemCreate, InventoryItemUpdate, InventoryItemResponse,
     StockInwardCreate, StockOutwardCreate, StockAdjustmentCreate,
-    StockTransactionResponse, InventoryDashboardResponse
+    StockTransactionResponse, InventoryDashboardResponse,
+    PurchaseOrderCreate, PurchaseOrderItemDTO, PurchaseOrderDecision,
+    PurchaseOrderGoodsReceipt, PurchaseOrderResponse
 )
 
 logger = logging.getLogger("hms_app")
@@ -683,3 +685,274 @@ class InventoryService:
             total_suppliers=len(suppliers),
             recent_transactions=transactions
         )
+
+    # ==================== M3.2: PURCHASE ORDER WORKFLOWS ====================
+    @staticmethod
+    def _extract_user_id(current_user: Dict[str, Any]) -> int:
+        return current_user.get("user_id") or current_user.get("id") or 1
+
+    @staticmethod
+    def _extract_role(current_user: Dict[str, Any]) -> Optional[str]:
+        if "role" in current_user and current_user["role"]:
+            return current_user["role"]
+        roles = current_user.get("roles")
+        if roles and isinstance(roles, list) and len(roles) > 0:
+            return roles[0]
+        return None
+
+    @classmethod
+    def create_purchase_order(cls, payload: PurchaseOrderCreate, current_user: Dict[str, Any]) -> Dict[str, Any]:
+        user_id = cls._extract_user_id(current_user)
+        user_role = cls._extract_role(current_user)
+
+        if user_role not in ["super_admin", "hostel_admin", "procurement_manager", "inventory_manager"]:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Unauthorized: Authority required to create purchase orders."
+            )
+
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+
+            # Verify supplier exists
+            cursor.execute("SELECT id, name FROM suppliers WHERE id = ?;", (payload.supplier_id,))
+            supplier = cursor.fetchone()
+            if not supplier:
+                raise HTTPException(status_code=404, detail="Supplier not found.")
+
+            po_num = f"PO-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+
+            # Calculate total amount
+            subtotal_paise = sum(int(round(it.ordered_quantity * it.unit_price_paise)) for it in payload.items)
+            tax_paise = payload.tax_amount_paise or 0
+            total_paise = subtotal_paise + tax_paise
+
+            cursor.execute("""
+                INSERT INTO purchase_orders (
+                    po_number, supplier_id, hostel_id, order_date, expected_delivery_date,
+                    total_amount_paise, tax_amount_paise, status, created_by,
+                    delivery_address, terms_and_conditions
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Submitted', ?, ?, ?);
+            """, (
+                po_num, payload.supplier_id, payload.hostel_id, payload.order_date,
+                payload.expected_delivery_date, total_paise, tax_paise, user_id,
+                payload.delivery_address or "", payload.terms_and_conditions or ""
+            ))
+            po_id = cursor.lastrowid
+
+            for it in payload.items:
+                line_total = int(round(it.ordered_quantity * it.unit_price_paise))
+                cursor.execute("""
+                    INSERT INTO purchase_order_items (
+                        po_id, item_id, ordered_quantity, unit_price_paise, total_paise, unit
+                    ) VALUES (?, ?, ?, ?, ?, ?);
+                """, (po_id, it.item_id, it.ordered_quantity, it.unit_price_paise, line_total, it.unit))
+
+            conn.commit()
+            return cls.get_purchase_order(po_id)
+        finally:
+            conn.close()
+
+    @classmethod
+    def list_purchase_orders(cls, filters: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+        filters = filters or {}
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+            query = """
+                SELECT po.*, po.po_number as po_reference, s.name as supplier_name,
+                       (u.first_name || ' ' || u.last_name) as created_by_name,
+                       (ua.first_name || ' ' || ua.last_name) as approved_by_name
+                FROM purchase_orders po
+                JOIN suppliers s ON po.supplier_id = s.id
+                LEFT JOIN users u ON po.created_by = u.id
+                LEFT JOIN users ua ON po.approved_by = ua.id
+                WHERE 1=1
+            """
+            params: List[Any] = []
+
+            if filters.get("status"):
+                query += " AND po.status = ?"
+                params.append(filters["status"])
+            if filters.get("supplier_id"):
+                query += " AND po.supplier_id = ?"
+                params.append(filters["supplier_id"])
+            if filters.get("order_date"):
+                query += " AND po.order_date = ?"
+                params.append(filters["order_date"])
+
+            query += " ORDER BY po.order_date DESC, po.id DESC;"
+            cursor.execute(query, params)
+            pos = [dict(r) for r in cursor.fetchall()]
+
+            for po in pos:
+                cursor.execute("""
+                    SELECT poi.*, ii.name as item_name, ii.item_code
+                    FROM purchase_order_items poi
+                    JOIN inventory_items ii ON poi.item_id = ii.id
+                    WHERE poi.po_id = ?;
+                """, (po["id"],))
+                po["items"] = [dict(it) for it in cursor.fetchall()]
+
+            return pos
+        finally:
+            conn.close()
+
+    @classmethod
+    def get_purchase_order(cls, po_id: int) -> Dict[str, Any]:
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT po.*, po.po_number as po_reference, s.name as supplier_name,
+                       (u.first_name || ' ' || u.last_name) as created_by_name,
+                       (ua.first_name || ' ' || ua.last_name) as approved_by_name
+                FROM purchase_orders po
+                JOIN suppliers s ON po.supplier_id = s.id
+                LEFT JOIN users u ON po.created_by = u.id
+                LEFT JOIN users ua ON po.approved_by = ua.id
+                WHERE po.id = ?;
+            """, (po_id,))
+            po = cursor.fetchone()
+            if not po:
+                raise HTTPException(status_code=404, detail="Purchase order not found.")
+
+            res = dict(po)
+            cursor.execute("""
+                SELECT poi.*, ii.name as item_name, ii.item_code
+                FROM purchase_order_items poi
+                JOIN inventory_items ii ON poi.item_id = ii.id
+                WHERE poi.po_id = ?;
+            """, (po_id,))
+            res["items"] = [dict(it) for it in cursor.fetchall()]
+            return res
+        finally:
+            conn.close()
+
+    @classmethod
+    def decide_purchase_order(cls, po_id: int, decision: PurchaseOrderDecision, current_user: Dict[str, Any]) -> Dict[str, Any]:
+        user_id = cls._extract_user_id(current_user)
+        user_role = cls._extract_role(current_user)
+
+        if user_role not in ["super_admin", "hostel_admin", "procurement_manager", "inventory_manager"]:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Unauthorized: Authority required to approve or cancel purchase orders."
+            )
+
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM purchase_orders WHERE id = ?;", (po_id,))
+            po = cursor.fetchone()
+            if not po:
+                raise HTTPException(status_code=404, detail="Purchase order not found.")
+
+            if po["status"] not in ["Draft", "Submitted"]:
+                raise HTTPException(status_code=400, detail=f"Cannot decide purchase order with status '{po['status']}'.")
+
+            # SOD_PURCHASE_ORDER_APPROVAL: Maker-Checker constraint
+            if po["created_by"] == user_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Separation of Duties Violation (SOD_PURCHASE_ORDER_APPROVAL): The procurement officer who drafted or submitted a purchase order cannot approve that purchase order."
+                )
+
+            now_iso = datetime.now().isoformat()
+            if decision.action == "Approve":
+                cursor.execute("""
+                    UPDATE purchase_orders
+                    SET status = 'Approved', approved_by = ?, approved_at = ?, updated_at = ?
+                    WHERE id = ?;
+                """, (user_id, now_iso, now_iso, po_id))
+            else:
+                cursor.execute("""
+                    UPDATE purchase_orders
+                    SET status = 'Cancelled', cancellation_reason = ?, updated_at = ?
+                    WHERE id = ?;
+                """, (decision.notes or "Cancelled by administrator", now_iso, po_id))
+
+            conn.commit()
+            return cls.get_purchase_order(po_id)
+        finally:
+            conn.close()
+
+    @classmethod
+    def receive_goods(cls, po_id: int, grn: PurchaseOrderGoodsReceipt, current_user: Dict[str, Any]) -> Dict[str, Any]:
+        user_id = cls._extract_user_id(current_user)
+        user_role = cls._extract_role(current_user)
+
+        if user_role not in ["super_admin", "hostel_admin", "inventory_manager", "procurement_manager", "storekeeper"]:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Unauthorized: Authority required to receive goods against purchase orders."
+            )
+
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM purchase_orders WHERE id = ?;", (po_id,))
+            po = cursor.fetchone()
+            if not po:
+                raise HTTPException(status_code=404, detail="Purchase order not found.")
+
+            if po["status"] not in ["Approved", "Ordered", "Partially_Received"]:
+                raise HTTPException(status_code=400, detail=f"Cannot receive goods for purchase order with status '{po['status']}'. Must be Approved or Ordered.")
+
+            for it in grn.received_items:
+                cursor.execute("SELECT * FROM purchase_order_items WHERE po_id = ? AND item_id = ?;", (po_id, it.item_id))
+                po_item = cursor.fetchone()
+                if not po_item:
+                    raise HTTPException(status_code=404, detail=f"Item ID {it.item_id} not found on this purchase order.")
+
+                qty_to_receive = it.received_quantity if it.received_quantity is not None and it.received_quantity > 0 else it.ordered_quantity
+                if qty_to_receive <= 0:
+                    continue
+
+                # Update purchase order item received quantity
+                cursor.execute("""
+                    UPDATE purchase_order_items
+                    SET received_quantity = received_quantity + ?
+                    WHERE po_id = ? AND item_id = ?;
+                """, (qty_to_receive, po_id, it.item_id))
+
+                # Increment stock in inventory_items
+                cursor.execute("""
+                    UPDATE inventory_items
+                    SET quantity_in_stock = quantity_in_stock + ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ?;
+                """, (qty_to_receive, it.item_id))
+
+                po_num_str = po["po_number"] if "po_number" in po.keys() else po["po_reference"]
+
+                # Log Inward Transaction
+                cursor.execute("""
+                    INSERT INTO inventory_transactions (
+                        transaction_reference, item_id, transaction_type, quantity,
+                        unit_price, total_amount, supplier_id, invoice_reference,
+                        approval_status, approved_by, purpose, notes
+                    ) VALUES (?, ?, 'Stock_In', ?, ?, ?, ?, ?, 'Approved', ?, ?, ?);
+                """, (
+                    f"IN-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}",
+                    it.item_id, qty_to_receive,
+                    po_item["unit_price_paise"] / 100.0,
+                    (qty_to_receive * po_item["unit_price_paise"]) / 100.0,
+                    po["supplier_id"], grn.invoice_reference or po_num_str,
+                    user_id, f"Goods Receipt against PO #{po_num_str}",
+                    grn.notes or "Goods inward verified"
+                ))
+
+            # Check if all items are fully received
+            cursor.execute("SELECT ordered_quantity, received_quantity FROM purchase_order_items WHERE po_id = ?;", (po_id,))
+            items = cursor.fetchall()
+            all_received = all(r["received_quantity"] >= r["ordered_quantity"] for r in items)
+            new_status = "Completed" if all_received else "Partially_Received"
+
+            now_iso = datetime.now().isoformat()
+            cursor.execute("UPDATE purchase_orders SET status = ?, updated_at = ? WHERE id = ?;", (new_status, now_iso, po_id))
+
+            conn.commit()
+            return cls.get_purchase_order(po_id)
+        finally:
+            conn.close()

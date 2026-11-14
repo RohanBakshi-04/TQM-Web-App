@@ -13,7 +13,8 @@ from backend.app.models.inventory_dto import (
     InventoryCategoryCreate, InventoryCategoryResponse,
     InventoryItemCreate, InventoryItemUpdate, InventoryItemResponse,
     StockInwardCreate, StockOutwardCreate, StockAdjustmentCreate,
-    StockTransactionResponse, InventoryDashboardResponse
+    StockTransactionResponse, InventoryDashboardResponse,
+    PurchaseOrderCreate, PurchaseOrderDecision, PurchaseOrderGoodsReceipt
 )
 from backend.app.services.inventory_service import InventoryService
 
@@ -226,3 +227,52 @@ def export_stock_movement_csv(
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=inventory_movement_report.csv"}
     )
+
+
+# ==========================================
+# M3.2: 6. PURCHASE ORDERS ENDPOINTS
+# ==========================================
+
+@inventory_router.post("/purchase-orders", status_code=status.HTTP_201_CREATED, summary="Create a new purchase order")
+def create_purchase_order(
+    payload: PurchaseOrderCreate,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return InventoryService.create_purchase_order(payload, current_user)
+
+
+@inventory_router.get("/purchase-orders", summary="List purchase orders")
+def list_purchase_orders(
+    status: Optional[str] = Query(None, description="PO status filter"),
+    supplier_id: Optional[int] = Query(None, description="Supplier filter"),
+    order_date: Optional[str] = Query(None, description="Order date filter"),
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    filters = {"status": status, "supplier_id": supplier_id, "order_date": order_date}
+    return InventoryService.list_purchase_orders(filters)
+
+
+@inventory_router.get("/purchase-orders/{id}", summary="Get purchase order details")
+def get_purchase_order(
+    id: int,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return InventoryService.get_purchase_order(id)
+
+
+@inventory_router.put("/purchase-orders/{id}/decision", summary="Approve or cancel purchase order (Maker-Checker SoD)")
+def decide_purchase_order(
+    id: int,
+    decision: PurchaseOrderDecision,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return InventoryService.decide_purchase_order(id, decision, current_user)
+
+
+@inventory_router.post("/purchase-orders/{id}/receive", summary="Receive goods and inward stock against purchase order")
+def receive_goods(
+    id: int,
+    payload: PurchaseOrderGoodsReceipt,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return InventoryService.receive_goods(id, payload, current_user)

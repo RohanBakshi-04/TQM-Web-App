@@ -1054,11 +1054,16 @@ document.addEventListener("alpine:init", () => {
         },
 
         // Mess Management State
-        messSubTab: "dashboard", // "dashboard" | "menus" | "subscriptions" | "attendance"
+        messSubTab: "dashboard", // "dashboard" | "menus" | "subscriptions" | "attendance" | "rebates" | "recipes" | "production" | "requisitions" | "hygiene"
         messDashboardData: null,
         messMenusList: [],
         messSubscriptionsList: [],
         mealAttendanceList: [],
+        messRebatesList: [],
+        kitchenRecipesList: [],
+        kitchenProductionLogsList: [],
+        kitchenRationRequisitionsList: [],
+        kitchenHygieneAuditsList: [],
         messLoading: false,
         messFilterHostelId: null,
         messFilterDate: new Date().toISOString().split("T")[0],
@@ -1067,6 +1072,84 @@ document.addEventListener("alpine:init", () => {
         messSubscriptionModalOpen: false,
         mealAttendanceModalOpen: false,
         qrAttendanceModalOpen: false,
+        messRebateModalOpen: false,
+        kitchenRecipeModalOpen: false,
+        kitchenBOMModalOpen: false,
+        activeBOMResult: null,
+        bomTargetHeadcount: 250,
+        activeRecipeForBOM: null,
+        kitchenProductionModalOpen: false,
+        kitchenRequisitionModalOpen: false,
+        kitchenIssueModalOpen: false,
+        activeIssueRequisition: null,
+        kitchenHygieneModalOpen: false,
+
+        newMessRebate: {
+            student_id: null,
+            start_date: new Date().toISOString().split("T")[0],
+            end_date: new Date(Date.now() + 4 * 86400000).toISOString().split("T")[0],
+            reason: "",
+            leave_id: null,
+            daily_rebate_rate_paise: null
+        },
+
+        newKitchenRecipe: {
+            recipe_name: "",
+            meal_type: "Lunch",
+            category: "Main Course",
+            diet_type: "Regular",
+            base_yield_servings: 100,
+            preparation_instructions: "",
+            allergens: "",
+            ingredients: []
+        },
+
+        newRecipeIngredient: {
+            item_id: null,
+            quantity_per_yield: 5.0,
+            unit: "kg",
+            notes: ""
+        },
+
+        newKitchenProductionLog: {
+            production_date: new Date().toISOString().split("T")[0],
+            meal_type: "Lunch",
+            hostel_id: 1,
+            expected_headcount: 250,
+            actual_portions_prepared: 250,
+            actual_portions_served: 242,
+            leftover_portions: 8,
+            food_waste_kg: 2.5,
+            supervisor_notes: ""
+        },
+
+        newKitchenRequisition: {
+            requisition_date: new Date().toISOString().split("T")[0],
+            meal_type: "Lunch",
+            hostel_id: 1,
+            shift: "Morning Prep",
+            remarks: "",
+            items: []
+        },
+
+        newRequisitionItem: {
+            item_id: null,
+            requested_quantity: 10.0,
+            unit: "kg",
+            notes: ""
+        },
+
+        newKitchenHygieneAudit: {
+            audit_date: new Date().toISOString().split("T")[0],
+            hostel_id: 1,
+            cleanliness_score: 92,
+            food_storage_score: 90,
+            pest_control_status: "Compliant",
+            staff_hygiene_score: 90,
+            temperature_logs_compliant: true,
+            observations: "",
+            corrective_actions_required: ""
+        },
 
         newMessMenu: {
             hostel_id: 1,
@@ -1108,12 +1191,13 @@ document.addEventListener("alpine:init", () => {
         },
 
         // Inventory & Stock Management State
-        inventorySubTab: "dashboard", // "dashboard" | "items" | "inward" | "outward" | "suppliers"
+        inventorySubTab: "dashboard", // "dashboard" | "items" | "inward" | "outward" | "suppliers" | "purchase_orders"
         inventoryDashboardData: null,
         inventoryCategoriesList: [],
         suppliersList: [],
         inventoryItemsList: [],
         inventoryTransactionsList: [],
+        purchaseOrdersList: [],
         inventoryLoading: false,
         inventoryFilterCategory: null,
         inventoryFilterStatus: null,
@@ -1123,6 +1207,33 @@ document.addEventListener("alpine:init", () => {
         stockOutwardModalOpen: false,
         stockAdjustmentModalOpen: false,
         supplierModalOpen: false,
+        purchaseOrderModalOpen: false,
+        receiveGoodsModalOpen: false,
+        activeReceivePO: null,
+
+        newPurchaseOrder: {
+            supplier_id: null,
+            hostel_id: 1,
+            order_date: new Date().toISOString().split("T")[0],
+            expected_delivery_date: new Date(Date.now() + 5 * 86400000).toISOString().split("T")[0],
+            delivery_address: "Hostel Main Kitchen & Provisions Store",
+            terms_and_conditions: "Payment upon 3-way matching and verification within 30 days",
+            tax_amount_paise: 0,
+            items: []
+        },
+
+        newPOItem: {
+            item_id: null,
+            ordered_quantity: 50.0,
+            unit_price_paise: 12000,
+            unit: "kg"
+        },
+
+        newGoodsReceipt: {
+            invoice_reference: "",
+            notes: "Goods received and weighed",
+            received_items: []
+        },
 
         newInventoryItem: {
             item_code: "",
@@ -2958,15 +3069,22 @@ selectPreset(preset) {
             } else if (section === 'mess') {
                 if (this.activeRoleView === 'student' || this.activeRoleView === 'parent_guardian') {
                     this.loadMessMenus();
+                    this.loadMessRebates();
                 } else {
                     this.loadMessDashboard();
                     this.loadMessMenus();
                     this.loadMessSubscriptions();
+                    this.loadMessRebates();
+                    this.loadKitchenRecipes();
+                    this.loadKitchenProductionLogs();
+                    this.loadKitchenRationRequisitions();
+                    this.loadKitchenHygieneAudits();
                 }
             } else if (section === 'inventory') {
                 this.loadInventoryDashboard();
                 this.loadInventoryItems();
                 this.loadSuppliers();
+                this.loadPurchaseOrders();
             } else if (section === 'registrations') {
                 this.loadPendingRegistrations();
                 this.loadAdmissions();
@@ -4796,6 +4914,392 @@ selectPreset(preset) {
                 await this.loadInventoryDashboard();
             } catch (err) {
                 this.showToast(`Adjustment failed: ${err.message}`, "error");
+            }
+        },
+
+        // ==========================================
+        // M3.2: MESS REBATES, KITCHEN OPS & PROCUREMENT METHODS
+        // ==========================================
+
+        async loadMessRebates() {
+            try {
+                this.messRebatesList = await window.API.getMessRebates();
+            } catch (err) {
+                this.showToast(`Failed to load mess rebates: ${err.message}`, "error");
+            }
+        },
+
+        async handleCreateMessRebate() {
+            try {
+                const payload = {
+                    student_id: parseInt(this.newMessRebate.student_id) || (this.userStudent ? this.userStudent.id : 1),
+                    start_date: this.newMessRebate.start_date,
+                    end_date: this.newMessRebate.end_date,
+                    reason: this.newMessRebate.reason,
+                    leave_id: this.newMessRebate.leave_id ? parseInt(this.newMessRebate.leave_id) : null,
+                    daily_rebate_rate_paise: this.newMessRebate.daily_rebate_rate_paise ? parseInt(this.newMessRebate.daily_rebate_rate_paise) : null
+                };
+                await window.API.createMessRebate(payload);
+                this.showToast("Mess rebate request submitted successfully!", "success");
+                this.messRebateModalOpen = false;
+                await this.loadMessRebates();
+            } catch (err) {
+                this.showToast(`Rebate request failed: ${err.message}`, "error");
+            }
+        },
+
+        async handleDecideMessRebate(id, decisionStatus) {
+            const notes = prompt(`Enter notes for ${decisionStatus.toLowerCase()}ing this rebate:`, `Rebate ${decisionStatus}`);
+            if (notes === null) return;
+            try {
+                await window.API.decideMessRebate(id, { status: decisionStatus, decision_notes: notes });
+                this.showToast(`Mess rebate ${decisionStatus.toLowerCase()}d successfully!`, "success");
+                await this.loadMessRebates();
+            } catch (err) {
+                this.showToast(`Rebate decision failed: ${err.message}`, "error");
+            }
+        },
+
+        async handleCreditMessRebate(id) {
+            if (!confirm("Are you sure you want to credit this approved mess rebate to the student?")) return;
+            try {
+                await window.API.creditMessRebate(id);
+                this.showToast("Mess rebate marked as credited!", "success");
+                await this.loadMessRebates();
+            } catch (err) {
+                this.showToast(`Credit failed: ${err.message}`, "error");
+            }
+        },
+
+        // --- Kitchen Recipes & BOM ---
+        async loadKitchenRecipes() {
+            try {
+                this.kitchenRecipesList = await window.API.getKitchenRecipes();
+            } catch (err) {
+                this.showToast(`Failed to load kitchen recipes: ${err.message}`, "error");
+            }
+        },
+
+        addIngredientToNewRecipe() {
+            if (!this.newRecipeIngredient.item_id) {
+                this.showToast("Please select an inventory item ingredient", "warning");
+                return;
+            }
+            const item = (this.inventoryItemsList || []).find(i => i.id == this.newRecipeIngredient.item_id);
+            this.newKitchenRecipe.ingredients.push({
+                item_id: parseInt(this.newRecipeIngredient.item_id),
+                item_name: item ? item.name : `Item #${this.newRecipeIngredient.item_id}`,
+                quantity_per_yield: parseFloat(this.newRecipeIngredient.quantity_per_yield),
+                unit: this.newRecipeIngredient.unit || (item ? item.unit : "kg"),
+                notes: this.newRecipeIngredient.notes || ""
+            });
+            this.newRecipeIngredient = { item_id: null, quantity_per_yield: 5.0, unit: "kg", notes: "" };
+        },
+
+        removeIngredientFromNewRecipe(index) {
+            this.newKitchenRecipe.ingredients.splice(index, 1);
+        },
+
+        async handleCreateKitchenRecipe() {
+            try {
+                if (this.newKitchenRecipe.ingredients.length === 0) {
+                    this.showToast("Please add at least one ingredient to the recipe BOM", "warning");
+                    return;
+                }
+                const payload = {
+                    recipe_name: this.newKitchenRecipe.recipe_name,
+                    meal_type: this.newKitchenRecipe.meal_type,
+                    category: this.newKitchenRecipe.category,
+                    diet_type: this.newKitchenRecipe.diet_type,
+                    base_yield_servings: parseInt(this.newKitchenRecipe.base_yield_servings) || 100,
+                    preparation_instructions: this.newKitchenRecipe.preparation_instructions || "",
+                    allergens: this.newKitchenRecipe.allergens || "",
+                    is_active: true,
+                    ingredients: this.newKitchenRecipe.ingredients
+                };
+                await window.API.createKitchenRecipe(payload);
+                this.showToast("Kitchen recipe created successfully!", "success");
+                this.kitchenRecipeModalOpen = false;
+                this.newKitchenRecipe = { recipe_name: "", meal_type: "Lunch", category: "Main Course", diet_type: "Regular", base_yield_servings: 100, preparation_instructions: "", allergens: "", ingredients: [] };
+                await this.loadKitchenRecipes();
+            } catch (err) {
+                this.showToast(`Recipe creation failed: ${err.message}`, "error");
+            }
+        },
+
+        openBOMModal(recipe) {
+            this.activeRecipeForBOM = recipe;
+            this.bomTargetHeadcount = recipe.base_yield_servings || 250;
+            this.activeBOMResult = null;
+            this.kitchenBOMModalOpen = true;
+            this.handleCalculateBOM();
+        },
+
+        async handleCalculateBOM() {
+            if (!this.activeRecipeForBOM) return;
+            try {
+                this.activeBOMResult = await window.API.calculateKitchenBOM(this.activeRecipeForBOM.id, parseInt(this.bomTargetHeadcount) || 100);
+            } catch (err) {
+                this.showToast(`BOM calculation error: ${err.message}`, "error");
+            }
+        },
+
+        // --- Kitchen Production Logs ---
+        async loadKitchenProductionLogs() {
+            try {
+                this.kitchenProductionLogsList = await window.API.getKitchenProductionLogs();
+            } catch (err) {
+                this.showToast(`Failed to load production logs: ${err.message}`, "error");
+            }
+        },
+
+        async handleCreateKitchenProductionLog() {
+            try {
+                const payload = {
+                    production_date: this.newKitchenProductionLog.production_date,
+                    meal_type: this.newKitchenProductionLog.meal_type,
+                    hostel_id: parseInt(this.newKitchenProductionLog.hostel_id) || 1,
+                    expected_headcount: parseInt(this.newKitchenProductionLog.expected_headcount) || 0,
+                    actual_portions_prepared: parseInt(this.newKitchenProductionLog.actual_portions_prepared) || parseInt(this.newKitchenProductionLog.expected_headcount) || 0,
+                    actual_portions_served: parseInt(this.newKitchenProductionLog.actual_portions_served) || 0,
+                    actual_headcount: parseInt(this.newKitchenProductionLog.actual_portions_served) || 0,
+                    leftover_portions: parseInt(this.newKitchenProductionLog.leftover_portions) || 0,
+                    food_waste_kg: parseFloat(this.newKitchenProductionLog.food_waste_kg) || 0.0,
+                    supervisor_notes: this.newKitchenProductionLog.supervisor_notes || "",
+                    status: "Completed"
+                };
+                await window.API.createKitchenProductionLog(payload);
+                this.showToast("Kitchen production log recorded successfully!", "success");
+                this.kitchenProductionModalOpen = false;
+                await this.loadKitchenProductionLogs();
+            } catch (err) {
+                this.showToast(`Production log failed: ${err.message}`, "error");
+            }
+        },
+
+        // --- Kitchen Ration Requisitions ---
+        async loadKitchenRationRequisitions() {
+            try {
+                this.kitchenRationRequisitionsList = await window.API.getKitchenRationRequisitions();
+            } catch (err) {
+                this.showToast(`Failed to load ration requisitions: ${err.message}`, "error");
+            }
+        },
+
+        addItemToNewRequisition() {
+            if (!this.newRequisitionItem.item_id) {
+                this.showToast("Please select an item to requisition", "warning");
+                return;
+            }
+            const item = (this.inventoryItemsList || []).find(i => i.id == this.newRequisitionItem.item_id);
+            this.newKitchenRequisition.items.push({
+                item_id: parseInt(this.newRequisitionItem.item_id),
+                item_name: item ? item.name : `Item #${this.newRequisitionItem.item_id}`,
+                requested_quantity: parseFloat(this.newRequisitionItem.requested_quantity),
+                unit: this.newRequisitionItem.unit || (item ? item.unit : "kg"),
+                notes: this.newRequisitionItem.notes || ""
+            });
+            this.newRequisitionItem = { item_id: null, requested_quantity: 10.0, unit: "kg", notes: "" };
+        },
+
+        removeItemFromNewRequisition(index) {
+            this.newKitchenRequisition.items.splice(index, 1);
+        },
+
+        async handleCreateKitchenRationRequisition() {
+            try {
+                if (this.newKitchenRequisition.items.length === 0) {
+                    this.showToast("Please add at least one item to requisition", "warning");
+                    return;
+                }
+                const payload = {
+                    requisition_date: this.newKitchenRequisition.requisition_date,
+                    meal_type: this.newKitchenRequisition.meal_type,
+                    hostel_id: parseInt(this.newKitchenRequisition.hostel_id) || 1,
+                    shift: this.newKitchenRequisition.shift || "Morning",
+                    remarks: this.newKitchenRequisition.remarks || "",
+                    items: this.newKitchenRequisition.items
+                };
+                await window.API.createKitchenRationRequisition(payload);
+                this.showToast("Kitchen ration requisition submitted!", "success");
+                this.kitchenRequisitionModalOpen = false;
+                this.newKitchenRequisition = { requisition_date: new Date().toISOString().split("T")[0], meal_type: "Lunch", hostel_id: 1, shift: "Morning Prep", remarks: "", items: [] };
+                await this.loadKitchenRationRequisitions();
+            } catch (err) {
+                this.showToast(`Requisition submission failed: ${err.message}`, "error");
+            }
+        },
+
+        openIssueRequisitionModal(req) {
+            this.activeIssueRequisition = JSON.parse(JSON.stringify(req));
+            for (let it of this.activeIssueRequisition.items) {
+                if (!it.issued_quantity) it.issued_quantity = it.requested_quantity;
+            }
+            this.kitchenIssueModalOpen = true;
+        },
+
+        async handleIssueKitchenRationRequisition() {
+            if (!this.activeIssueRequisition) return;
+            try {
+                const payload = {
+                    issued_items: this.activeIssueRequisition.items.map(it => ({
+                        item_id: it.item_id,
+                        requested_quantity: it.requested_quantity,
+                        issued_quantity: parseFloat(it.issued_quantity),
+                        unit: it.unit
+                    })),
+                    notes: "Storekeeper FIFO stock dispatch"
+                };
+                await window.API.issueKitchenRationRequisition(this.activeIssueRequisition.id, payload);
+                this.showToast("Kitchen rations issued and stock deducted!", "success");
+                this.kitchenIssueModalOpen = false;
+                await this.loadKitchenRationRequisitions();
+                await this.loadInventoryItems();
+            } catch (err) {
+                this.showToast(`Ration issuance failed: ${err.message}`, "error");
+            }
+        },
+
+        // --- Kitchen Food Safety & Hygiene Audits ---
+        async loadKitchenHygieneAudits() {
+            try {
+                this.kitchenHygieneAuditsList = await window.API.getKitchenHygieneAudits();
+            } catch (err) {
+                this.showToast(`Failed to load hygiene audits: ${err.message}`, "error");
+            }
+        },
+
+        async handleCreateKitchenHygieneAudit() {
+            try {
+                const payload = {
+                    audit_date: this.newKitchenHygieneAudit.audit_date,
+                    hostel_id: parseInt(this.newKitchenHygieneAudit.hostel_id) || 1,
+                    cleanliness_score: parseInt(this.newKitchenHygieneAudit.cleanliness_score),
+                    food_storage_score: parseInt(this.newKitchenHygieneAudit.food_storage_score),
+                    pest_control_status: this.newKitchenHygieneAudit.pest_control_status,
+                    staff_hygiene_score: parseInt(this.newKitchenHygieneAudit.staff_hygiene_score),
+                    temperature_logs_compliant: !!this.newKitchenHygieneAudit.temperature_logs_compliant,
+                    observations: this.newKitchenHygieneAudit.observations || "",
+                    corrective_actions_required: this.newKitchenHygieneAudit.corrective_actions_required || ""
+                };
+                await window.API.createKitchenHygieneAudit(payload);
+                this.showToast("Food safety and hygiene audit submitted successfully!", "success");
+                this.kitchenHygieneModalOpen = false;
+                await this.loadKitchenHygieneAudits();
+            } catch (err) {
+                this.showToast(`Hygiene audit submission failed: ${err.message}`, "error");
+            }
+        },
+
+        // --- Purchase Orders (Procurement) ---
+        async loadPurchaseOrders() {
+            try {
+                this.purchaseOrdersList = await window.API.getPurchaseOrders();
+            } catch (err) {
+                this.showToast(`Failed to load purchase orders: ${err.message}`, "error");
+            }
+        },
+
+        addItemToNewPO() {
+            if (!this.newPOItem.item_id) {
+                this.showToast("Please select an item for the purchase order", "warning");
+                return;
+            }
+            const item = (this.inventoryItemsList || []).find(i => i.id == this.newPOItem.item_id);
+            this.newPurchaseOrder.items.push({
+                item_id: parseInt(this.newPOItem.item_id),
+                item_name: item ? item.name : `Item #${this.newPOItem.item_id}`,
+                ordered_quantity: parseFloat(this.newPOItem.ordered_quantity),
+                unit_price_paise: parseInt(this.newPOItem.unit_price_paise),
+                unit: this.newPOItem.unit || (item ? item.unit : "kg")
+            });
+            this.newPOItem = { item_id: null, ordered_quantity: 50.0, unit_price_paise: 12000, unit: "kg" };
+        },
+
+        removeItemFromNewPO(index) {
+            this.newPurchaseOrder.items.splice(index, 1);
+        },
+
+        async handleCreatePurchaseOrder() {
+            try {
+                if (!this.newPurchaseOrder.supplier_id) {
+                    this.showToast("Please select a vendor/supplier for this purchase order", "warning");
+                    return;
+                }
+                if (this.newPurchaseOrder.items.length === 0) {
+                    this.showToast("Please add at least one line item to the purchase order", "warning");
+                    return;
+                }
+                const payload = {
+                    supplier_id: parseInt(this.newPurchaseOrder.supplier_id),
+                    hostel_id: parseInt(this.newPurchaseOrder.hostel_id) || 1,
+                    order_date: this.newPurchaseOrder.order_date,
+                    expected_delivery_date: this.newPurchaseOrder.expected_delivery_date || null,
+                    delivery_address: this.newPurchaseOrder.delivery_address || "",
+                    terms_and_conditions: this.newPurchaseOrder.terms_and_conditions || "",
+                    tax_amount_paise: parseInt(this.newPurchaseOrder.tax_amount_paise) || 0,
+                    items: this.newPurchaseOrder.items
+                };
+                await window.API.createPurchaseOrder(payload);
+                this.showToast("Purchase order created and submitted successfully!", "success");
+                this.purchaseOrderModalOpen = false;
+                this.newPurchaseOrder = { supplier_id: null, hostel_id: 1, order_date: new Date().toISOString().split("T")[0], expected_delivery_date: "", delivery_address: "", terms_and_conditions: "", tax_amount_paise: 0, items: [] };
+                await this.loadPurchaseOrders();
+            } catch (err) {
+                this.showToast(`Purchase order creation failed: ${err.message}`, "error");
+            }
+        },
+
+        async handleDecidePurchaseOrder(id, action) {
+            const notes = prompt(`Enter notes for ${action.toLowerCase()}ing this PO:`, `PO ${action} decision`);
+            if (notes === null) return;
+            try {
+                await window.API.decidePurchaseOrder(id, { action: action, notes: notes });
+                this.showToast(`Purchase order ${action.toLowerCase()}d successfully!`, "success");
+                await this.loadPurchaseOrders();
+            } catch (err) {
+                this.showToast(`PO decision failed: ${err.message}`, "error");
+            }
+        },
+
+        openReceiveGoodsModal(po) {
+            this.activeReceivePO = JSON.parse(JSON.stringify(po));
+            this.newGoodsReceipt = {
+                invoice_reference: `INV-${po.po_number || po.po_reference}`,
+                notes: "Verified against supplier delivery challan",
+                received_items: (po.items || []).map(it => ({
+                    item_id: it.item_id,
+                    item_name: it.item_name,
+                    ordered_quantity: it.ordered_quantity,
+                    received_quantity: Math.max(0, it.ordered_quantity - (it.received_quantity || 0)),
+                    unit_price_paise: it.unit_price_paise,
+                    unit: it.unit
+                }))
+            };
+            this.receiveGoodsModalOpen = true;
+        },
+
+        async handleReceiveGoods() {
+            if (!this.activeReceivePO) return;
+            try {
+                const payload = {
+                    invoice_reference: this.newGoodsReceipt.invoice_reference || null,
+                    notes: this.newGoodsReceipt.notes || "",
+                    received_items: this.newGoodsReceipt.received_items.map(it => ({
+                        item_id: it.item_id,
+                        ordered_quantity: it.ordered_quantity,
+                        received_quantity: parseFloat(it.received_quantity),
+                        unit_price_paise: it.unit_price_paise,
+                        unit: it.unit
+                    }))
+                };
+                await window.API.receivePurchaseOrderGoods(this.activeReceivePO.id, payload);
+                this.showToast("Goods received into store and inventory replenished!", "success");
+                this.receiveGoodsModalOpen = false;
+                await this.loadPurchaseOrders();
+                await this.loadInventoryItems();
+            } catch (err) {
+                this.showToast(`Goods receipt failed: ${err.message}`, "error");
             }
         },
 

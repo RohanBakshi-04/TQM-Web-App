@@ -176,3 +176,61 @@ class InventoryDashboardResponse(BaseModel):
     expiring_soon_count: int
     total_suppliers: int
     recent_transactions: List[StockTransactionResponse] = []
+
+
+# ==================== M3.2: PURCHASE ORDER DTOs ====================
+class PurchaseOrderItemDTO(BaseModel):
+    item_id: int = Field(..., gt=0)
+    ordered_quantity: float = Field(..., gt=0)
+    unit_price_paise: int = Field(..., ge=0)
+    total_paise: Optional[int] = Field(None, ge=0)
+    received_quantity: Optional[float] = Field(0.0, ge=0.0)
+    unit: str = Field(..., min_length=1, max_length=30)
+    item_name: Optional[str] = None
+    item_code: Optional[str] = None
+
+
+class PurchaseOrderCreate(BaseModel):
+    supplier_id: int = Field(..., gt=0)
+    hostel_id: Optional[int] = None
+    order_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    expected_delivery_date: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    delivery_address: Optional[str] = None
+    terms_and_conditions: Optional[str] = None
+    tax_amount_paise: Optional[int] = Field(0, ge=0)
+    items: List[PurchaseOrderItemDTO] = Field(..., min_length=1)
+
+
+class PurchaseOrderDecision(BaseModel):
+    action: str = Field(..., pattern=r"^(Approve|Cancel)$")
+    notes: Optional[str] = None
+
+
+class PurchaseOrderGoodsReceipt(BaseModel):
+    received_items: List[PurchaseOrderItemDTO]
+    invoice_reference: Optional[str] = Field(None, max_length=100)
+    notes: Optional[str] = None
+
+
+class PurchaseOrderResponse(BaseModel):
+    id: int
+    po_number: Optional[str] = None
+    po_reference: Optional[str] = None
+    supplier_id: int
+    supplier_name: Optional[str] = None
+    hostel_id: Optional[int] = None
+    order_date: str
+    expected_delivery_date: Optional[str] = None
+    total_amount_paise: int
+    tax_amount_paise: int
+    status: str
+    created_by: Optional[int] = None
+    created_by_name: Optional[str] = None
+    approved_by: Optional[int] = None
+    approved_by_name: Optional[str] = None
+    approved_at: Optional[str] = None
+    delivery_address: Optional[str] = None
+    terms_and_conditions: Optional[str] = None
+    cancellation_reason: Optional[str] = None
+    created_at: Optional[str] = None
+    items: List[PurchaseOrderItemDTO] = Field(default_factory=list)

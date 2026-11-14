@@ -6043,6 +6043,321 @@
                             </table>
                         </div>
                     </div>
+
+                    <!-- 5. MESS REBATES SUB-TAB -->
+                    <div x-show="messSubTab === 'rebates'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Leave-Linked Mess Rebate Ledger</h4>
+                                <p class="text-[11px] text-slate-500">Automated meal credit computation for approved student leave leaves (>3 consecutive days).</p>
+                            </div>
+                            <button @click="messRebateModalOpen = true" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Request Mess Rebate</span>
+                            </button>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                                    <thead class="bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                        <tr>
+                                            <th class="py-3.5 px-4">Rebate Reference</th>
+                                            <th class="py-3.5 px-4">Student</th>
+                                            <th class="py-3.5 px-4">Leave Period</th>
+                                            <th class="py-3.5 px-4">Days</th>
+                                            <th class="py-3.5 px-4">Rebate Rate & Total</th>
+                                            <th class="py-3.5 px-4">Status</th>
+                                            <th class="py-3.5 px-4 text-right">Maker-Checker Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-for="reb in messRebatesList" :key="reb.id">
+                                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                                <td class="py-3.5 px-4 font-mono font-bold text-indigo-600 dark:text-indigo-400" x-text="reb.rebate_reference || ('#REB-' + reb.id)"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <div class="font-bold text-slate-900 dark:text-white" x-text="'Student #' + reb.student_id"></div>
+                                                    <div class="text-[10px] text-slate-400" x-text="reb.reason"></div>
+                                                </td>
+                                                <td class="py-3.5 px-4 font-mono text-[11px]" x-text="reb.start_date + ' to ' + reb.end_date"></td>
+                                                <td class="py-3.5 px-4 font-bold text-slate-700 dark:text-slate-300" x-text="reb.number_of_days + ' days'"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <div class="font-bold text-emerald-600 dark:text-emerald-400" x-text="'INR ' + (reb.total_rebate_amount_paise / 100).toFixed(2)"></div>
+                                                    <div class="text-[10px] text-slate-400" x-text="'INR ' + (reb.daily_rebate_rate_paise / 100).toFixed(2) + '/day'"></div>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                                          :class="{
+                                                              'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400': reb.status === 'Pending',
+                                                              'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400': reb.status === 'Approved',
+                                                              'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400': reb.status === 'Credited',
+                                                              'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400': reb.status === 'Rejected'
+                                                          }"
+                                                          x-text="reb.status"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4 text-right space-x-1">
+                                                    <template x-if="reb.status === 'Pending'">
+                                                        <div class="inline-flex items-center space-x-1">
+                                                            <button @click="handleDecideMessRebate(reb.id, 'Approved')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] transition-colors">Approve</button>
+                                                            <button @click="handleDecideMessRebate(reb.id, 'Rejected')" class="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold text-[11px] transition-colors">Reject</button>
+                                                        </div>
+                                                    </template>
+                                                    <template x-if="reb.status === 'Approved'">
+                                                        <button @click="handleCreditMessRebate(reb.id)" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold text-[11px] transition-colors">
+                                                            <i class="fa-solid fa-coins mr-1"></i>Credit Ledger
+                                                        </button>
+                                                    </template>
+                                                    <template x-if="reb.status === 'Credited'">
+                                                        <span class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold"><i class="fa-solid fa-check-circle mr-1"></i>Settled</span>
+                                                    </template>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 6. KITCHEN RECIPES & BOM SUB-TAB -->
+                    <div x-show="messSubTab === 'recipes'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Standardized Kitchen Recipes & BOM Engine</h4>
+                                <p class="text-[11px] text-slate-500">Define meal recipes with ingredient scaling for batch headcount and automated Bill of Materials.</p>
+                            </div>
+                            <button @click="kitchenRecipeModalOpen = true" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Create Master Recipe</span>
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <template x-for="rec in kitchenRecipesList" :key="rec.id">
+                                <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-xs hover:border-indigo-200 transition-all">
+                                    <div class="flex items-center justify-between">
+                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                              :class="rec.diet_type === 'Vegetarian' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400'"
+                                              x-text="rec.diet_type"></span>
+                                        <span class="text-[11px] font-semibold text-slate-400" x-text="rec.meal_type + ' • ' + rec.category"></span>
+                                    </div>
+                                    <div>
+                                        <h4 class="text-sm font-bold text-slate-900 dark:text-white" x-text="rec.recipe_name"></h4>
+                                        <p class="text-[11px] text-slate-500 mt-1" x-text="rec.preparation_instructions || 'Standard culinary instructions applied.'"></p>
+                                    </div>
+                                    <div class="text-xs text-slate-600 dark:text-slate-400 space-y-1 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                        <div class="flex justify-between">
+                                            <span class="text-slate-400">Base Yield:</span>
+                                            <span class="font-bold text-slate-800 dark:text-slate-200" x-text="rec.base_yield_servings + ' servings'"></span>
+                                        </div>
+                                        <div class="flex justify-between">
+                                            <span class="text-slate-400">Ingredients:</span>
+                                            <span class="font-bold text-indigo-600 dark:text-indigo-400" x-text="(rec.ingredients ? rec.ingredients.length : 0) + ' items'"></span>
+                                        </div>
+                                        <div class="flex justify-between" x-show="rec.allergens">
+                                            <span class="text-slate-400">Allergens:</span>
+                                            <span class="font-medium text-amber-600" x-text="rec.allergens"></span>
+                                        </div>
+                                    </div>
+                                    <div class="pt-2">
+                                        <button @click="openBOMModal(rec)" class="w-full py-2 bg-indigo-50 dark:bg-indigo-900/20 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 font-bold text-xs rounded-xl transition-colors flex items-center justify-center space-x-1.5">
+                                            <i class="fa-solid fa-calculator"></i>
+                                            <span>Calculate BOM & Scaling</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- 7. DAILY PRODUCTION & FOOD WASTE SUB-TAB -->
+                    <div x-show="messSubTab === 'production'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Daily Kitchen Production & Waste Tracking</h4>
+                                <p class="text-[11px] text-slate-500">Track portions prepared vs. served, leftover management, and food waste metrics in kg.</p>
+                            </div>
+                            <button @click="kitchenProductionModalOpen = true" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Log Daily Production</span>
+                            </button>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                                    <thead class="bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                        <tr>
+                                            <th class="py-3.5 px-4">Date & Meal</th>
+                                            <th class="py-3.5 px-4">Hostel</th>
+                                            <th class="py-3.5 px-4">Headcount (Expected vs Actual)</th>
+                                            <th class="py-3.5 px-4">Portions Prepared</th>
+                                            <th class="py-3.5 px-4">Leftovers</th>
+                                            <th class="py-3.5 px-4">Food Waste (kg)</th>
+                                            <th class="py-3.5 px-4">Supervisor Notes</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-for="log in kitchenProductionLogsList" :key="log.id">
+                                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                                <td class="py-3.5 px-4">
+                                                    <div class="font-bold text-slate-900 dark:text-white" x-text="log.production_date"></div>
+                                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300" x-text="log.meal_type"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4 font-semibold text-slate-700 dark:text-slate-300" x-text="'Hostel #' + log.hostel_id"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <div class="font-bold text-slate-900 dark:text-white" x-text="(log.actual_portions_served || log.actual_headcount || 0) + ' / ' + (log.expected_headcount || 0)"></div>
+                                                    <div class="text-[10px] text-slate-400">served vs expected</div>
+                                                </td>
+                                                <td class="py-3.5 px-4 font-bold text-slate-800 dark:text-slate-200" x-text="log.actual_portions_prepared + ' portions'"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="font-semibold" :class="log.leftover_portions > 20 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-600 dark:text-slate-400'" x-text="(log.leftover_portions || 0) + ' portions'"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold"
+                                                          :class="log.food_waste_kg > 10 ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'"
+                                                          x-text="(log.food_waste_kg || 0) + ' kg'"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4 text-[11px] text-slate-500 max-w-xs truncate" x-text="log.supervisor_notes || '—'"></td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 8. RATION REQUISITIONS & FIFO ISSUANCE SUB-TAB -->
+                    <div x-show="messSubTab === 'requisitions'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Daily Kitchen Ration Requisitions</h4>
+                                <p class="text-[11px] text-slate-500">Chef requisition of dry rations, dairy, and perishables with Storekeeper FIFO stock issuance.</p>
+                            </div>
+                            <button @click="kitchenRequisitionModalOpen = true" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Create Requisition</span>
+                            </button>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                                    <thead class="bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                        <tr>
+                                            <th class="py-3.5 px-4">Requisition No</th>
+                                            <th class="py-3.5 px-4">Date & Shift</th>
+                                            <th class="py-3.5 px-4">Hostel & Meal</th>
+                                            <th class="py-3.5 px-4">Line Items</th>
+                                            <th class="py-3.5 px-4">Status</th>
+                                            <th class="py-3.5 px-4 text-right">Storekeeper Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-for="req in kitchenRationRequisitionsList" :key="req.id">
+                                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                                <td class="py-3.5 px-4 font-mono font-bold text-indigo-600 dark:text-indigo-400" x-text="req.requisition_number || ('#REQ-' + req.id)"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <div class="font-bold text-slate-900 dark:text-white" x-text="req.requisition_date"></div>
+                                                    <div class="text-[10px] text-slate-400" x-text="req.shift || 'General Shift'"></div>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <div class="font-semibold text-slate-800 dark:text-slate-200" x-text="'Hostel #' + req.hostel_id"></div>
+                                                    <span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300" x-text="req.meal_type"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4 font-semibold text-slate-700 dark:text-slate-300" x-text="(req.items ? req.items.length : 0) + ' items'"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                                          :class="{
+                                                              'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400': req.status === 'Pending',
+                                                              'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400': req.status === 'Issued',
+                                                              'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400': req.status === 'Cancelled'
+                                                          }"
+                                                          x-text="req.status"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4 text-right">
+                                                    <template x-if="req.status === 'Pending'">
+                                                        <button @click="openIssueRequisitionModal(req)" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs transition-colors flex items-center space-x-1 ml-auto">
+                                                            <i class="fa-solid fa-boxes-packing"></i>
+                                                            <span>Issue Stock (FIFO)</span>
+                                                        </button>
+                                                    </template>
+                                                    <template x-if="req.status === 'Issued'">
+                                                        <span class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold"><i class="fa-solid fa-check-circle mr-1"></i>Issued from Inventory</span>
+                                                    </template>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 9. FOOD SAFETY & HYGIENE AUDITS SUB-TAB -->
+                    <div x-show="messSubTab === 'hygiene'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Food Safety & HACCP Hygiene Audits</h4>
+                                <p class="text-[11px] text-slate-500">Periodic sanitation reviews, cold storage temperature compliance, and pest control verification.</p>
+                            </div>
+                            <button @click="kitchenHygieneModalOpen = true" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Conduct Hygiene Audit</span>
+                            </button>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                                    <thead class="bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                        <tr>
+                                            <th class="py-3.5 px-4">Audit Date</th>
+                                            <th class="py-3.5 px-4">Hostel</th>
+                                            <th class="py-3.5 px-4">Cleanliness</th>
+                                            <th class="py-3.5 px-4">Food Storage</th>
+                                            <th class="py-3.5 px-4">Staff Hygiene</th>
+                                            <th class="py-3.5 px-4">Pest Control</th>
+                                            <th class="py-3.5 px-4">Cold Storage Temps</th>
+                                            <th class="py-3.5 px-4">Rating</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-for="aud in kitchenHygieneAuditsList" :key="aud.id">
+                                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                                <td class="py-3.5 px-4 font-bold text-slate-900 dark:text-white" x-text="aud.audit_date"></td>
+                                                <td class="py-3.5 px-4 font-semibold text-slate-700 dark:text-slate-300" x-text="'Hostel #' + aud.hostel_id"></td>
+                                                <td class="py-3.5 px-4 font-semibold" x-text="aud.cleanliness_score + ' / 100'"></td>
+                                                <td class="py-3.5 px-4 font-semibold" x-text="aud.food_storage_score + ' / 100'"></td>
+                                                <td class="py-3.5 px-4 font-semibold" x-text="aud.staff_hygiene_score + ' / 100'"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold"
+                                                          :class="aud.pest_control_status === 'Satisfactory' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400'"
+                                                          x-text="aud.pest_control_status"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="text-[11px] font-semibold"
+                                                          :class="aud.temperature_logs_compliant ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">
+                                                        <i class="fa-solid" :class="aud.temperature_logs_compliant ? 'fa-circle-check' : 'fa-triangle-exclamation'"></i>
+                                                        <span x-text="aud.temperature_logs_compliant ? ' Compliant' : ' Non-Compliant'"></span>
+                                                    </span>
+                                                </td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                                          :class="{
+                                                              'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400': aud.compliance_rating === 'A' || aud.compliance_rating === 'Pass',
+                                                              'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400': aud.compliance_rating === 'B' || aud.compliance_rating === 'Warning',
+                                                              'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400': aud.compliance_rating === 'C' || aud.compliance_rating === 'Critical'
+                                                          }"
+                                                          x-text="'Grade ' + aud.compliance_rating"></span>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
                 </section>
 
                 <!-- ATTENDANCE MANAGEMENT SECTION -->
@@ -9087,6 +9402,36 @@
                                 <i class="fa-solid fa-qrcode"></i>
                                 <span>Meal Attendance</span>
                             </button>
+                            <button @click="messSubTab = 'rebates'; loadMessRebates()"
+                                    :class="messSubTab === 'rebates' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl text-xs transition flex items-center space-x-1.5">
+                                <i class="fa-solid fa-money-bill-transfer"></i>
+                                <span>Leave Rebates</span>
+                            </button>
+                            <button @click="messSubTab = 'recipes'; loadKitchenRecipes(); loadInventoryItems()"
+                                    :class="messSubTab === 'recipes' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl text-xs transition flex items-center space-x-1.5">
+                                <i class="fa-solid fa-kitchen-set"></i>
+                                <span>Recipes & BOM</span>
+                            </button>
+                            <button @click="messSubTab = 'production'; loadKitchenProductionLogs()"
+                                    :class="messSubTab === 'production' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl text-xs transition flex items-center space-x-1.5">
+                                <i class="fa-solid fa-fire-burner"></i>
+                                <span>Daily Production</span>
+                            </button>
+                            <button @click="messSubTab = 'requisitions'; loadKitchenRationRequisitions(); loadInventoryItems()"
+                                    :class="messSubTab === 'requisitions' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl text-xs transition flex items-center space-x-1.5">
+                                <i class="fa-solid fa-clipboard-list"></i>
+                                <span>Ration Requisitions</span>
+                            </button>
+                            <button @click="messSubTab = 'hygiene'; loadKitchenHygieneAudits()"
+                                    :class="messSubTab === 'hygiene' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl text-xs transition flex items-center space-x-1.5">
+                                <i class="fa-solid fa-shield-virus"></i>
+                                <span>Food Safety & Hygiene</span>
+                            </button>
                         </div>
                     </div>
 
@@ -9528,6 +9873,414 @@
                     </div>
                 </div>
 
+                <!-- Mess Rebate Request Modal -->
+                <div x-show="messRebateModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Apply for Leave-Linked Mess Rebate</h3>
+                            <button @click="messRebateModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateMessRebate()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Student ID</label>
+                                <input type="number" x-model="newMessRebate.student_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Start Date</label>
+                                    <input type="date" x-model="newMessRebate.start_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">End Date</label>
+                                    <input type="date" x-model="newMessRebate.end_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Leave ID (Optional)</label>
+                                    <input type="number" x-model="newMessRebate.leave_id" placeholder="Optional" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Daily Rate (Paise)</label>
+                                    <input type="number" x-model="newMessRebate.daily_rebate_rate_paise" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Reason</label>
+                                <textarea x-model="newMessRebate.reason" required rows="2" placeholder="e.g. Approved semester break / hospital leave" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="messRebateModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Submit Rebate</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Create Kitchen Recipe Modal -->
+                <div x-show="kitchenRecipeModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-xl w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] overflow-y-auto">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Create Standard Master Recipe</h3>
+                            <button @click="kitchenRecipeModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateKitchenRecipe()" class="space-y-3 text-xs">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Recipe Name</label>
+                                    <input type="text" x-model="newKitchenRecipe.recipe_name" required placeholder="e.g. Paneer Butter Masala" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Meal Type</label>
+                                    <select x-model="newKitchenRecipe.meal_type" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Breakfast">Breakfast</option>
+                                        <option value="Lunch">Lunch</option>
+                                        <option value="Evening Snacks">Evening Snacks</option>
+                                        <option value="Dinner">Dinner</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Category</label>
+                                    <input type="text" x-model="newKitchenRecipe.category" placeholder="Main Course" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Diet Type</label>
+                                    <select x-model="newKitchenRecipe.diet_type" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Vegetarian">Vegetarian</option>
+                                        <option value="Non-Vegetarian">Non-Vegetarian</option>
+                                        <option value="Vegan">Vegan</option>
+                                        <option value="Eggetarian">Eggetarian</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Base Servings</label>
+                                    <input type="number" x-model="newKitchenRecipe.base_yield_servings" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Allergens</label>
+                                <input type="text" x-model="newKitchenRecipe.allergens" placeholder="Dairy, Nuts, Gluten..." class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Preparation Instructions</label>
+                                <textarea x-model="newKitchenRecipe.preparation_instructions" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+
+                            <!-- Dynamic Ingredients -->
+                            <div class="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-slate-800 dark:text-white">Recipe Ingredients</span>
+                                    <button type="button" @click="addKitchenRecipeIngredient()" class="text-indigo-600 hover:text-indigo-700 font-bold text-[11px] flex items-center space-x-1">
+                                        <i class="fa-solid fa-plus"></i><span>Add Ingredient</span>
+                                    </button>
+                                </div>
+                                <div class="space-y-2">
+                                    <template x-for="(ing, idx) in newKitchenRecipe.ingredients" :key="idx">
+                                        <div class="flex items-center space-x-2 bg-slate-50 dark:bg-slate-800/40 p-2 rounded-xl">
+                                            <select x-model="ing.item_id" required class="flex-1 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+                                                <option value="">Select Raw Item</option>
+                                                <template x-for="item in inventoryItemsList" :key="item.id">
+                                                    <option :value="item.id" x-text="item.name + ' (' + item.unit + ')'"></option>
+                                                </template>
+                                            </select>
+                                            <input type="number" step="0.01" x-model="ing.quantity" placeholder="Qty" required class="w-20 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+                                            <input type="text" x-model="ing.unit" placeholder="Unit" required class="w-16 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+                                            <button type="button" @click="removeKitchenRecipeIngredient(idx)" class="text-rose-500 hover:text-rose-700 px-1">
+                                                <i class="fa-solid fa-trash-can"></i>
+                                            </button>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <div class="flex justify-end space-x-2 pt-3">
+                                <button type="button" @click="kitchenRecipeModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Save Recipe</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Kitchen BOM Modal -->
+                <div x-show="kitchenBOMModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-xl w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] overflow-y-auto">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h3 class="text-base font-bold text-slate-900 dark:text-white">Kitchen BOM & Headcount Scaling</h3>
+                                <p class="text-xs text-slate-500" x-text="selectedRecipe ? selectedRecipe.recipe_name : ''"></p>
+                            </div>
+                            <button @click="kitchenBOMModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <div class="flex items-center space-x-3 bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl">
+                            <div class="flex-1">
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300 text-xs">Target Headcount (Servings)</label>
+                                <input type="number" x-model="bomHeadcount" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold">
+                            </div>
+                            <div class="pt-5">
+                                <button @click="handleCalculateBOM()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors">
+                                    <i class="fa-solid fa-arrows-rotate mr-1.5"></i>Recalculate BOM
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- BOM Table -->
+                        <div class="space-y-2" x-show="calculatedBOMResult">
+                            <div class="text-xs font-bold text-slate-700 dark:text-slate-300">Required Ingredients for Production:</div>
+                            <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-2xl">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="bg-slate-50 dark:bg-slate-800/50 font-bold text-slate-500 text-[11px]">
+                                        <tr>
+                                            <th class="py-2.5 px-3">Item Name</th>
+                                            <th class="py-2.5 px-3">Required Qty</th>
+                                            <th class="py-2.5 px-3">Stock Available</th>
+                                            <th class="py-2.5 px-3">Stock Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-for="item in (calculatedBOMResult ? calculatedBOMResult.ingredients : [])" :key="item.item_id">
+                                            <tr>
+                                                <td class="py-2.5 px-3 font-semibold text-slate-800 dark:text-slate-200" x-text="item.item_name"></td>
+                                                <td class="py-2.5 px-3 font-mono font-bold" x-text="item.required_quantity + ' ' + item.unit"></td>
+                                                <td class="py-2.5 px-3 font-mono" x-text="item.available_stock + ' ' + item.unit"></td>
+                                                <td class="py-2.5 px-3">
+                                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold"
+                                                          :class="item.is_shortage ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'"
+                                                          x-text="item.is_shortage ? 'Shortage (' + item.shortage_quantity + ' ' + item.unit + ')' : 'Sufficient'"></span>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end pt-2">
+                            <button type="button" @click="kitchenBOMModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs hover:bg-slate-200">Close</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Kitchen Daily Production Log Modal -->
+                <div x-show="kitchenProductionModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Log Daily Production & Waste</h3>
+                            <button @click="kitchenProductionModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateKitchenProductionLog()" class="space-y-3 text-xs">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Production Date</label>
+                                    <input type="date" x-model="newKitchenProductionLog.production_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Meal Type</label>
+                                    <select x-model="newKitchenProductionLog.meal_type" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Breakfast">Breakfast</option>
+                                        <option value="Lunch">Lunch</option>
+                                        <option value="Evening Snacks">Evening Snacks</option>
+                                        <option value="Dinner">Dinner</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Hostel ID</label>
+                                    <input type="number" x-model="newKitchenProductionLog.hostel_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Expected Headcount</label>
+                                    <input type="number" x-model="newKitchenProductionLog.expected_headcount" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Portions Prepared</label>
+                                    <input type="number" x-model="newKitchenProductionLog.actual_portions_prepared" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Portions Served</label>
+                                    <input type="number" x-model="newKitchenProductionLog.actual_portions_served" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Leftover Portions</label>
+                                    <input type="number" x-model="newKitchenProductionLog.leftover_portions" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Food Waste (kg)</label>
+                                    <input type="number" step="0.1" x-model="newKitchenProductionLog.food_waste_kg" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Supervisor Notes</label>
+                                <textarea x-model="newKitchenProductionLog.supervisor_notes" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="kitchenProductionModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Save Log</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Kitchen Ration Requisition Modal -->
+                <div x-show="kitchenRequisitionModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-xl w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] overflow-y-auto">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Kitchen Daily Ration Requisition</h3>
+                            <button @click="kitchenRequisitionModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateKitchenRationRequisition()" class="space-y-3 text-xs">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Requisition Date</label>
+                                    <input type="date" x-model="newKitchenRequisition.requisition_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Meal Type</label>
+                                    <select x-model="newKitchenRequisition.meal_type" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Breakfast">Breakfast</option>
+                                        <option value="Lunch">Lunch</option>
+                                        <option value="Evening Snacks">Evening Snacks</option>
+                                        <option value="Dinner">Dinner</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Hostel ID</label>
+                                    <input type="number" x-model="newKitchenRequisition.hostel_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Shift</label>
+                                    <input type="text" x-model="newKitchenRequisition.shift" placeholder="Morning / Evening" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Remarks</label>
+                                <textarea x-model="newKitchenRequisition.remarks" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+
+                            <!-- Dynamic Items -->
+                            <div class="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-slate-800 dark:text-white">Requisition Line Items</span>
+                                    <button type="button" @click="addKitchenRequisitionItem()" class="text-indigo-600 hover:text-indigo-700 font-bold text-[11px] flex items-center space-x-1">
+                                        <i class="fa-solid fa-plus"></i><span>Add Item</span>
+                                    </button>
+                                </div>
+                                <div class="space-y-2">
+                                    <template x-for="(itm, idx) in newKitchenRequisition.items" :key="idx">
+                                        <div class="flex items-center space-x-2 bg-slate-50 dark:bg-slate-800/40 p-2 rounded-xl">
+                                            <select x-model="itm.item_id" required class="flex-1 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+                                                <option value="">Select Item</option>
+                                                <template x-for="item in inventoryItemsList" :key="item.id">
+                                                    <option :value="item.id" x-text="item.name + ' (' + item.unit + ')'"></option>
+                                                </template>
+                                            </select>
+                                            <input type="number" step="0.01" x-model="itm.requested_quantity" placeholder="Qty" required class="w-24 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+                                            <button type="button" @click="removeKitchenRequisitionItem(idx)" class="text-rose-500 hover:text-rose-700 px-1">
+                                                <i class="fa-solid fa-trash-can"></i>
+                                            </button>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <div class="flex justify-end space-x-2 pt-3">
+                                <button type="button" @click="kitchenRequisitionModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Submit Requisition</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Issue Kitchen Ration Requisition Modal -->
+                <div x-show="kitchenIssueModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">FIFO Stock Issuance</h3>
+                            <button @click="kitchenIssueModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <div class="text-xs space-y-2">
+                            <p class="text-slate-600 dark:text-slate-300">Confirm stock issuance from warehouse for requisition <span class="font-bold text-indigo-600" x-text="selectedRequisition ? selectedRequisition.requisition_number : ''"></span>.</p>
+                            <div class="bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 p-3 rounded-xl border border-amber-200 dark:border-amber-800">
+                                <i class="fa-solid fa-triangle-exclamation mr-1"></i>
+                                This will decrement live warehouse stock levels and record immutable Stock_Out audit transactions under Storekeeper authority.
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-3">
+                                <button type="button" @click="kitchenIssueModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="button" @click="handleIssueKitchenRationRequisition()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Confirm Stock Issuance</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Kitchen Hygiene Audit Modal -->
+                <div x-show="kitchenHygieneModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Conduct Kitchen Hygiene & Food Safety Audit</h3>
+                            <button @click="kitchenHygieneModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateKitchenHygieneAudit()" class="space-y-3 text-xs">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Audit Date</label>
+                                    <input type="date" x-model="newKitchenHygieneAudit.audit_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Hostel ID</label>
+                                    <input type="number" x-model="newKitchenHygieneAudit.hostel_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Cleanliness (/100)</label>
+                                    <input type="number" min="0" max="100" x-model="newKitchenHygieneAudit.cleanliness_score" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Food Storage (/100)</label>
+                                    <input type="number" min="0" max="100" x-model="newKitchenHygieneAudit.food_storage_score" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Staff Hygiene (/100)</label>
+                                    <input type="number" min="0" max="100" x-model="newKitchenHygieneAudit.staff_hygiene_score" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Pest Control Status</label>
+                                    <select x-model="newKitchenHygieneAudit.pest_control_status" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Satisfactory">Satisfactory</option>
+                                        <option value="Treatment Required">Treatment Required</option>
+                                        <option value="Severe Infestation">Severe Infestation</option>
+                                    </select>
+                                </div>
+                                <div class="flex items-center pt-5">
+                                    <label class="flex items-center space-x-2 cursor-pointer font-semibold text-slate-700 dark:text-slate-300">
+                                        <input type="checkbox" x-model="newKitchenHygieneAudit.temperature_logs_compliant" class="rounded text-indigo-600">
+                                        <span>Cold Storage Compliant</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Observations</label>
+                                <textarea x-model="newKitchenHygieneAudit.observations" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="kitchenHygieneModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Save Audit</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+
 
                 <!-- 4. INVENTORY & STOCK SECTION -->
                 <section x-show="activeSection === 'inventory'" class="animate-fade-in space-y-6">
@@ -9576,6 +10329,12 @@
                                     class="px-3.5 py-1.5 rounded-xl text-xs transition flex items-center space-x-1.5">
                                 <i class="fa-solid fa-truck"></i>
                                 <span>Suppliers</span>
+                            </button>
+                            <button @click="inventorySubTab = 'purchase_orders'; loadPurchaseOrders()"
+                                    :class="inventorySubTab === 'purchase_orders' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl text-xs transition flex items-center space-x-1.5">
+                                <i class="fa-solid fa-file-invoice-dollar"></i>
+                                <span>Purchase Orders</span>
                             </button>
                         </div>
                     </div>
@@ -9823,6 +10582,77 @@
                                     </div>
                                 </div>
                             </template>
+                        </div>
+                    </div>
+
+                    <!-- PURCHASE ORDERS SUB-TAB -->
+                    <div x-show="inventorySubTab === 'purchase_orders'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Procurement Purchase Orders & Three-Way Matching</h4>
+                                <p class="text-[11px] text-slate-500">Formal purchase orders with Maker-Checker approval and Goods Receipt Note (GRN) inward reconciliation.</p>
+                            </div>
+                            <button @click="purchaseOrderModalOpen = true" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Create Purchase Order</span>
+                            </button>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                                    <thead class="bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                        <tr>
+                                            <th class="py-3.5 px-4">PO Reference</th>
+                                            <th class="py-3.5 px-4">Supplier</th>
+                                            <th class="py-3.5 px-4">Order Date</th>
+                                            <th class="py-3.5 px-4">Delivery Date</th>
+                                            <th class="py-3.5 px-4">Total Amount</th>
+                                            <th class="py-3.5 px-4">Status</th>
+                                            <th class="py-3.5 px-4 text-right">Maker-Checker / GRN Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-for="po in purchaseOrdersList" :key="po.id">
+                                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                                <td class="py-3.5 px-4 font-mono font-bold text-indigo-600 dark:text-indigo-400" x-text="po.po_number || ('#PO-' + po.id)"></td>
+                                                <td class="py-3.5 px-4 font-semibold text-slate-900 dark:text-white" x-text="po.supplier_name || ('Supplier #' + po.supplier_id)"></td>
+                                                <td class="py-3.5 px-4 font-mono text-[11px]" x-text="po.order_date"></td>
+                                                <td class="py-3.5 px-4 font-mono text-[11px]" x-text="po.expected_delivery_date || '—'"></td>
+                                                <td class="py-3.5 px-4 font-bold text-emerald-600 dark:text-emerald-400" x-text="'INR ' + (po.total_amount_paise / 100).toFixed(2)"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                                          :class="{
+                                                              'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400': po.status === 'Draft' || po.status === 'Submitted',
+                                                              'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400': po.status === 'Approved',
+                                                              'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400': po.status === 'Received',
+                                                              'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400': po.status === 'Partially_Received',
+                                                              'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400': po.status === 'Cancelled'
+                                                          }"
+                                                          x-text="po.status"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4 text-right space-x-1">
+                                                    <template x-if="po.status === 'Draft' || po.status === 'Submitted'">
+                                                        <div class="inline-flex items-center space-x-1">
+                                                            <button @click="handleDecidePurchaseOrder(po.id, 'Approve')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] transition-colors">Approve</button>
+                                                            <button @click="handleDecidePurchaseOrder(po.id, 'Cancel')" class="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold text-[11px] transition-colors">Cancel</button>
+                                                        </div>
+                                                    </template>
+                                                    <template x-if="po.status === 'Approved' || po.status === 'Partially_Received'">
+                                                        <button @click="openReceiveGoodsModal(po)" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs transition-colors flex items-center space-x-1 ml-auto">
+                                                            <i class="fa-solid fa-boxes-packing"></i>
+                                                            <span>Receive Goods (GRN)</span>
+                                                        </button>
+                                                    </template>
+                                                    <template x-if="po.status === 'Received'">
+                                                        <span class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold"><i class="fa-solid fa-check-circle mr-1"></i>Fulfilled</span>
+                                                    </template>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -10087,6 +10917,107 @@
                         </form>
                     </div>
                 </div>
+
+                <!-- Create Purchase Order Modal -->
+                <div x-show="purchaseOrderModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-xl w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] overflow-y-auto">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Create Purchase Order</h3>
+                            <button @click="purchaseOrderModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreatePurchaseOrder()" class="space-y-3 text-xs">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Supplier</label>
+                                    <select x-model="newPurchaseOrder.supplier_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="">Select Supplier</option>
+                                        <template x-for="sup in suppliersList" :key="sup.id">
+                                            <option :value="sup.id" x-text="sup.name"></option>
+                                        </template>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Order Date</label>
+                                    <input type="date" x-model="newPurchaseOrder.order_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Expected Delivery</label>
+                                    <input type="date" x-model="newPurchaseOrder.expected_delivery_date" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Tax Amount (Paise)</label>
+                                    <input type="number" x-model="newPurchaseOrder.tax_amount_paise" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Delivery Address</label>
+                                <input type="text" x-model="newPurchaseOrder.delivery_address" placeholder="Central Hostel Stores, Campus Gate 2" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+
+                            <!-- Dynamic Items -->
+                            <div class="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-slate-800 dark:text-white">PO Line Items</span>
+                                    <button type="button" @click="addPurchaseOrderItem()" class="text-indigo-600 hover:text-indigo-700 font-bold text-[11px] flex items-center space-x-1">
+                                        <i class="fa-solid fa-plus"></i><span>Add Line Item</span>
+                                    </button>
+                                </div>
+                                <div class="space-y-2">
+                                    <template x-for="(itm, idx) in newPurchaseOrder.items" :key="idx">
+                                        <div class="flex items-center space-x-2 bg-slate-50 dark:bg-slate-800/40 p-2 rounded-xl">
+                                            <select x-model="itm.item_id" required class="flex-1 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+                                                <option value="">Select Item</option>
+                                                <template x-for="item in inventoryItemsList" :key="item.id">
+                                                    <option :value="item.id" x-text="item.name"></option>
+                                                </template>
+                                            </select>
+                                            <input type="number" step="0.01" x-model="itm.ordered_quantity" placeholder="Qty" required class="w-20 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+                                            <input type="number" x-model="itm.unit_price_paise" placeholder="Price (paise)" required class="w-24 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+                                            <button type="button" @click="removePurchaseOrderItem(idx)" class="text-rose-500 hover:text-rose-700 px-1">
+                                                <i class="fa-solid fa-trash-can"></i>
+                                            </button>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <div class="flex justify-end space-x-2 pt-3">
+                                <button type="button" @click="purchaseOrderModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Issue PO</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Goods Receipt Note (GRN) Inward Modal -->
+                <div x-show="receiveGoodsModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Receive Goods (GRN Inward)</h3>
+                            <button @click="receiveGoodsModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleReceiveGoods()" class="space-y-3 text-xs">
+                            <p class="text-slate-600 dark:text-slate-300">Receiving inventory against Purchase Order <span class="font-bold text-indigo-600" x-text="selectedPO ? selectedPO.po_number : ''"></span>.</p>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Challan / Invoice No</label>
+                                    <input type="text" x-model="receiveGoodsPayload.delivery_challan_no" placeholder="DC-2026-001" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Remarks</label>
+                                    <input type="text" x-model="receiveGoodsPayload.notes" placeholder="Verified seal and batch quality" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                                <button type="button" @click="receiveGoodsModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Confirm GRN Inward</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
 
 
 

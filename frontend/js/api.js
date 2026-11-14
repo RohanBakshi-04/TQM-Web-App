@@ -1824,6 +1824,232 @@ const API = {
         return await response.json();
     },
 
+    // ==================== M3.2: MESS REBATES API ====================
+    async getMessRebates(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/rebates${qs ? '?' + qs : ''}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load mess rebates.");
+        return await response.json();
+    },
+
+    async createMessRebate(payload) {
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/rebates`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to submit mess rebate request.");
+        return res;
+    },
+
+    async decideMessRebate(id, decision) {
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/rebates/${id}/decision`, {
+            method: "PUT",
+            headers: this.getHeaders(),
+            body: JSON.stringify(decision)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to decide mess rebate.");
+        return res;
+    },
+
+    async creditMessRebate(id) {
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/rebates/${id}/credit`, {
+            method: "POST",
+            headers: this.getHeaders()
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to credit mess rebate.");
+        return res;
+    },
+
+    // ==================== M3.2: KITCHEN RECIPES & BOM API ====================
+    async getKitchenRecipes(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/kitchen/recipes${qs ? '?' + qs : ''}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load kitchen recipes.");
+        return await response.json();
+    },
+
+    async createKitchenRecipe(payload) {
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/kitchen/recipes`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to create kitchen recipe.");
+        return res;
+    },
+
+    async getKitchenRecipe(id) {
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/kitchen/recipes/${id}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load recipe details.");
+        return await response.json();
+    },
+
+    async updateKitchenRecipe(id, payload) {
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/kitchen/recipes/${id}`, {
+            method: "PUT",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to update kitchen recipe.");
+        return res;
+    },
+
+    async calculateKitchenBOM(id, targetHeadcount) {
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/kitchen/recipes/${id}/calculate-bom`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify({ target_headcount: targetHeadcount })
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to calculate BOM.");
+        return res;
+    },
+
+    // ==================== M3.2: KITCHEN PRODUCTION LOGS API ====================
+    async getKitchenProductionLogs(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/kitchen/production-logs${qs ? '?' + qs : ''}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load kitchen production logs.");
+        return await response.json();
+    },
+
+    async createKitchenProductionLog(payload) {
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/kitchen/production-logs`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to record kitchen production log.");
+        return res;
+    },
+
+    // ==================== M3.2: KITCHEN RATION REQUISITIONS API ====================
+    async getKitchenRationRequisitions(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/kitchen/ration-requisitions${qs ? '?' + qs : ''}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load ration requisitions.");
+        return await response.json();
+    },
+
+    async createKitchenRationRequisition(payload) {
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/kitchen/ration-requisitions`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to submit ration requisition.");
+        return res;
+    },
+
+    async getKitchenRationRequisition(id) {
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/kitchen/ration-requisitions/${id}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load requisition details.");
+        return await response.json();
+    },
+
+    async issueKitchenRationRequisition(id, payload) {
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/kitchen/ration-requisitions/${id}/issue`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to issue ration requisition.");
+        return res;
+    },
+
+    // ==================== M3.2: KITCHEN HYGIENE AUDITS API ====================
+    async getKitchenHygieneAudits(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/kitchen/hygiene-audits${qs ? '?' + qs : ''}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load hygiene audits.");
+        return await response.json();
+    },
+
+    async createKitchenHygieneAudit(payload) {
+        const response = await this.request(`${this.baseUrl}/api/v1/mess/kitchen/hygiene-audits`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to submit kitchen hygiene audit.");
+        return res;
+    },
+
+    // ==================== M3.2: PURCHASE ORDERS API ====================
+    async getPurchaseOrders(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const response = await this.request(`${this.baseUrl}/api/v1/inventory/purchase-orders${qs ? '?' + qs : ''}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load purchase orders.");
+        return await response.json();
+    },
+
+    async createPurchaseOrder(payload) {
+        const response = await this.request(`${this.baseUrl}/api/v1/inventory/purchase-orders`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to create purchase order.");
+        return res;
+    },
+
+    async getPurchaseOrder(id) {
+        const response = await this.request(`${this.baseUrl}/api/v1/inventory/purchase-orders/${id}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load purchase order details.");
+        return await response.json();
+    },
+
+    async decidePurchaseOrder(id, decision) {
+        const response = await this.request(`${this.baseUrl}/api/v1/inventory/purchase-orders/${id}/decision`, {
+            method: "PUT",
+            headers: this.getHeaders(),
+            body: JSON.stringify(decision)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to decide purchase order.");
+        return res;
+    },
+
+    async receivePurchaseOrderGoods(id, payload) {
+        const response = await this.request(`${this.baseUrl}/api/v1/inventory/purchase-orders/${id}/receive`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to receive goods against purchase order.");
+        return res;
+    },
+
     // ==================== NOTIFICATIONS API ====================
     async getNotifications(params = {}) {
         const qs = new URLSearchParams(params).toString();

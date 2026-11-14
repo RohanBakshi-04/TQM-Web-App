@@ -5394,6 +5394,213 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             applied_now.append("028_m31_challans_cashier_reconciliation_fine_waivers_gateway")
             logger.info("Migration 028_m31_challans_cashier_reconciliation_fine_waivers_gateway applied successfully.")
 
+        # =========================================================================
+        # MIGRATION 029: M3.2 - Mess Rebates, Kitchen Ops, Recipes & Procurement PO
+        # =========================================================================
+        if "029_m32_mess_rebates_kitchen_ops_recipes_and_procurement_po" not in applied:
+            logger.info("Applying Migration 029_m32_mess_rebates_kitchen_ops_recipes_and_procurement_po...")
+            conn.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. Mess Rebates Table (Automated leave rebate credit & Maker-Checker)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS mess_rebates (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    rebate_reference TEXT NOT NULL UNIQUE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+                    subscription_id INTEGER REFERENCES mess_subscriptions(id) ON DELETE SET NULL,
+                    leave_id INTEGER REFERENCES leave_requests(id) ON DELETE SET NULL,
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL,
+                    total_days INTEGER NOT NULL CHECK (total_days > 0),
+                    daily_rebate_rate_paise INTEGER NOT NULL CHECK (daily_rebate_rate_paise >= 0),
+                    total_rebate_paise INTEGER NOT NULL CHECK (total_rebate_paise >= 0),
+                    reason TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Requested' CHECK (status IN ('Requested', 'Approved', 'Credited', 'Rejected')),
+                    requested_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    decision_date TEXT,
+                    decision_notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP NULL
+                );
+            """)
+
+            # 2. Kitchen Recipes Table (BOM Master)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS kitchen_recipes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    recipe_name TEXT NOT NULL UNIQUE,
+                    meal_type TEXT NOT NULL CHECK (meal_type IN ('Breakfast', 'Lunch', 'Evening Snacks', 'Snacks', 'Dinner')),
+                    category TEXT NOT NULL DEFAULT 'Main Course',
+                    diet_type TEXT NOT NULL DEFAULT 'Regular' CHECK (diet_type IN ('Regular', 'Vegetarian', 'Non-Vegetarian', 'Jain', 'Special')),
+                    base_yield_servings INTEGER NOT NULL DEFAULT 100 CHECK (base_yield_servings > 0),
+                    preparation_instructions TEXT,
+                    allergens TEXT,
+                    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+                    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. Kitchen Recipe Ingredients Table (BOM Components)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS kitchen_recipe_ingredients (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    recipe_id INTEGER NOT NULL REFERENCES kitchen_recipes(id) ON DELETE CASCADE,
+                    item_id INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+                    quantity_per_yield REAL NOT NULL CHECK (quantity_per_yield > 0),
+                    unit TEXT NOT NULL,
+                    notes TEXT,
+                    UNIQUE(recipe_id, item_id)
+                );
+            """)
+
+            # 4. Kitchen Production & Meal Preparation Logs
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS kitchen_production_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    production_date TEXT NOT NULL,
+                    hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                    meal_type TEXT NOT NULL CHECK (meal_type IN ('Breakfast', 'Lunch', 'Evening Snacks', 'Snacks', 'Dinner')),
+                    expected_headcount INTEGER NOT NULL CHECK (expected_headcount >= 0),
+                    actual_portions_prepared INTEGER NOT NULL CHECK (actual_portions_prepared >= 0),
+                    actual_portions_served INTEGER NOT NULL CHECK (actual_portions_served >= 0),
+                    leftover_portions INTEGER NOT NULL DEFAULT 0 CHECK (leftover_portions >= 0),
+                    food_waste_kg REAL NOT NULL DEFAULT 0.0 CHECK (food_waste_kg >= 0),
+                    cooking_start_time TEXT,
+                    cooking_end_time TEXT,
+                    head_chef_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    supervisor_notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(production_date, hostel_id, meal_type)
+                );
+            """)
+
+            # 5. Kitchen Ration Requisitions (Head Chef -> Storekeeper)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS kitchen_ration_requisitions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    requisition_number TEXT NOT NULL UNIQUE,
+                    hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                    requisition_date TEXT NOT NULL,
+                    meal_type TEXT NOT NULL CHECK (meal_type IN ('Breakfast', 'Lunch', 'Evening Snacks', 'Snacks', 'Dinner', 'All_Day')),
+                    status TEXT NOT NULL DEFAULT 'Submitted' CHECK (status IN ('Submitted', 'Approved', 'Partially_Issued', 'Issued', 'Rejected')),
+                    requested_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    issued_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    issued_at TIMESTAMP,
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. Kitchen Ration Requisition Items
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS kitchen_ration_requisition_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    requisition_id INTEGER NOT NULL REFERENCES kitchen_ration_requisitions(id) ON DELETE CASCADE,
+                    item_id INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+                    requested_quantity REAL NOT NULL CHECK (requested_quantity > 0),
+                    issued_quantity REAL NOT NULL DEFAULT 0.0 CHECK (issued_quantity >= 0),
+                    unit TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Issued', 'Unavailable')),
+                    UNIQUE(requisition_id, item_id)
+                );
+            """)
+
+            # 7. Kitchen Food Safety & Hygiene Audits
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS kitchen_hygiene_audits (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    audit_reference TEXT NOT NULL UNIQUE,
+                    hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                    audit_date TEXT NOT NULL,
+                    refrigerator_temp_c REAL,
+                    deep_freezer_temp_c REAL,
+                    hot_holding_temp_c REAL,
+                    food_sanitation_rating INTEGER CHECK (food_sanitation_rating BETWEEN 1 AND 5),
+                    personal_hygiene_rating INTEGER CHECK (personal_hygiene_rating BETWEEN 1 AND 5),
+                    pest_control_status TEXT NOT NULL DEFAULT 'Compliant' CHECK (pest_control_status IN ('Compliant', 'Action_Required', 'Critical_Infestation')),
+                    water_testing_status TEXT NOT NULL DEFAULT 'Potable' CHECK (water_testing_status IN ('Potable', 'Testing_Pending', 'Non_Potable')),
+                    compliance_score REAL NOT NULL CHECK (compliance_score BETWEEN 0.0 AND 100.0),
+                    corrective_actions TEXT,
+                    audited_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 8. Purchase Orders (Procurement Manager & Storekeeper)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS purchase_orders (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    po_number TEXT NOT NULL UNIQUE,
+                    supplier_id INTEGER NOT NULL REFERENCES suppliers(id) ON DELETE RESTRICT,
+                    hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                    order_date TEXT NOT NULL,
+                    expected_delivery_date TEXT,
+                    total_amount_paise INTEGER NOT NULL DEFAULT 0 CHECK (total_amount_paise >= 0),
+                    tax_amount_paise INTEGER NOT NULL DEFAULT 0 CHECK (tax_amount_paise >= 0),
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft', 'Submitted', 'Approved', 'Ordered', 'Partially_Received', 'Completed', 'Cancelled')),
+                    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    approved_at TIMESTAMP,
+                    delivery_address TEXT,
+                    terms_and_conditions TEXT,
+                    cancellation_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP NULL
+                );
+            """)
+
+            # 9. Purchase Order Items
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS purchase_order_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    po_id INTEGER NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+                    item_id INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+                    ordered_quantity REAL NOT NULL CHECK (ordered_quantity > 0),
+                    unit_price_paise INTEGER NOT NULL CHECK (unit_price_paise >= 0),
+                    total_paise INTEGER NOT NULL CHECK (total_paise >= 0),
+                    received_quantity REAL NOT NULL DEFAULT 0.0 CHECK (received_quantity >= 0),
+                    unit TEXT NOT NULL,
+                    UNIQUE(po_id, item_id)
+                );
+            """)
+
+            # 10. Composite B-Tree Indexes
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_mess_rebates_student ON mess_rebates(student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_mess_rebates_status ON mess_rebates(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_kitchen_recipes_meal ON kitchen_recipes(meal_type);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_kitchen_production_date ON kitchen_production_logs(production_date);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_kitchen_requisitions_date ON kitchen_ration_requisitions(requisition_date);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_kitchen_requisitions_status ON kitchen_ration_requisitions(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_kitchen_audits_date ON kitchen_hygiene_audits(audit_date);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_purchase_orders_supplier ON purchase_orders(supplier_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_purchase_orders_status ON purchase_orders(status);")
+
+            # 11. Register SoD Rules
+            cursor.execute("""
+                INSERT INTO separation_of_duties_rules (rule_code, rule_name, description, module, conflicting_action_a, conflicting_action_b, enforcement_level, is_active)
+                VALUES 
+                    ('SOD_MESS_REBATE_APPROVAL', 'Mess Rebate Maker-Checker Approval Rule', 'The user or staff member who requested a mess rebate cannot be the approving authority.', 'mess', 'mess:rebate_request', 'mess:rebate_approve', 'Strict', 1),
+                    ('SOD_PURCHASE_ORDER_APPROVAL', 'Purchase Order Maker-Checker Approval Rule', 'The procurement officer who drafted or submitted a purchase order cannot approve that purchase order.', 'inventory', 'procure:po_create', 'procure:po_approve', 'Strict', 1)
+                ON CONFLICT(rule_code) DO NOTHING;
+            """)
+
+            # 12. Foreign key validation
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 029 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            record_migration(conn, "029_m32_mess_rebates_kitchen_ops_recipes_and_procurement_po", "M3.2 Mess Rebates, Kitchen Ops, Recipes & Procurement PO", commit=False)
+            conn.commit()
+            conn.execute("PRAGMA foreign_keys = ON;")
+            applied_now.append("029_m32_mess_rebates_kitchen_ops_recipes_and_procurement_po")
+            logger.info("Migration 029_m32_mess_rebates_kitchen_ops_recipes_and_procurement_po applied successfully.")
+
         conn.commit()
         conn.execute("PRAGMA foreign_keys = ON;")
         return applied_now
