@@ -7541,11 +7541,26 @@
                         </div>
 
                         <!-- Sub-Navigation Pills -->
-                        <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl text-xs font-semibold overflow-x-auto">
+                        <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl text-xs font-semibold overflow-x-auto gap-1">
                             <button @click="feeSubTab = 'invoices'; loadInvoicesList()"
                                     :class="feeSubTab === 'invoices' ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-300 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'"
                                     class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
                                 <i class="fa-solid fa-receipt mr-1.5"></i>Invoices & Dues
+                            </button>
+                            <button @click="feeSubTab = 'challans'; loadBankChallans()"
+                                    :class="feeSubTab === 'challans' ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-300 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                                <i class="fa-solid fa-file-invoice-dollar mr-1.5"></i>Bank Challans
+                            </button>
+                            <button @click="feeSubTab = 'cashier'; loadCashierShifts()"
+                                    :class="feeSubTab === 'cashier' ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-300 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                                <i class="fa-solid fa-cash-register mr-1.5"></i>Cashier Shifts
+                            </button>
+                            <button @click="feeSubTab = 'waivers'; loadFeeWaivers()"
+                                    :class="feeSubTab === 'waivers' ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-300 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                                <i class="fa-solid fa-scale-balanced mr-1.5"></i>Fee Waivers
                             </button>
                             <button @click="feeSubTab = 'payments'; loadPaymentsList()"
                                     :class="feeSubTab === 'payments' ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-300 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'"
@@ -7652,9 +7667,20 @@
                                                 <td class="py-2.5 px-3 text-center">
                                                     <div class="flex items-center justify-center space-x-1">
                                                         <template x-if="inv.outstanding_balance > 0 && inv.status !== 'Cancelled'">
-                                                            <button @click="openRecordPaymentModal(inv)" title="Record Payment" class="p-1 text-slate-400 hover:text-emerald-600 transition">
-                                                                <i class="fa-solid fa-credit-card"></i>
-                                                            </button>
+                                                            <div class="flex items-center space-x-1">
+                                                                <button @click="openGatewayCheckoutModal(inv)" title="Pay via Online Gateway" class="p-1 text-slate-400 hover:text-indigo-600 transition">
+                                                                    <i class="fa-solid fa-globe"></i>
+                                                                </button>
+                                                                <button @click="openGenerateChallanModal(inv)" title="Generate Bank Challan (Offline)" class="p-1 text-slate-400 hover:text-sky-600 transition">
+                                                                    <i class="fa-solid fa-file-invoice-dollar"></i>
+                                                                </button>
+                                                                <button @click="openRequestWaiverModal(inv)" title="Request Fee Waiver" class="p-1 text-slate-400 hover:text-amber-600 transition">
+                                                                    <i class="fa-solid fa-scale-balanced"></i>
+                                                                </button>
+                                                                <button @click="openRecordPaymentModal(inv)" title="Record Counter Payment" class="p-1 text-slate-400 hover:text-emerald-600 transition">
+                                                                    <i class="fa-solid fa-credit-card"></i>
+                                                                </button>
+                                                            </div>
                                                         </template>
                                                         <button @click="viewInvoiceReceipt(inv.id)" title="View Demand Receipt" class="p-1 text-slate-400 hover:text-emerald-600 transition">
                                                             <i class="fa-solid fa-file-invoice"></i>
@@ -7901,6 +7927,267 @@
                                                         <button @click="handleDeleteFeeStructure(fs.id)" class="text-rose-500 hover:text-rose-700 text-xs font-semibold">
                                                             Deactivate
                                                         </button>
+                                                    </template>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 5. BANK CHALLANS VIEW (M3.1) -->
+                    <div x-show="feeSubTab === 'challans'" class="space-y-6">
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-4">
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                <div>
+                                    <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                                        <i class="fa-solid fa-file-invoice-dollar text-emerald-500"></i>Offline Bank Challans (3-Part Teller System)
+                                    </h3>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400">Generate, track and verify bank-deposited fee challans with official scroll numbers.</p>
+                                </div>
+                                <button @click="loadBankChallans()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold hover:bg-slate-200">
+                                    <i class="fa-solid fa-arrows-rotate mr-1"></i>Refresh
+                                </button>
+                            </div>
+
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="text-[11px] uppercase font-bold text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                                        <tr>
+                                            <th class="py-3 px-3">Challan #</th>
+                                            <th class="py-3 px-3">Invoice Ref</th>
+                                            <th class="py-3 px-3">Student Details</th>
+                                            <th class="py-3 px-3">Bank Name</th>
+                                            <th class="py-3 px-3 text-right">Amount</th>
+                                            <th class="py-3 px-3">Valid Until</th>
+                                            <th class="py-3 px-3">Scroll Number</th>
+                                            <th class="py-3 px-3">Status</th>
+                                            <th class="py-3 px-3 text-center">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-if="bankChallansList.length === 0">
+                                            <tr>
+                                                <td colspan="9" class="py-6 text-center text-slate-400">No bank challans generated yet.</td>
+                                            </tr>
+                                        </template>
+                                        <template x-for="ch in bankChallansList" :key="ch.id">
+                                            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                                                <td class="py-2.5 px-3 font-mono font-bold text-emerald-600 dark:text-emerald-400" x-text="ch.challan_number"></td>
+                                                <td class="py-2.5 px-3 font-mono" x-text="ch.invoice_number"></td>
+                                                <td class="py-2.5 px-3">
+                                                    <div class="font-bold text-slate-800 dark:text-white" x-text="ch.student_name"></div>
+                                                    <div class="text-[10px] text-slate-400 font-mono" x-text="'Roll: ' + (ch.student_roll_no || 'N/A')"></div>
+                                                </td>
+                                                <td class="py-2.5 px-3 text-slate-700 dark:text-slate-300" x-text="ch.bank_name"></td>
+                                                <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900 dark:text-white" x-text="'₹' + (ch.amount).toFixed(2)"></td>
+                                                <td class="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-400" x-text="ch.expiry_date"></td>
+                                                <td class="py-2.5 px-3 font-mono text-xs font-semibold" :class="ch.bank_scroll_number ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'" x-text="ch.bank_scroll_number || 'Pending Deposit'"></td>
+                                                <td class="py-2.5 px-3">
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                                          :class="{
+                                                              'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300': ch.status === 'Verified_Paid',
+                                                              'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300': ch.status === 'Generated',
+                                                              'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300': ch.status === 'Expired' || ch.status === 'Cancelled'
+                                                          }"
+                                                          x-text="ch.status"></span>
+                                                </td>
+                                                <td class="py-2.5 px-3 text-center">
+                                                    <div class="flex items-center justify-center space-x-1">
+                                                        <button @click="viewChallanReceipt(ch.id)" title="View 3-Part Voucher" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-[10px]">
+                                                            <i class="fa-solid fa-print mr-1"></i>Voucher
+                                                        </button>
+                                                        <template x-if="ch.status === 'Generated' && ['cashier', 'accountant', 'super_admin'].includes(activeRoleView)">
+                                                            <button @click="openVerifyChallanModal(ch)" title="Verify Teller Payment" class="px-2 py-1 rounded bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300 font-bold text-[10px]">
+                                                                <i class="fa-solid fa-check mr-1"></i>Verify Paid
+                                                            </button>
+                                                        </template>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 6. CASHIER DAILY SHIFTS VIEW (M3.1) -->
+                    <div x-show="feeSubTab === 'cashier'" class="space-y-6">
+                        <!-- Active Shift Banner -->
+                        <div class="bg-gradient-to-r from-emerald-600 to-teal-700 text-white rounded-3xl p-6 shadow-md flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                            <div>
+                                <div class="flex items-center space-x-2">
+                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-white/20">Counter Operations</span>
+                                    <template x-if="activeCashierShift">
+                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-400 text-emerald-950">Shift Active</span>
+                                    </template>
+                                </div>
+                                <h3 class="text-xl font-black mt-2">Cashier Shift Register & Counter Balancing</h3>
+                                <p class="text-xs text-emerald-100 mt-1 max-w-xl">
+                                    Maintain strict cash float accountability, prevent co-mingling of university funds, and ensure Maker-Checker supervisory reconciliation.
+                                </p>
+                            </div>
+                            <div class="flex items-center space-x-3">
+                                <template x-if="!activeCashierShift">
+                                    <button @click="openOpenShiftModal()" class="px-4 py-2.5 rounded-2xl bg-white text-emerald-700 hover:bg-emerald-50 font-bold text-xs shadow-lg transition flex items-center space-x-1.5">
+                                        <i class="fa-solid fa-unlock"></i>
+                                        <span>Open Shift Float</span>
+                                    </button>
+                                </template>
+                                <template x-if="activeCashierShift">
+                                    <button @click="openCloseShiftModal(activeCashierShift)" class="px-4 py-2.5 rounded-2xl bg-amber-400 text-slate-900 hover:bg-amber-300 font-bold text-xs shadow-lg transition flex items-center space-x-1.5">
+                                        <i class="fa-solid fa-lock"></i>
+                                        <span>Close Shift & Count Cash</span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+
+                        <!-- Shifts Table -->
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-4">
+                            <div class="flex items-center justify-between">
+                                <h4 class="text-base font-bold text-slate-900 dark:text-white">Shift Register History</h4>
+                                <button @click="loadCashierShifts()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold hover:bg-slate-200">
+                                    <i class="fa-solid fa-arrows-rotate mr-1"></i>Refresh
+                                </button>
+                            </div>
+
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="text-[11px] uppercase font-bold text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                                        <tr>
+                                            <th class="py-3 px-3">Shift ID</th>
+                                            <th class="py-3 px-3">Date</th>
+                                            <th class="py-3 px-3">Cashier</th>
+                                            <th class="py-3 px-3 text-right">Float (Opening)</th>
+                                            <th class="py-3 px-3 text-right">Cash Received</th>
+                                            <th class="py-3 px-3 text-right">Actual Counted</th>
+                                            <th class="py-3 px-3 text-right">Variance</th>
+                                            <th class="py-3 px-3">Status</th>
+                                            <th class="py-3 px-3 text-center">Reconciliation</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-if="cashierShiftsList.length === 0">
+                                            <tr>
+                                                <td colspan="9" class="py-6 text-center text-slate-400">No shift records found.</td>
+                                            </tr>
+                                        </template>
+                                        <template x-for="sh in cashierShiftsList" :key="sh.id">
+                                            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                                                <td class="py-2.5 px-3 font-mono font-bold text-slate-800 dark:text-white" x-text="'#SHF-' + sh.id"></td>
+                                                <td class="py-2.5 px-3 font-mono" x-text="sh.shift_date"></td>
+                                                <td class="py-2.5 px-3 font-semibold text-slate-700 dark:text-slate-300" x-text="sh.cashier_name"></td>
+                                                <td class="py-2.5 px-3 text-right font-mono" x-text="'₹' + (sh.opening_balance).toFixed(2)"></td>
+                                                <td class="py-2.5 px-3 text-right font-mono text-emerald-600 font-bold" x-text="'₹' + (sh.total_cash_collected || 0).toFixed(2)"></td>
+                                                <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900 dark:text-white" x-text="sh.actual_cash_counted !== null ? '₹' + (sh.actual_cash_counted).toFixed(2) : 'Active'"></td>
+                                                <td class="py-2.5 px-3 text-right font-mono font-bold"
+                                                    :class="{
+                                                        'text-slate-400': sh.variance === null || sh.variance === 0,
+                                                        'text-rose-600': sh.variance < 0,
+                                                        'text-sky-600': sh.variance > 0
+                                                    }"
+                                                    x-text="sh.variance !== null ? (sh.variance > 0 ? '+₹' : '₹') + (sh.variance).toFixed(2) : '-'"></td>
+                                                <td class="py-2.5 px-3">
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                                          :class="{
+                                                              'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300': sh.status === 'Open',
+                                                              'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300': sh.status === 'Closed_Balanced' || sh.status === 'Reconciled',
+                                                              'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300': sh.status === 'Discrepancy_Flagged'
+                                                          }"
+                                                          x-text="sh.status"></span>
+                                                </td>
+                                                <td class="py-2.5 px-3 text-center">
+                                                    <template x-if="['Closed_Balanced', 'Discrepancy_Flagged'].includes(sh.status)">
+                                                        <button @click="openReconcileShiftModal(sh)" title="Supervisory Maker-Checker Reconcile" class="px-2.5 py-1 rounded-xl bg-purple-50 text-purple-600 hover:bg-purple-100 dark:bg-purple-950/50 dark:text-purple-300 font-bold text-[10px]">
+                                                            <i class="fa-solid fa-stamp mr-1"></i>Reconcile
+                                                        </button>
+                                                    </template>
+                                                    <template x-if="sh.status === 'Reconciled'">
+                                                        <span class="text-[10px] text-slate-400 font-mono">
+                                                            <i class="fa-solid fa-check-double text-emerald-500 mr-0.5"></i>Reconciled
+                                                        </span>
+                                                    </template>
+                                                    <template x-if="sh.status === 'Open'">
+                                                        <span class="text-[10px] text-amber-500 font-semibold">Shift in progress</span>
+                                                    </template>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 7. FEE WAIVERS VIEW (M3.1) -->
+                    <div x-show="feeSubTab === 'waivers'" class="space-y-6">
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-4">
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                <div>
+                                    <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                                        <i class="fa-solid fa-scale-balanced text-purple-500"></i>Fee Waiver & Financial Hardship Requests
+                                    </h3>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400">Maker-Checker dual authorization system governing institutional fee concessions.</p>
+                                </div>
+                                <button @click="loadFeeWaivers()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold hover:bg-slate-200">
+                                    <i class="fa-solid fa-arrows-rotate mr-1"></i>Refresh
+                                </button>
+                            </div>
+
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="text-[11px] uppercase font-bold text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                                        <tr>
+                                            <th class="py-3 px-3">Req ID</th>
+                                            <th class="py-3 px-3">Invoice #</th>
+                                            <th class="py-3 px-3">Student Details</th>
+                                            <th class="py-3 px-3">Category</th>
+                                            <th class="py-3 px-3 text-right">Requested (₹)</th>
+                                            <th class="py-3 px-3">Justification</th>
+                                            <th class="py-3 px-3">Maker (Staff)</th>
+                                            <th class="py-3 px-3">Status</th>
+                                            <th class="py-3 px-3 text-center">Checker Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-if="feeWaiversList.length === 0">
+                                            <tr>
+                                                <td colspan="9" class="py-6 text-center text-slate-400">No fee waiver requests submitted.</td>
+                                            </tr>
+                                        </template>
+                                        <template x-for="w in feeWaiversList" :key="w.id">
+                                            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                                                <td class="py-2.5 px-3 font-mono font-bold text-slate-900 dark:text-white" x-text="'#WVR-' + w.id"></td>
+                                                <td class="py-2.5 px-3 font-mono font-bold text-emerald-600" x-text="w.invoice_number"></td>
+                                                <td class="py-2.5 px-3">
+                                                    <div class="font-bold text-slate-800 dark:text-white" x-text="w.student_name"></div>
+                                                    <div class="text-[10px] text-slate-400 font-mono" x-text="'Roll: ' + (w.student_roll_no || 'N/A')"></div>
+                                                </td>
+                                                <td class="py-2.5 px-3 font-semibold text-slate-700 dark:text-slate-300" x-text="w.waiver_category"></td>
+                                                <td class="py-2.5 px-3 text-right font-mono font-bold text-purple-600 dark:text-purple-400" x-text="'₹' + (w.requested_amount).toFixed(2)"></td>
+                                                <td class="py-2.5 px-3 text-slate-600 dark:text-slate-400 max-w-xs truncate" :title="w.justification" x-text="w.justification"></td>
+                                                <td class="py-2.5 px-3 text-slate-500 font-mono text-[11px]" x-text="w.requested_by_name || 'Staff'"></td>
+                                                <td class="py-2.5 px-3">
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                                                          :class="{
+                                                              'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300': w.status === 'Pending',
+                                                              'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300': w.status === 'Approved',
+                                                              'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300': w.status === 'Rejected'
+                                                          }"
+                                                          x-text="w.status"></span>
+                                                </td>
+                                                <td class="py-2.5 px-3 text-center">
+                                                    <template x-if="w.status === 'Pending' && ['super_admin', 'hostel_admin', 'chief_warden'].includes(activeRoleView)">
+                                                        <button @click="openWaiverDecisionModal(w)" title="Authoritative Checker Decision" class="px-2.5 py-1 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-[10px] transition">
+                                                            <i class="fa-solid fa-stamp mr-1"></i>Decision
+                                                        </button>
+                                                    </template>
+                                                    <template x-if="w.status !== 'Pending'">
+                                                        <span class="text-[10px] text-slate-400 font-mono" x-text="w.approved_by_name ? 'By ' + w.approved_by_name : w.status"></span>
                                                     </template>
                                                 </td>
                                             </tr>
@@ -8370,6 +8657,389 @@
                                 <i class="fa-solid fa-print mr-1"></i>Print
                             </button>
                             <button @click="paymentReceiptModalOpen = false" class="px-4 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Done</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 11. GENERATE BANK CHALLAN MODAL (M3.1) -->
+                <div x-show="challanModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in" style="display: none;">
+                    <div @click.away="challanModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                                <i class="fa-solid fa-file-invoice-dollar text-emerald-500"></i>Generate 3-Part Bank Challan
+                            </h3>
+                            <button @click="challanModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <div class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Invoice ID *</label>
+                                <input type="number" x-model="challanForm.invoice_id" readonly
+                                       class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white font-mono font-bold" />
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Designated Bank *</label>
+                                <select x-model="challanForm.bank_name" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white focus:outline-none">
+                                    <option value="State Bank of India">State Bank of India (Campus Branch)</option>
+                                    <option value="Punjab National Bank">Punjab National Bank</option>
+                                    <option value="HDFC Bank">HDFC Bank</option>
+                                    <option value="Canara Bank">Canara Bank</option>
+                                    <option value="Bank of Baroda">Bank of Baroda</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Validity (Days) *</label>
+                                <input type="number" x-model="challanForm.expiry_days" min="1" max="30"
+                                       class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white font-mono" />
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                            <button @click="challanModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold">Cancel</button>
+                            <button @click="submitGenerateChallan()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Generate Challan</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 12. 3-PART PRINTABLE BANK CHALLAN VOUCHER MODAL (M3.1) -->
+                <div x-show="challanReceiptModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in" style="display: none;">
+                    <div @click.away="challanReceiptModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-4xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+                        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                            <div class="flex items-center space-x-3">
+                                <i class="fa-solid fa-stamp text-sky-500 text-2xl"></i>
+                                <div>
+                                    <h3 class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">Official 3-Part Bank Challan</h3>
+                                    <div class="text-[10px] text-slate-400">Institutional Treasury & Finance Division</div>
+                                </div>
+                            </div>
+                            <button @click="challanReceiptModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+
+                        <template x-if="activeChallanReceipt">
+                            <div class="space-y-4 text-xs">
+                                <!-- Challan Header Info -->
+                                <div class="bg-sky-50 dark:bg-sky-950/50 p-4 rounded-2xl border border-sky-100 dark:border-sky-900/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                    <div>
+                                        <div class="text-xs text-sky-700 dark:text-sky-300 font-semibold">Challan Number</div>
+                                        <div class="text-lg font-black font-mono text-sky-900 dark:text-sky-100" x-text="activeChallanReceipt.challan_number"></div>
+                                        <div class="text-[10px] text-sky-600 font-mono mt-0.5" x-text="'BarCode / QR Ref: ' + activeChallanReceipt.qr_code_data"></div>
+                                    </div>
+                                    <div class="text-right">
+                                        <div class="text-xs text-sky-700 dark:text-sky-300 font-semibold">Amount to Deposit</div>
+                                        <div class="text-2xl font-black text-emerald-600 font-mono" x-text="'₹' + (activeChallanReceipt.amount).toFixed(2)"></div>
+                                        <div class="text-[10px] text-slate-500 font-mono" x-text="'Valid Until: ' + activeChallanReceipt.expiry_date"></div>
+                                    </div>
+                                </div>
+
+                                <!-- 3-Part Triplicate Container -->
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                    <!-- Part 1: Student Copy -->
+                                    <div class="p-3.5 rounded-2xl border-2 border-dashed border-emerald-200 dark:border-emerald-800 bg-emerald-50/30 dark:bg-emerald-950/20 space-y-2">
+                                        <div class="flex items-center justify-between border-b border-emerald-200 dark:border-emerald-800 pb-1.5">
+                                            <span class="text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">1. Student Copy</span>
+                                            <i class="fa-solid fa-user-graduate text-emerald-500"></i>
+                                        </div>
+                                        <div class="space-y-1 text-[11px]">
+                                            <div class="flex justify-between"><span class="text-slate-400">Student:</span> <span class="font-bold text-slate-800 dark:text-white" x-text="activeChallanReceipt.student_name"></span></div>
+                                            <div class="flex justify-between"><span class="text-slate-400">Roll No:</span> <span class="font-mono font-semibold" x-text="activeChallanReceipt.student_roll_no"></span></div>
+                                            <div class="flex justify-between"><span class="text-slate-400">Invoice:</span> <span class="font-mono" x-text="activeChallanReceipt.invoice_number"></span></div>
+                                            <div class="flex justify-between"><span class="text-slate-400">Bank:</span> <span class="font-medium" x-text="activeChallanReceipt.bank_name"></span></div>
+                                            <div class="flex justify-between"><span class="text-slate-400">Status:</span> <span class="font-bold uppercase text-emerald-600" x-text="activeChallanReceipt.status"></span></div>
+                                            <div class="pt-2 text-[10px] text-slate-400 italic">Retain this receipt as permanent student proof of payment.</div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Part 2: Bank Copy -->
+                                    <div class="p-3.5 rounded-2xl border-2 border-dashed border-sky-200 dark:border-sky-800 bg-sky-50/30 dark:bg-sky-950/20 space-y-2">
+                                        <div class="flex items-center justify-between border-b border-sky-200 dark:border-sky-800 pb-1.5">
+                                            <span class="text-[11px] font-black uppercase tracking-wider text-sky-700 dark:text-sky-300">2. Bank Branch Copy</span>
+                                            <i class="fa-solid fa-building-columns text-sky-500"></i>
+                                        </div>
+                                        <div class="space-y-1 text-[11px]">
+                                            <div class="flex justify-between"><span class="text-slate-400">Student:</span> <span class="font-bold text-slate-800 dark:text-white" x-text="activeChallanReceipt.student_name"></span></div>
+                                            <div class="flex justify-between"><span class="text-slate-400">Roll No:</span> <span class="font-mono font-semibold" x-text="activeChallanReceipt.student_roll_no"></span></div>
+                                            <div class="flex justify-between"><span class="text-slate-400">A/C Name:</span> <span class="font-semibold text-slate-800 dark:text-white">HMS Collection A/C</span></div>
+                                            <div class="flex justify-between"><span class="text-slate-400">Teller Scroll:</span> <span class="font-mono font-bold text-indigo-600" x-text="activeChallanReceipt.bank_scroll_number || '____________'"></span></div>
+                                            <div class="pt-2 text-[10px] text-slate-400 italic">To be retained by receiving bank teller & credited to collection account.</div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Part 3: Institution Copy -->
+                                    <div class="p-3.5 rounded-2xl border-2 border-dashed border-purple-200 dark:border-purple-800 bg-purple-50/30 dark:bg-purple-950/20 space-y-2">
+                                        <div class="flex items-center justify-between border-b border-purple-200 dark:border-purple-800 pb-1.5">
+                                            <span class="text-[11px] font-black uppercase tracking-wider text-purple-700 dark:text-purple-300">3. Institution Copy</span>
+                                            <i class="fa-solid fa-landmark text-purple-500"></i>
+                                        </div>
+                                        <div class="space-y-1 text-[11px]">
+                                            <div class="flex justify-between"><span class="text-slate-400">Student:</span> <span class="font-bold text-slate-800 dark:text-white" x-text="activeChallanReceipt.student_name"></span></div>
+                                            <div class="flex justify-between"><span class="text-slate-400">Roll No:</span> <span class="font-mono font-semibold" x-text="activeChallanReceipt.student_roll_no"></span></div>
+                                            <div class="flex justify-between"><span class="text-slate-400">Amount:</span> <span class="font-mono font-bold text-emerald-600" x-text="'₹' + (activeChallanReceipt.amount).toFixed(2)"></span></div>
+                                            <div class="flex justify-between"><span class="text-slate-400">Stamp & Sign:</span> <span class="text-slate-400">________________</span></div>
+                                            <div class="pt-2 text-[10px] text-slate-400 italic">Submit this copy at hostel counter for official ledger credit.</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+
+                        <div class="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+                            <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold hover:bg-slate-200">
+                                <i class="fa-solid fa-print mr-1.5"></i>Print Triplicate Voucher
+                            </button>
+                            <button @click="challanReceiptModalOpen = false" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Done</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 13. VERIFY BANK CHALLAN TELLER PAYMENT MODAL (M3.1) -->
+                <div x-show="challanVerifyModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in" style="display: none;">
+                    <div @click.away="challanVerifyModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                                <i class="fa-solid fa-check-circle text-emerald-500"></i>Verify Teller Paid Challan
+                            </h3>
+                            <button @click="challanVerifyModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <div class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Bank Scroll Number / Journal # *</label>
+                                <input type="text" x-model="challanVerifyForm.bank_scroll_number" placeholder="e.g. SBI-SCROLL-88491"
+                                       class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white font-mono font-bold" />
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Date Paid at Bank *</label>
+                                <input type="date" x-model="challanVerifyForm.paid_date"
+                                       class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white font-mono" />
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Counter Verification Notes</label>
+                                <input type="text" x-model="challanVerifyForm.notes" placeholder="e.g. Stamped copy verified by counter cashier"
+                                       class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white" />
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                            <button @click="challanVerifyModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold">Cancel</button>
+                            <button @click="submitVerifyChallan()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Confirm & Credit Invoice</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 14. OPEN CASHIER SHIFT MODAL (M3.1) -->
+                <div x-show="cashierShiftModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in" style="display: none;">
+                    <div @click.away="cashierShiftModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-sm w-full p-6 shadow-2xl space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                                <i class="fa-solid fa-unlock text-emerald-500"></i>Open Cashier Shift
+                            </h3>
+                            <button @click="cashierShiftModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <div class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Opening Cash Float (₹) *</label>
+                                <input type="number" step="0.01" x-model="cashierShiftForm.opening_balance" placeholder="0.00"
+                                       class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white font-mono font-bold text-sm" />
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Shift Notes</label>
+                                <input type="text" x-model="cashierShiftForm.notes" placeholder="e.g. Counter #1 Morning Shift"
+                                       class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white" />
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                            <button @click="cashierShiftModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold">Cancel</button>
+                            <button @click="submitOpenCashierShift()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Open Shift</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 15. CLOSE CASHIER SHIFT MODAL (M3.1) -->
+                <div x-show="cashierCloseShiftModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in" style="display: none;">
+                    <div @click.away="cashierCloseShiftModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-sm w-full p-6 shadow-2xl space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                            <h3 class="text-base font-bold text-amber-600 flex items-center gap-2">
+                                <i class="fa-solid fa-lock"></i>Close Shift & Cash Balancing
+                            </h3>
+                            <button @click="cashierCloseShiftModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <p class="text-xs text-slate-500">Physical drawer count must be verified. Discrepancies are automatically flagged for supervisory review.</p>
+                        <div class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Actual Physical Cash Counted (₹) *</label>
+                                <input type="number" step="0.01" x-model="cashierCloseShiftForm.actual_cash_counted" placeholder="Counted drawer total"
+                                       class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white font-mono font-bold text-sm" />
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Handover Notes / Discrepancy Reason</label>
+                                <textarea x-model="cashierCloseShiftForm.notes" rows="2" placeholder="e.g. Cash counted and placed in safe; shortage of ₹10 noted"
+                                          class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white"></textarea>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                            <button @click="cashierCloseShiftModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold">Cancel</button>
+                            <button @click="submitCloseCashierShift()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-900 text-xs font-bold">Close & Calculate Variance</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 16. SUPERVISORY RECONCILE CASHIER SHIFT MODAL (M3.1) -->
+                <div x-show="cashierReconcileModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in" style="display: none;">
+                    <div @click.away="cashierReconcileModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-sm w-full p-6 shadow-2xl space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                            <h3 class="text-base font-bold text-purple-600 flex items-center gap-2">
+                                <i class="fa-solid fa-stamp"></i>Maker-Checker Shift Reconciliation
+                            </h3>
+                            <button @click="cashierReconcileModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <p class="text-xs text-slate-500">SoD Enforced: The cashier who operated this shift is cryptographically blocked from reconciling it.</p>
+                        <div class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Reconciliation Status *</label>
+                                <select x-model="cashierReconcileForm.reconcile_status" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white focus:outline-none">
+                                    <option value="Reconciled">Reconciled (Passed Audit)</option>
+                                    <option value="Discrepancy_Flagged">Discrepancy Flagged (Pending Review)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Auditor / Supervisor Notes *</label>
+                                <textarea x-model="cashierReconcileForm.notes" rows="2" placeholder="e.g. Verified against physical bank deposit slip..."
+                                          class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white"></textarea>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                            <button @click="cashierReconcileModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold">Cancel</button>
+                            <button @click="submitReconcileCashierShift()" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold">Confirm Reconciliation</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 17. REQUEST FEE WAIVER MODAL (M3.1) -->
+                <div x-show="feeWaiverModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in" style="display: none;">
+                    <div @click.away="feeWaiverModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                                <i class="fa-solid fa-scale-balanced text-purple-500"></i>Request Fee Waiver Concession
+                            </h3>
+                            <button @click="feeWaiverModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <div class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Invoice ID *</label>
+                                <input type="number" x-model="feeWaiverForm.invoice_id" readonly
+                                       class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white font-mono font-bold" />
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Waiver Category *</label>
+                                <select x-model="feeWaiverForm.waiver_category" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white focus:outline-none">
+                                    <option value="Financial_Hardship">Financial Hardship (BPL / Low Income)</option>
+                                    <option value="Merit_Scholarship">Merit Scholarship</option>
+                                    <option value="Disaster_Relief">Disaster / Calamity Relief</option>
+                                    <option value="Administrative_Adjustment">Administrative Adjustment</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Requested Waiver Amount (₹) *</label>
+                                <input type="number" step="0.01" x-model="feeWaiverForm.requested_amount" placeholder="Amount"
+                                       class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white font-mono font-bold text-sm" />
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Formal Justification / Proof Summary *</label>
+                                <textarea x-model="feeWaiverForm.justification" rows="2" placeholder="e.g. Income certificate verified; family loss of primary breadwinner..."
+                                          class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white"></textarea>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                            <button @click="feeWaiverModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold">Cancel</button>
+                            <button @click="submitRequestFeeWaiver()" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold">Submit for Dual Authorization</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 18. FEE WAIVER DECISION MODAL (M3.1) -->
+                <div x-show="feeWaiverDecisionModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in" style="display: none;">
+                    <div @click.away="feeWaiverDecisionModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-sm w-full p-6 shadow-2xl space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                                <i class="fa-solid fa-stamp text-purple-600"></i>Authoritative Waiver Decision
+                            </h3>
+                            <button @click="feeWaiverDecisionModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <p class="text-xs text-slate-500">SoD Enforcement: The staff member who created the waiver request cannot approve it.</p>
+                        <div class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Decision *</label>
+                                <select x-model="feeWaiverDecisionForm.decision" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white focus:outline-none font-bold">
+                                    <option value="Approved">Approve Waiver (Apply Ledger Discount)</option>
+                                    <option value="Rejected">Reject Waiver</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Decision Notes / Committee Remarks *</label>
+                                <textarea x-model="feeWaiverDecisionForm.decision_notes" rows="2" placeholder="e.g. Concession granted as per Section 4.2 of Institutional Welfare Policy..."
+                                          class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white"></textarea>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                            <button @click="feeWaiverDecisionModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold">Cancel</button>
+                            <button @click="submitFeeWaiverDecision()" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold">Execute Decision</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 19. ONLINE PAYMENT GATEWAY CHECKOUT MODAL (M3.1) -->
+                <div x-show="gatewayCheckoutModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in" style="display: none;">
+                    <div @click.away="gatewayCheckoutModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-9 h-9 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-lg">
+                                    <i class="fa-solid fa-shield-halved"></i>
+                                </div>
+                                <div>
+                                    <h3 class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">Secure Payment Gateway</h3>
+                                    <div class="text-[10px] text-slate-400">HMAC-SHA256 Encrypted Settlement</div>
+                                </div>
+                            </div>
+                            <button @click="gatewayCheckoutModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+
+                        <template x-if="gatewayOrderDetails">
+                            <div class="space-y-4 text-xs">
+                                <div class="bg-indigo-50 dark:bg-indigo-950/50 p-4 rounded-2xl border border-indigo-100 dark:border-indigo-900/50 text-center">
+                                    <div class="text-xs text-indigo-700 dark:text-indigo-300 font-semibold">Payable Amount</div>
+                                    <div class="text-2xl font-black text-indigo-600 dark:text-indigo-400 font-mono mt-1" x-text="'₹' + (gatewayOrderDetails.amount).toFixed(2)"></div>
+                                    <div class="text-[10px] text-indigo-500 font-mono mt-0.5" x-text="'Order ID: ' + gatewayOrderDetails.order_id"></div>
+                                </div>
+
+                                <div class="space-y-2">
+                                    <div class="font-semibold text-slate-700 dark:text-slate-300">Supported Instant Payment Methods:</div>
+                                    <div class="grid grid-cols-3 gap-2 text-center text-[11px]">
+                                        <div class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 font-bold text-slate-800 dark:text-white flex flex-col items-center gap-1">
+                                            <i class="fa-solid fa-qrcode text-indigo-500 text-base"></i>
+                                            <span>UPI / QR</span>
+                                        </div>
+                                        <div class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 font-bold text-slate-800 dark:text-white flex flex-col items-center gap-1">
+                                            <i class="fa-solid fa-credit-card text-emerald-500 text-base"></i>
+                                            <span>Debit / Credit</span>
+                                        </div>
+                                        <div class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 font-bold text-slate-800 dark:text-white flex flex-col items-center gap-1">
+                                            <i class="fa-solid fa-building-columns text-sky-500 text-base"></i>
+                                            <span>NetBanking</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 space-y-1">
+                                    <div class="flex justify-between"><span>Merchant:</span> <span class="font-bold text-slate-800 dark:text-white">HMS Treasury</span></div>
+                                    <div class="flex justify-between"><span>Status:</span> <span class="font-mono text-emerald-600 font-bold">Ready for Checkout</span></div>
+                                </div>
+                            </div>
+                        </template>
+
+                        <div class="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+                            <button @click="gatewayCheckoutModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold">Cancel</button>
+                            <button @click="simulateGatewaySuccessPayment()" :disabled="gatewayPaymentSimulating" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center space-x-1.5 shadow-md">
+                                <template x-if="gatewayPaymentSimulating">
+                                    <i class="fa-solid fa-spinner fa-spin mr-1"></i>
+                                </template>
+                                <span x-text="gatewayPaymentSimulating ? 'Processing Settlement...' : 'Simulate & Settle Payment'"></span>
+                            </button>
                         </div>
                     </div>
                 </div>

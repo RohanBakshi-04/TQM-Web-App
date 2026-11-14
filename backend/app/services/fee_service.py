@@ -783,7 +783,7 @@ class FeeService:
                     raise HTTPException(status_code=403, detail="Access Denied: Staff member has no assigned hostel facility.")
                 if not res.get("hostel_id") or int(res["hostel_id"]) != int(linked_hid):
                     raise HTTPException(status_code=403, detail="Forbidden: Invoice belongs to another hostel facility.")
-            elif active_role not in ("accountant", "super_admin", "hostel_admin", "auditor"):
+            elif active_role not in ("accountant", "cashier", "super_admin", "hostel_admin", "auditor"):
                 raise HTTPException(status_code=403, detail="Forbidden: Unauthorized active role for invoice access.")
 
             # Fetch line items

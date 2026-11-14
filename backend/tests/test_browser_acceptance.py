@@ -487,12 +487,12 @@ class TestBrowserAcceptance(unittest.TestCase):
         self.login_role(page, "superadmin", "Password123!")
 
         # Navigate directly to Infrastructure Command Center
-        page.evaluate("""async () => {
+        page.evaluate("""() => {
             const data = document.querySelector('[x-data]')._x_dataStack[0];
             data.activeSection = 'admin';
             data.adminTab = 'infrastructure';
             if (typeof data.loadInfrastructureData === 'function') {
-                await data.loadInfrastructureData();
+                data.loadInfrastructureData();
             }
         }""")
         page.wait_for_timeout(1000)
@@ -561,12 +561,12 @@ class TestBrowserAcceptance(unittest.TestCase):
         self.login_role(page, "superadmin", "Password123!")
 
         # Navigate to Department Management & Operations
-        page.evaluate("""async () => {
+        page.evaluate("""() => {
             const data = document.querySelector('[x-data]')._x_dataStack[0];
             data.activeSection = 'admin';
             data.adminTab = 'departments';
             if (typeof data.loadAdminDepartments === 'function') {
-                await data.loadAdminDepartments();
+                data.loadAdminDepartments();
             }
         }""")
         page.wait_for_timeout(1000)

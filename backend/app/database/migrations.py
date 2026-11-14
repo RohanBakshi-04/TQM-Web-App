@@ -5269,6 +5269,131 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             applied_now.append("027_m22_wardens_attendance_leave_discipline_welfare")
             logger.info("Migration 027_m22_wardens_attendance_leave_discipline_welfare applied successfully.")
 
+        if "028_m31_challans_cashier_reconciliation_fine_waivers_gateway" not in applied:
+            logger.info("Applying Migration 028_m31_challans_cashier_reconciliation_fine_waivers_gateway...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. Bank Challans (3-part bank challans with barcode/QR verification)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS bank_challans (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    challan_number TEXT UNIQUE NOT NULL,
+                    invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    bank_name TEXT NOT NULL DEFAULT 'State Bank of India',
+                    account_number TEXT NOT NULL DEFAULT '38491029481',
+                    ifsc_code TEXT NOT NULL DEFAULT 'SBIN0001234',
+                    branch_name TEXT NOT NULL DEFAULT 'University Campus Branch',
+                    amount_paise INTEGER NOT NULL,
+                    generated_date TEXT NOT NULL,
+                    expiry_date TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Generated' CHECK(status IN ('Generated', 'Submitted_At_Bank', 'Verified_Paid', 'Expired', 'Cancelled')),
+                    bank_scroll_number TEXT,
+                    paid_date TEXT,
+                    verified_by INTEGER REFERENCES users(id),
+                    verified_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP NULL
+                );
+            """)
+
+            # 2. Cashier Shifts & Daily Reconciliation Register
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS cashier_shifts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    shift_number TEXT UNIQUE NOT NULL,
+                    cashier_id INTEGER NOT NULL REFERENCES users(id),
+                    shift_date TEXT NOT NULL,
+                    opening_balance_paise INTEGER NOT NULL DEFAULT 0,
+                    cash_collected_paise INTEGER NOT NULL DEFAULT 0,
+                    cash_refunded_paise INTEGER NOT NULL DEFAULT 0,
+                    closing_balance_paise INTEGER NOT NULL DEFAULT 0,
+                    actual_cash_counted_paise INTEGER NOT NULL DEFAULT 0,
+                    variance_paise INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'Open' CHECK(status IN ('Open', 'Closed', 'Reconciled', 'Discrepancy_Flagged')),
+                    handover_to_user_id INTEGER REFERENCES users(id),
+                    reconciled_by INTEGER REFERENCES users(id),
+                    reconciled_at TIMESTAMP,
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP NULL
+                );
+            """)
+
+            # 3. Fee Waiver & Concession Requests (Maker-Checker Workflow)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS fee_waiver_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    waiver_code TEXT UNIQUE NOT NULL,
+                    invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    requested_by INTEGER NOT NULL REFERENCES users(id),
+                    requested_amount_paise INTEGER NOT NULL,
+                    waiver_category TEXT NOT NULL CHECK(waiver_category IN ('Merit_Scholarship', 'Financial_Hardship', 'Disciplinary_Leniency', 'Administrative_Correction', 'Sports_Quota', 'Special_Concession')),
+                    justification TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Approved', 'Rejected', 'Cancelled')),
+                    approved_by INTEGER REFERENCES users(id),
+                    decision_date TEXT,
+                    decision_notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP NULL
+                );
+            """)
+
+            # 4. Payment Gateway Orders & Webhooks (Simulated & Production-ready Gateway Integration)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS payment_gateway_orders (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    order_id TEXT UNIQUE NOT NULL,
+                    invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    amount_paise INTEGER NOT NULL,
+                    currency TEXT NOT NULL DEFAULT 'INR',
+                    gateway_provider TEXT NOT NULL DEFAULT 'Razorpay',
+                    gateway_order_id TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Created' CHECK(status IN ('Created', 'Attempted', 'Captured', 'Failed', 'Refunded')),
+                    gateway_payment_id TEXT,
+                    gateway_signature TEXT,
+                    callback_payload TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP NULL
+                );
+            """)
+
+            # 5. Composite B-Tree Indexes
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_challans_invoice ON bank_challans(invoice_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_challans_student ON bank_challans(student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_challans_status ON bank_challans(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_cashier_shifts_date ON cashier_shifts(shift_date);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_cashier_shifts_cashier ON cashier_shifts(cashier_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_fee_waivers_invoice ON fee_waiver_requests(invoice_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_fee_waivers_student ON fee_waiver_requests(student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_fee_waivers_status ON fee_waiver_requests(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_gateway_orders_invoice ON payment_gateway_orders(invoice_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_gateway_orders_order_id ON payment_gateway_orders(order_id);")
+
+            # 6. Register SoD Rule
+            cursor.execute("""
+                INSERT INTO separation_of_duties_rules (rule_code, rule_name, description, module, conflicting_action_a, conflicting_action_b, enforcement_level, is_active)
+                VALUES 
+                    ('SOD_FEE_WAIVER_APPROVAL', 'Fee Waiver Maker-Checker Approval Rule', 'The officer who requested or submitted a fee waiver cannot be the deciding approval authority for that waiver.', 'finance', 'finance:waive_request', 'finance:waive_approve', 'Strict', 1)
+                ON CONFLICT(rule_code) DO NOTHING;
+            """)
+
+            # 7. Foreign key validation
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 028 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            record_migration(conn, "028_m31_challans_cashier_reconciliation_fine_waivers_gateway", "M3.1 Challans, Cashier Reconciliation, Fee Waivers & Gateway", commit=False)
+            conn.commit()
+            conn.execute("PRAGMA foreign_keys = ON;")
+            applied_now.append("028_m31_challans_cashier_reconciliation_fine_waivers_gateway")
+            logger.info("Migration 028_m31_challans_cashier_reconciliation_fine_waivers_gateway applied successfully.")
+
         conn.commit()
         conn.execute("PRAGMA foreign_keys = ON;")
         return applied_now

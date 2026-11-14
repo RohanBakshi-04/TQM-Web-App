@@ -153,3 +153,136 @@ class RefundReviewAction(BaseModel):
     action: str = Field(..., pattern=r"^(Approve|Reject|Process)$")
     reason: Optional[str] = ""
     transaction_reference: Optional[str] = ""
+
+
+# ==================== 5. M3.1: BANK CHALLANS DTOs ====================
+
+class BankChallanGenerateRequest(BaseModel):
+    invoice_id: int = Field(..., gt=0)
+    bank_name: Optional[str] = Field(default="State Bank of India")
+    expiry_days: Optional[int] = Field(default=14, ge=1, le=90)
+
+
+class BankChallanVerifyRequest(BaseModel):
+    bank_scroll_number: str = Field(..., min_length=3, max_length=50)
+    paid_date: str = Field(default_factory=lambda: date.today().isoformat())
+    notes: Optional[str] = ""
+
+
+class BankChallanResponse(BaseModel):
+    id: int
+    challan_number: str
+    invoice_id: int
+    student_id: int
+    student_name: Optional[str] = ""
+    student_roll_no: Optional[str] = ""
+    invoice_number: Optional[str] = ""
+    bank_name: str
+    account_number: str
+    ifsc_code: str
+    branch_name: str
+    amount: float
+    amount_paise: int
+    generated_date: str
+    expiry_date: str
+    status: str
+    bank_scroll_number: Optional[str] = None
+    paid_date: Optional[str] = None
+    verified_by_name: Optional[str] = None
+    verified_at: Optional[str] = None
+    copies: Optional[Dict[str, Any]] = None
+
+
+# ==================== 6. M3.1: CASHIER SHIFTS & RECONCILIATION DTOs ====================
+
+class CashierShiftOpenRequest(BaseModel):
+    opening_balance: float = Field(default=0.0, ge=0)
+    notes: Optional[str] = ""
+
+
+class CashierShiftCloseRequest(BaseModel):
+    actual_cash_counted: float = Field(..., ge=0)
+    handover_to_user_id: Optional[int] = None
+    notes: Optional[str] = ""
+
+
+class CashierShiftReconcileRequest(BaseModel):
+    reconcile_status: str = Field(default="Reconciled", pattern=r"^(Reconciled|Discrepancy_Flagged)$")
+    notes: Optional[str] = ""
+
+
+class CashierShiftResponse(BaseModel):
+    id: int
+    shift_number: str
+    cashier_id: int
+    cashier_name: Optional[str] = ""
+    shift_date: str
+    opening_balance: float
+    cash_collected: float
+    cash_refunded: float
+    closing_balance: float
+    actual_cash_counted: float
+    variance: float
+    status: str
+    handover_to_name: Optional[str] = None
+    reconciled_by_name: Optional[str] = None
+    reconciled_at: Optional[str] = None
+    notes: Optional[str] = None
+
+
+# ==================== 7. M3.1: FEE WAIVER & CONCESSIONS DTOs ====================
+
+class FeeWaiverRequestCreate(BaseModel):
+    invoice_id: int = Field(..., gt=0)
+    requested_amount: float = Field(..., gt=0)
+    waiver_category: str = Field(..., pattern=r"^(Merit_Scholarship|Financial_Hardship|Disciplinary_Leniency|Administrative_Correction|Sports_Quota|Special_Concession)$")
+    justification: str = Field(..., min_length=5, max_length=500)
+
+
+class FeeWaiverDecisionRequest(BaseModel):
+    decision: str = Field(..., pattern=r"^(Approved|Rejected)$")
+    decision_notes: str = Field(..., min_length=3, max_length=500)
+
+
+class FeeWaiverResponse(BaseModel):
+    id: int
+    waiver_code: str
+    invoice_id: int
+    invoice_number: Optional[str] = ""
+    student_id: int
+    student_name: Optional[str] = ""
+    requested_by_id: int
+    requested_by_name: Optional[str] = ""
+    requested_amount: float
+    waiver_category: str
+    justification: str
+    status: str
+    approved_by_id: Optional[int] = None
+    approved_by_name: Optional[str] = None
+    decision_date: Optional[str] = None
+    decision_notes: Optional[str] = None
+
+
+# ==================== 8. M3.1: GATEWAY ORDERS & WEBHOOK DTOs ====================
+
+class GatewayOrderCreateRequest(BaseModel):
+    invoice_id: int = Field(..., gt=0)
+
+
+class GatewayPaymentCaptureRequest(BaseModel):
+    order_id: str = Field(..., min_length=3)
+    gateway_payment_id: str = Field(..., min_length=3)
+    gateway_signature: str = Field(..., min_length=3)
+
+
+class GatewayOrderResponse(BaseModel):
+    id: int
+    order_id: str
+    invoice_id: int
+    student_id: int
+    amount: float
+    currency: str
+    gateway_provider: str
+    gateway_order_id: str
+    status: str
+    created_at: str

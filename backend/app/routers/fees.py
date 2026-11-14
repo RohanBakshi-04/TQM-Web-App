@@ -13,10 +13,24 @@ from backend.app.models.finance_dto import (
     PaymentReverseRequest,
     RefundRequestCreate,
     RefundReviewAction,
+    BankChallanGenerateRequest,
+    BankChallanVerifyRequest,
+    BankChallanResponse,
+    CashierShiftOpenRequest,
+    CashierShiftCloseRequest,
+    CashierShiftReconcileRequest,
+    CashierShiftResponse,
+    FeeWaiverRequestCreate,
+    FeeWaiverDecisionRequest,
+    FeeWaiverResponse,
+    GatewayOrderCreateRequest,
+    GatewayPaymentCaptureRequest,
+    GatewayOrderResponse,
 )
 from backend.app.services.fee_service import FeeService
 from backend.app.services.payment_service import PaymentService
 from backend.app.services.financial_report_service import FinancialReportService
+from backend.app.services.treasury_service import TreasuryService
 
 fees_router = APIRouter(prefix="/api/v1/fees", tags=["Fee & Financial Management"])
 
@@ -405,3 +419,159 @@ def export_financial_report_csv(
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'}
     )
+
+
+# ==========================================
+# 6. M3.1: BANK CHALLANS ENDPOINTS
+# ==========================================
+
+@fees_router.post("/challans", response_model=BankChallanResponse, status_code=status.HTTP_201_CREATED, summary="Generate 3-part bank challan")
+def generate_bank_challan(
+    payload: BankChallanGenerateRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return TreasuryService.generate_bank_challan(payload, current_user)
+
+
+@fees_router.get("/challans", response_model=List[BankChallanResponse], summary="List bank challans")
+def list_bank_challans(
+    student_id: Optional[int] = Query(None),
+    invoice_id: Optional[int] = Query(None),
+    status: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    filters = {"student_id": student_id, "invoice_id": invoice_id, "status": status, "limit": limit, "offset": offset}
+    return TreasuryService.list_bank_challans(filters, current_user)
+
+
+@fees_router.get("/challans/{challan_id}", response_model=BankChallanResponse, summary="Get bank challan details with 3 copies")
+def get_bank_challan(
+    challan_id: int,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return TreasuryService.get_challan_details(challan_id, current_user)
+
+
+@fees_router.post("/challans/{challan_id}/verify", response_model=BankChallanResponse, summary="Verify teller paid bank challan")
+def verify_bank_challan(
+    challan_id: int,
+    payload: BankChallanVerifyRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return TreasuryService.verify_bank_challan(challan_id, payload, current_user)
+
+
+# ==========================================
+# 7. M3.1: CASHIER SHIFTS & RECONCILIATION
+# ==========================================
+
+@fees_router.post("/cashier/shifts/open", response_model=CashierShiftResponse, status_code=status.HTTP_201_CREATED, summary="Open cashier daily shift")
+def open_cashier_shift(
+    payload: CashierShiftOpenRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return TreasuryService.open_cashier_shift(payload, current_user)
+
+
+@fees_router.get("/cashier/shifts", response_model=List[CashierShiftResponse], summary="List cashier shifts")
+def list_cashier_shifts(
+    cashier_id: Optional[int] = Query(None),
+    shift_date: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    filters = {"cashier_id": cashier_id, "shift_date": shift_date, "status": status, "limit": limit, "offset": offset}
+    return TreasuryService.list_cashier_shifts(filters, current_user)
+
+
+@fees_router.get("/cashier/shifts/{shift_id}", response_model=CashierShiftResponse, summary="Get shift details")
+def get_cashier_shift(
+    shift_id: int,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return TreasuryService.get_shift_details(shift_id, current_user)
+
+
+@fees_router.post("/cashier/shifts/{shift_id}/close", response_model=CashierShiftResponse, summary="Close cashier shift with counted cash")
+def close_cashier_shift(
+    shift_id: int,
+    payload: CashierShiftCloseRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return TreasuryService.close_cashier_shift(shift_id, payload, current_user)
+
+
+@fees_router.post("/cashier/shifts/{shift_id}/reconcile", response_model=CashierShiftResponse, summary="Audited reconciliation of shift by accountant")
+def reconcile_cashier_shift(
+    shift_id: int,
+    payload: CashierShiftReconcileRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return TreasuryService.reconcile_cashier_shift(shift_id, payload, current_user)
+
+
+# ==========================================
+# 8. M3.1: FEE WAIVERS & CONCESSIONS (MAKER-CHECKER)
+# ==========================================
+
+@fees_router.post("/waivers", response_model=FeeWaiverResponse, status_code=status.HTTP_201_CREATED, summary="Submit fee waiver request")
+def request_fee_waiver(
+    payload: FeeWaiverRequestCreate,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return TreasuryService.request_fee_waiver(payload, current_user)
+
+
+@fees_router.get("/waivers", response_model=List[FeeWaiverResponse], summary="List fee waiver requests")
+def list_fee_waivers(
+    student_id: Optional[int] = Query(None),
+    invoice_id: Optional[int] = Query(None),
+    status: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    filters = {"student_id": student_id, "invoice_id": invoice_id, "status": status, "limit": limit, "offset": offset}
+    return TreasuryService.list_fee_waivers(filters, current_user)
+
+
+@fees_router.get("/waivers/{waiver_id}", response_model=FeeWaiverResponse, summary="Get waiver request details")
+def get_fee_waiver(
+    waiver_id: int,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return TreasuryService.get_waiver_details(waiver_id, current_user)
+
+
+@fees_router.post("/waivers/{waiver_id}/decision", response_model=FeeWaiverResponse, summary="Rule on fee waiver request (Maker-Checker)")
+def decide_fee_waiver(
+    waiver_id: int,
+    payload: FeeWaiverDecisionRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return TreasuryService.decide_fee_waiver(waiver_id, payload, current_user)
+
+
+# ==========================================
+# 9. M3.1: PAYMENT GATEWAY INTEGRATION
+# ==========================================
+
+@fees_router.post("/gateway/order", response_model=GatewayOrderResponse, status_code=status.HTTP_201_CREATED, summary="Create payment gateway order")
+def create_gateway_order(
+    payload: GatewayOrderCreateRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return TreasuryService.create_gateway_order(payload, current_user)
+
+
+@fees_router.post("/gateway/capture", summary="Verify signature and capture online payment")
+def capture_gateway_payment(
+    payload: GatewayPaymentCaptureRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    return TreasuryService.capture_gateway_payment(payload, current_user)
+

@@ -3472,6 +3472,154 @@ const API = {
         const body = await res.json();
         if (!res.ok) throw new Error(body.detail || "Failed to update investigation.");
         return body;
+    },
+
+    // ==================== M3.1: TREASURY, CHALLANS, CASHIER & GATEWAY ====================
+    async generateBankChallan(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/fees/challans`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to generate bank challan.");
+        return body;
+    },
+
+    async listBankChallans(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const url = `${this.baseUrl}/api/v1/fees/challans${qs ? '?' + qs : ''}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to list bank challans.");
+        return await res.json();
+    },
+
+    async getBankChallan(id) {
+        const res = await this.request(`${this.baseUrl}/api/v1/fees/challans/${id}`, {
+            headers: this.getHeaders()
+        });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to fetch bank challan.");
+        return await res.json();
+    },
+
+    async verifyBankChallan(id, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/fees/challans/${id}/verify`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to verify bank challan.");
+        return body;
+    },
+
+    async openCashierShift(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/fees/cashier/shifts/open`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to open cashier shift.");
+        return body;
+    },
+
+    async listCashierShifts(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const url = `${this.baseUrl}/api/v1/fees/cashier/shifts${qs ? '?' + qs : ''}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to list cashier shifts.");
+        return await res.json();
+    },
+
+    async getCashierShift(id) {
+        const res = await this.request(`${this.baseUrl}/api/v1/fees/cashier/shifts/${id}`, {
+            headers: this.getHeaders()
+        });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to fetch cashier shift.");
+        return await res.json();
+    },
+
+    async closeCashierShift(id, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/fees/cashier/shifts/${id}/close`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to close cashier shift.");
+        return body;
+    },
+
+    async reconcileCashierShift(id, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/fees/cashier/shifts/${id}/reconcile`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to reconcile cashier shift.");
+        return body;
+    },
+
+    async requestFeeWaiver(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/fees/waivers`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to submit fee waiver request.");
+        return body;
+    },
+
+    async listFeeWaivers(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const url = `${this.baseUrl}/api/v1/fees/waivers${qs ? '?' + qs : ''}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to list fee waivers.");
+        return await res.json();
+    },
+
+    async getFeeWaiver(id) {
+        const res = await this.request(`${this.baseUrl}/api/v1/fees/waivers/${id}`, {
+            headers: this.getHeaders()
+        });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to fetch fee waiver.");
+        return await res.json();
+    },
+
+    async decideFeeWaiver(id, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/fees/waivers/${id}/decision`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to record fee waiver decision.");
+        return body;
+    },
+
+    async createGatewayOrder(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/fees/gateway/order`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create gateway order.");
+        return body;
+    },
+
+    async captureGatewayPayment(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/fees/gateway/capture`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to capture gateway payment.");
+        return body;
     }
 };
 

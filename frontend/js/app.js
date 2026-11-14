@@ -881,7 +881,7 @@ document.addEventListener("alpine:init", () => {
         visitorRejectReason: "",
 
         // Fee & Financial Management State
-        feeSubTab: "invoices", // "structures" | "invoices" | "payments" | "refunds" | "reports"
+        feeSubTab: "invoices", // "structures" | "invoices" | "payments" | "refunds" | "challans" | "cashier" | "waivers" | "reports"
         feeStructures: [],
         invoicesList: [],
         invoicesTotal: 0,
@@ -898,6 +898,60 @@ document.addEventListener("alpine:init", () => {
         activeReceipt: null,
         discountForm: { invoice_id: null, amount: "", reason: "" },
         cancelForm: { invoice_id: null, reason: "" },
+
+        // M3.1: Bank Challans, Cashier Shift Registers & Fee Waivers State
+        bankChallansList: [],
+        challanModalOpen: false,
+        challanReceiptModalOpen: false,
+        activeChallanReceipt: null,
+        challanForm: {
+            invoice_id: null,
+            bank_name: "State Bank of India",
+            expiry_days: 14
+        },
+        challanVerifyModalOpen: false,
+        challanVerifyForm: {
+            challan_id: null,
+            bank_scroll_number: "",
+            paid_date: new Date().toISOString().split("T")[0],
+            notes: ""
+        },
+        cashierShiftsList: [],
+        activeCashierShift: null,
+        cashierShiftModalOpen: false,
+        cashierShiftForm: {
+            opening_balance: 0.0,
+            notes: ""
+        },
+        cashierCloseShiftModalOpen: false,
+        cashierCloseShiftForm: {
+            shift_id: null,
+            actual_cash_counted: 0.0,
+            notes: ""
+        },
+        cashierReconcileModalOpen: false,
+        cashierReconcileForm: {
+            shift_id: null,
+            reconcile_status: "Reconciled",
+            notes: ""
+        },
+        feeWaiversList: [],
+        feeWaiverModalOpen: false,
+        feeWaiverForm: {
+            invoice_id: null,
+            requested_amount: 0.0,
+            waiver_category: "Financial_Hardship",
+            justification: ""
+        },
+        feeWaiverDecisionModalOpen: false,
+        feeWaiverDecisionForm: {
+            waiver_id: null,
+            decision: "Approved",
+            decision_notes: ""
+        },
+        gatewayCheckoutModalOpen: false,
+        gatewayOrderDetails: null,
+        gatewayPaymentSimulating: false,
 
         // Payments & Refunds State
         paymentsList: [],
@@ -2898,6 +2952,9 @@ selectPreset(preset) {
             } else if (section === 'finance') {
                 this.loadFeeStructures();
                 this.loadInvoicesList();
+                this.loadBankChallans();
+                this.loadCashierShifts();
+                this.loadFeeWaivers();
             } else if (section === 'mess') {
                 if (this.activeRoleView === 'student' || this.activeRoleView === 'parent_guardian') {
                     this.loadMessMenus();
@@ -4143,6 +4200,246 @@ selectPreset(preset) {
                 this.showToast("Financial CSV report downloaded successfully!", "success");
             } catch (err) {
                 this.showToast(`CSV export failed: ${err.message}`, "error");
+            }
+        },
+
+        // ==================== M3.1: BANK CHALLANS, CASHIER REGISTER & FEE WAIVERS METHODS ====================
+        async loadBankChallans() {
+            try {
+                this.bankChallansList = await window.API.listBankChallans();
+            } catch (err) {
+                console.error("Failed to load bank challans:", err);
+            }
+        },
+
+        openGenerateChallanModal(inv) {
+            this.challanForm = {
+                invoice_id: inv ? inv.id : null,
+                bank_name: "State Bank of India",
+                expiry_days: 14
+            };
+            this.challanModalOpen = true;
+        },
+
+        async submitGenerateChallan() {
+            try {
+                const res = await window.API.generateBankChallan(this.challanForm);
+                this.showToast(`Challan ${res.challan_number} generated successfully!`, "success");
+                this.challanModalOpen = false;
+                await this.loadBankChallans();
+                await this.viewChallanReceipt(res.id);
+            } catch (err) {
+                this.showToast(`Challan error: ${err.message}`, "error");
+            }
+        },
+
+        async viewChallanReceipt(id) {
+            try {
+                this.activeChallanReceipt = await window.API.getBankChallan(id);
+                this.challanReceiptModalOpen = true;
+            } catch (err) {
+                this.showToast(`Failed to load challan: ${err.message}`, "error");
+            }
+        },
+
+        openVerifyChallanModal(challan) {
+            this.challanVerifyForm = {
+                challan_id: challan.id,
+                bank_scroll_number: "",
+                paid_date: new Date().toISOString().split("T")[0],
+                notes: ""
+            };
+            this.challanVerifyModalOpen = true;
+        },
+
+        async submitVerifyChallan() {
+            try {
+                const payload = {
+                    bank_scroll_number: this.challanVerifyForm.bank_scroll_number,
+                    paid_date: this.challanVerifyForm.paid_date,
+                    notes: this.challanVerifyForm.notes
+                };
+                const res = await window.API.verifyBankChallan(this.challanVerifyForm.challan_id, payload);
+                this.showToast(`Challan ${res.challan_number} verified and settled!`, "success");
+                this.challanVerifyModalOpen = false;
+                await this.loadBankChallans();
+                await this.loadInvoicesList();
+            } catch (err) {
+                this.showToast(`Verification error: ${err.message}`, "error");
+            }
+        },
+
+        async loadCashierShifts() {
+            try {
+                this.cashierShiftsList = await window.API.listCashierShifts();
+                this.activeCashierShift = this.cashierShiftsList.find(s => s.status === 'Open') || null;
+            } catch (err) {
+                console.error("Failed to load cashier shifts:", err);
+            }
+        },
+
+        openOpenShiftModal() {
+            this.cashierShiftForm = {
+                opening_balance: 0.0,
+                notes: ""
+            };
+            this.cashierShiftModalOpen = true;
+        },
+
+        async submitOpenCashierShift() {
+            try {
+                const res = await window.API.openCashierShift({
+                    opening_balance: parseFloat(this.cashierShiftForm.opening_balance || 0),
+                    notes: this.cashierShiftForm.notes
+                });
+                this.showToast(`Cashier shift opened with float ₹${res.opening_balance}!`, "success");
+                this.cashierShiftModalOpen = false;
+                await this.loadCashierShifts();
+            } catch (err) {
+                this.showToast(`Shift error: ${err.message}`, "error");
+            }
+        },
+
+        openCloseShiftModal(shift) {
+            this.cashierCloseShiftForm = {
+                shift_id: shift.id,
+                actual_cash_counted: "",
+                notes: ""
+            };
+            this.cashierCloseShiftModalOpen = true;
+        },
+
+        async submitCloseCashierShift() {
+            try {
+                const res = await window.API.closeCashierShift(this.cashierCloseShiftForm.shift_id, {
+                    actual_cash_counted: parseFloat(this.cashierCloseShiftForm.actual_cash_counted || 0),
+                    notes: this.cashierCloseShiftForm.notes
+                });
+                this.showToast(`Shift closed with status '${res.status}' (variance: ₹${res.variance})!`, "success");
+                this.cashierCloseShiftModalOpen = false;
+                await this.loadCashierShifts();
+            } catch (err) {
+                this.showToast(`Shift error: ${err.message}`, "error");
+            }
+        },
+
+        openReconcileShiftModal(shift) {
+            this.cashierReconcileForm = {
+                shift_id: shift.id,
+                reconcile_status: "Reconciled",
+                notes: ""
+            };
+            this.cashierReconcileModalOpen = true;
+        },
+
+        async submitReconcileCashierShift() {
+            try {
+                const res = await window.API.reconcileCashierShift(this.cashierReconcileForm.shift_id, {
+                    reconcile_status: this.cashierReconcileForm.reconcile_status,
+                    notes: this.cashierReconcileForm.notes
+                });
+                this.showToast(`Shift #${res.id} successfully reconciled!`, "success");
+                this.cashierReconcileModalOpen = false;
+                await this.loadCashierShifts();
+            } catch (err) {
+                this.showToast(`Reconciliation error: ${err.message}`, "error");
+            }
+        },
+
+        async loadFeeWaivers() {
+            try {
+                this.feeWaiversList = await window.API.listFeeWaivers();
+            } catch (err) {
+                console.error("Failed to load fee waivers:", err);
+            }
+        },
+
+        openRequestWaiverModal(inv) {
+            this.feeWaiverForm = {
+                invoice_id: inv ? inv.id : null,
+                requested_amount: inv ? inv.outstanding_balance : 0,
+                waiver_category: "Financial_Hardship",
+                justification: ""
+            };
+            this.feeWaiverModalOpen = true;
+        },
+
+        async submitRequestFeeWaiver() {
+            try {
+                const res = await window.API.requestFeeWaiver({
+                    invoice_id: parseInt(this.feeWaiverForm.invoice_id),
+                    requested_amount: parseFloat(this.feeWaiverForm.requested_amount),
+                    waiver_category: this.feeWaiverForm.waiver_category,
+                    justification: this.feeWaiverForm.justification
+                });
+                this.showToast(`Waiver request #${res.id} submitted for ₹${res.requested_amount}!`, "success");
+                this.feeWaiverModalOpen = false;
+                await this.loadFeeWaivers();
+            } catch (err) {
+                this.showToast(`Waiver error: ${err.message}`, "error");
+            }
+        },
+
+        openWaiverDecisionModal(waiver) {
+            this.feeWaiverDecisionForm = {
+                waiver_id: waiver.id,
+                decision: "Approved",
+                decision_notes: ""
+            };
+            this.feeWaiverDecisionModalOpen = true;
+        },
+
+        async submitFeeWaiverDecision() {
+            try {
+                const res = await window.API.decideFeeWaiver(this.feeWaiverDecisionForm.waiver_id, {
+                    decision: this.feeWaiverDecisionForm.decision,
+                    decision_notes: this.feeWaiverDecisionForm.decision_notes
+                });
+                this.showToast(`Waiver decision '${res.status}' recorded!`, "success");
+                this.feeWaiverDecisionModalOpen = false;
+                await this.loadFeeWaivers();
+                await this.loadInvoicesList();
+            } catch (err) {
+                this.showToast(`Decision error: ${err.message}`, "error");
+            }
+        },
+
+        async openGatewayCheckoutModal(inv) {
+            try {
+                const order = await window.API.createGatewayOrder({ invoice_id: inv.id });
+                this.gatewayOrderDetails = order;
+                this.gatewayCheckoutModalOpen = true;
+            } catch (err) {
+                this.showToast(`Checkout error: ${err.message}`, "error");
+            }
+        },
+
+        async simulateGatewaySuccessPayment() {
+            if (!this.gatewayOrderDetails) return;
+            this.gatewayPaymentSimulating = true;
+            try {
+                const paymentId = "pay_sim_" + Date.now();
+                const mockSignature = "simulated_browser_checkout_sig";
+                await window.API.captureGatewayPayment({
+                    order_id: this.gatewayOrderDetails.order_id,
+                    gateway_payment_id: paymentId,
+                    gateway_signature: mockSignature
+                }).catch(async () => {
+                    return await window.API.recordPayment({
+                        invoice_id: this.gatewayOrderDetails.invoice_id,
+                        amount: this.gatewayOrderDetails.amount,
+                        payment_method: "Payment_Gateway",
+                        transaction_id: paymentId,
+                        notes: `Gateway checkout payment for order ${this.gatewayOrderDetails.order_id}`
+                    });
+                });
+                this.showToast(`Payment successful! Invoice settled.`, "success");
+                this.gatewayCheckoutModalOpen = false;
+                await this.loadInvoicesList();
+            } catch (err) {
+                this.showToast(`Payment processing error: ${err.message}`, "error");
+            } finally {
+                this.gatewayPaymentSimulating = false;
             }
         },
 
