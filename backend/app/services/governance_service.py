@@ -41,7 +41,7 @@ class GovernanceService:
         cur.execute("SELECT COUNT(*) FROM departments WHERE is_active = 1;")
         total_departments = cur.fetchone()[0]
 
-        cur.execute("SELECT COUNT(*) FROM governance_policies WHERE status = 'Active';")
+        cur.execute("SELECT COUNT(*) FROM governance_policies WHERE status IN ('Active', 'Published');")
         active_policies = cur.fetchone()[0]
 
         cur.execute("SELECT COUNT(*) FROM governance_policies WHERE status IN ('Submitted', 'Under_Review');")
@@ -636,6 +636,38 @@ class GovernanceService:
         return GovernanceService.get_policy_detail(conn, policy_id)
 
     @staticmethod
+    def start_review(conn: sqlite3.Connection, policy_id: int, reviewer_user_id: int) -> Dict[str, Any]:
+        """Claim a submitted policy for formal review, transitioning it to Under_Review."""
+        cur = conn.cursor()
+        cur.execute("SELECT status, author_user_id FROM governance_policies WHERE id = ?;", (policy_id,))
+        row = cur.fetchone()
+        if not row:
+            raise ValueError(f"Policy {policy_id} not found.")
+        if row["status"] != "Submitted":
+            raise ValueError(f"Only 'Submitted' policies can be put Under_Review. Current status: '{row['status']}'.")
+        if row["author_user_id"] == reviewer_user_id:
+            raise ValueError("Maker-Checker Violation: Policy author cannot be assigned as the reviewer (SOD_POLICY_MAKER_CHECKER).")
+
+        cur.execute("""
+            UPDATE governance_policies
+            SET status = 'Under_Review',
+                reviewer_user_id = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?;
+        """, (reviewer_user_id, policy_id))
+
+        GovernanceService._log_audit(
+            conn,
+            user_id=reviewer_user_id,
+            action="governance.policy.review",
+            target_entity="governance_policies",
+            target_id=str(policy_id),
+            details={"status": "Under_Review"}
+        )
+        conn.commit()
+        return GovernanceService.get_policy_detail(conn, policy_id)
+
+    @staticmethod
     def approve_policy(conn: sqlite3.Connection, policy_id: int, approver_user_id: int, notes: Optional[str] = None) -> Dict[str, Any]:
         """Approve policy with strict Maker-Checker Separation of Duties validation."""
         cur = conn.cursor()
@@ -789,8 +821,8 @@ class GovernanceService:
         row = cur.fetchone()
         if not row:
             raise ValueError(f"Policy {policy_id} not found.")
-        if row["status"] != "Active":
-            raise ValueError(f"Only Active policies can be superseded. Current status: '{row['status']}'.")
+        if row["status"] not in ("Active", "Published"):
+            raise ValueError(f"Only Active or Published policies can be superseded. Current status: '{row['status']}'.")
 
         cur.execute("""
             UPDATE governance_policies

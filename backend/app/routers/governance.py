@@ -330,6 +330,18 @@ def submit_policy(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
+@router.post("/policies/{policy_id}/review", response_model=PolicyDetailResponse, summary="Claim Policy for Formal Review")
+def start_policy_review(
+    policy_id: int,
+    current_user: Dict[str, Any] = Depends(require_any_permission("institution:manage", "settings:manage", "hostel:manage", "hostel:update"))
+):
+    with get_db_connection() as conn:
+        try:
+            return GovernanceService.start_review(conn, policy_id, current_user["id"])
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
 @router.post("/policies/{policy_id}/approve", response_model=PolicyDetailResponse, summary="Approve Policy (Maker-Checker Enforced)")
 def approve_policy(
     policy_id: int,

@@ -673,6 +673,89 @@ class TestM12InstitutionalGovernance(unittest.TestCase):
         # Should cleanly return fallback institution default or 200 without crashing
         self.assertIn(resp.status_code, (200, 404))
 
+    # =========================================================================
+    # TEST 13: COMPREHENSIVE POLICY LIFECYCLE FSM & ALIAS RECONCILIATION
+    # =========================================================================
+
+    def test_13_policy_under_review_and_full_lifecycle_state_machine(self):
+        """Authoritative test of full state machine: Draft -> Submitted -> Under_Review -> Approved -> Active -> Superseded -> Archived, plus Published alias handling."""
+        # 1. Author (warden, id=3) creates draft policy
+        resp = self.client.post("/api/v1/governance/policies", json={
+            "title": "Comprehensive Campus Safety Code 2026",
+            "category": "Emergency_Procedures",
+            "content": "Mandatory safety protocols and fire extinguisher locations for all resident blocks.",
+            "description": "Standardized safety code",
+            "scope_type": "institution",
+            "scope_id": "1",
+            "effective_date": "2026-12-01"
+        }, headers=self.warden_headers)
+        self.assertEqual(resp.status_code, 201)
+        pol_id = resp.json()["id"]
+
+        # 2. Invalid Transition: Draft cannot jump directly to Under_Review (must be Submitted first)
+        resp = self.client.post(f"/api/v1/governance/policies/{pol_id}/review", headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("Only 'Submitted' policies can be put Under_Review", resp.json()["detail"])
+
+        # 3. Submit policy (Draft -> Submitted)
+        resp = self.client.post(f"/api/v1/governance/policies/{pol_id}/submit", headers=self.warden_headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "Submitted")
+
+        # 4. Maker-Checker SoD Violation: Author cannot claim review of their own policy
+        resp = self.client.post(f"/api/v1/governance/policies/{pol_id}/review", headers=self.warden_headers)
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("SOD_POLICY_MAKER_CHECKER", resp.json()["detail"])
+
+        # 5. Independent reviewer claims review (Submitted -> Under_Review)
+        resp = self.client.post(f"/api/v1/governance/policies/{pol_id}/review", headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 200)
+        under_review = resp.json()
+        self.assertEqual(under_review["status"], "Under_Review")
+        self.assertEqual(under_review["reviewer_user_id"], 1)
+
+        # 6. Approver approves from Under_Review (Under_Review -> Approved)
+        resp = self.client.post(f"/api/v1/governance/policies/{pol_id}/approve", json={"notes": "Thoroughly reviewed and approved"}, headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "Approved")
+
+        # 7. Publish policy (Approved -> Active)
+        resp = self.client.post(f"/api/v1/governance/policies/{pol_id}/publish", headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 200)
+        active_pol = resp.json()
+        self.assertEqual(active_pol["status"], "Active")
+        self.assertIsNotNone(active_pol["published_at"])
+
+        # 8. Verify Published alias operational equivalence
+        # If a policy is set to 'Published' in the database (schema alias), summary and supersession handle it identically to 'Active'
+        with get_db_connection() as conn:
+            conn.execute("UPDATE governance_policies SET status = 'Published' WHERE id = ?;", (pol_id,))
+            conn.commit()
+
+        summary_resp = self.client.get("/api/v1/governance/summary", headers=self.superadmin_headers)
+        self.assertEqual(summary_resp.status_code, 200)
+        self.assertGreaterEqual(summary_resp.json()["active_policies"], 1)
+
+        # 9. Create successor policy and supersede the Published/Active policy
+        resp = self.client.post("/api/v1/governance/policies", json={
+            "title": "Comprehensive Campus Safety Code 2027",
+            "category": "Emergency_Procedures",
+            "content": "Successor safety code superseding 2026 version.",
+            "scope_type": "institution",
+            "scope_id": "1"
+        }, headers=self.superadmin_headers)
+        p2_id = resp.json()["id"]
+
+        resp = self.client.post(f"/api/v1/governance/policies/{pol_id}/supersede?superseding_policy_id={p2_id}", headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "Superseded")
+        self.assertEqual(resp.json()["superseded_by_policy_id"], p2_id)
+
+        # 10. Archive policy (Superseded -> Archived)
+        resp = self.client.post(f"/api/v1/governance/policies/{pol_id}/archive", json={"notes": "Historical retirement"}, headers=self.superadmin_headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "Archived")
+
 
 if __name__ == "__main__":
     unittest.main()
