@@ -1635,10 +1635,16 @@ class AuthService:
                             INSERT OR IGNORE INTO guardians (name, phone, email, relationship)
                             VALUES (?, ?, ?, ?);
                         """, (f"{req['first_name']} {req['last_name']}", req["phone"], req["email"], req["relationship"] or "Parent"))
-                        gid = cursor.lastrowid
-                        if not gid:
-                            cursor.execute("SELECT id FROM guardians WHERE (phone = ? AND ? != '') OR (LOWER(email) = ? AND ? != '') LIMIT 1;",
-                                           (req["phone"] or "", req["phone"] or "", (req["email"] or "").lower(), (req["email"] or "").lower()))
+                        cursor.execute("SELECT id FROM guardians WHERE id = ?;", (cursor.lastrowid,))
+                        g_check = cursor.fetchone()
+                        if g_check:
+                            gid = g_check[0]
+                        else:
+                            cursor.execute("""
+                                SELECT id FROM guardians
+                                WHERE (phone = ? AND ? != '') OR (LOWER(email) = ? AND ? != '') OR name = ?
+                                ORDER BY id DESC LIMIT 1;
+                            """, (req["phone"] or "", req["phone"] or "", (req["email"] or "").lower(), (req["email"] or "").lower(), f"{req['first_name']} {req['last_name']}"))
                             g_row = cursor.fetchone()
                             gid = g_row[0] if g_row else None
 

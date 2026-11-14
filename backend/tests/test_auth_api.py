@@ -112,19 +112,25 @@ class TestAuthAPI(unittest.TestCase):
         self.assertEqual(refresh_res.status_code, 401)
 
     def test_roles_directory(self):
-        """Test /roles returns all 12 system roles."""
+        """Test /roles returns all 32 canonical system roles."""
         res = self.client.get("/api/v1/roles")
         self.assertEqual(res.status_code, 200)
         roles = res.json()
-        self.assertGreaterEqual(len(roles), 15)
+        self.assertEqual(len(roles), 32)
         role_names = [r["name"] for r in roles]
-        self.assertIn("hostel_clerk", role_names)
-        self.assertIn("security_supervisor", role_names)
-        self.assertIn("it_admin", role_names)
-        self.assertIn("super_admin", role_names)
-        self.assertIn("warden", role_names)
-        self.assertIn("student", role_names)
-        self.assertIn("security_guard", role_names)
+        expected_roles = [
+            "super_admin", "hostel_admin", "warden", "assistant_warden",
+            "hostel_clerk", "accountant", "admission_officer", "security_supervisor",
+            "security_guard", "it_admin", "student", "parent_guardian",
+            "mess_manager", "maintenance_staff", "auditor", "institutional_admin",
+            "hostel_allotment_officer", "cashier", "cctv_operator", "head_chef",
+            "maintenance_manager", "electrician", "plumber", "carpenter",
+            "housekeeping_staff", "laundry_staff", "medical_officer",
+            "inventory_manager", "procurement_manager", "transport_supervisor",
+            "sports_coordinator", "grievance_officer"
+        ]
+        for r_expected in expected_roles:
+            self.assertIn(r_expected, role_names)
 
     def test_rbac_authorization_super_admin_vs_student(self):
         """Test that /users endpoint is restricted to super_admin and forbidden to student."""

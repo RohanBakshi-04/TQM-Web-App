@@ -281,7 +281,7 @@ def reset_password(dto: ResetPasswordRequest) -> Dict[str, Any]:
 
 @router.get("/roles")
 def list_system_roles() -> List[Dict[str, Any]]:
-    """Return the complete directory of 12 system roles."""
+    """Return the complete directory of all 32 canonical system roles."""
     conn = get_db_connection()
     try:
         cursor = conn.cursor()

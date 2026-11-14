@@ -528,14 +528,26 @@ class AdmissionService:
     def get_admission_stats(conn: sqlite3.Connection) -> Dict[str, Any]:
         """Aggregate statistical summary of admission pipeline."""
         cursor = conn.cursor()
-        total = cursor.execute("SELECT COUNT(*) FROM admission_applications;").fetchone()[0]
-        pending_ver = cursor.execute("SELECT COUNT(*) FROM admission_applications WHERE verification_status = 'Pending';").fetchone()[0]
-        verified = cursor.execute("SELECT COUNT(*) FROM admission_applications WHERE verification_status = 'Verified';").fetchone()[0]
-        approved = cursor.execute("SELECT COUNT(*) FROM admission_applications WHERE decision_status = 'Approved';").fetchone()[0]
-        waitlisted = cursor.execute("SELECT COUNT(*) FROM admission_applications WHERE decision_status = 'Waitlisted';").fetchone()[0]
-        rejected = cursor.execute("SELECT COUNT(*) FROM admission_applications WHERE decision_status = 'Rejected';").fetchone()[0]
-        registered = cursor.execute("SELECT COUNT(*) FROM admission_applications WHERE registered_student_id IS NOT NULL;").fetchone()[0]
-        avg_merit = cursor.execute("SELECT COALESCE(AVG(merit_score), 0.0) FROM admission_applications;").fetchone()[0]
+        agg_row = cursor.execute("""
+            SELECT
+                COUNT(*) as total,
+                COALESCE(SUM(CASE WHEN verification_status = 'Pending' THEN 1 ELSE 0 END), 0) as pending_ver,
+                COALESCE(SUM(CASE WHEN verification_status = 'Verified' THEN 1 ELSE 0 END), 0) as verified,
+                COALESCE(SUM(CASE WHEN decision_status = 'Approved' THEN 1 ELSE 0 END), 0) as approved,
+                COALESCE(SUM(CASE WHEN decision_status = 'Waitlisted' THEN 1 ELSE 0 END), 0) as waitlisted,
+                COALESCE(SUM(CASE WHEN decision_status = 'Rejected' THEN 1 ELSE 0 END), 0) as rejected,
+                COALESCE(SUM(CASE WHEN registered_student_id IS NOT NULL THEN 1 ELSE 0 END), 0) as registered,
+                COALESCE(AVG(merit_score), 0.0) as avg_merit
+            FROM admission_applications;
+        """).fetchone()
+        total = agg_row["total"]
+        pending_ver = agg_row["pending_ver"]
+        verified = agg_row["verified"]
+        approved = agg_row["approved"]
+        waitlisted = agg_row["waitlisted"]
+        rejected = agg_row["rejected"]
+        registered = agg_row["registered"]
+        avg_merit = agg_row["avg_merit"]
 
         cat_rows = cursor.execute("SELECT category, COUNT(*) as cnt FROM admission_applications GROUP BY category;").fetchall()
         category_dist = {r["category"] or "General": r["cnt"] for r in cat_rows}

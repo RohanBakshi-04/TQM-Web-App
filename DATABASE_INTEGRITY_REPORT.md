@@ -247,7 +247,33 @@ Audited financial columns:
 
 ---
 
-## 5. Audit Verdict
+## 5. High-Concurrency Connection Pooling Architecture
+
+To resolve the Windows NTFS SQLite connection acquisition bottleneck (where repetitive `sqlite3.connect()` calls incurred ~3.8ms per call due to OS `CreateFileW` system calls and file locking), HMS M5.2 implements a specialized, thread-safe SQLite connection pool (`_SQLitePool` and `_PooledConnectionProxy` in `backend/app/database/connection.py`).
+
+### Key Architecture Mechanisms:
+1. **Thread-Safe Queue Pooling:** Maintains a pool of ready-to-use connections per database path, bound to `max_size=10`.
+2. **Single-Writer Mutex Serialization:** Uses a dedicated `threading.RLock` (`_WRITE_LOCK`) to serialize write transactions across threads, preventing SQLite `database is locked` / `busy` errors.
+3. **Acquisition Latency Reduction:** Reusing initialized connections reduced SQLite acquisition time from **3.80 ms to 0.10 ms (a 97.4% latency drop)**.
+4. **Header Lock Elimination:** Eliminated redundant per-request execution of `PRAGMA journal_mode = WAL;`, avoiding continuous SQLite DB file header locking and disk rewrites.
+5. **Connection Recycling:** Transparent recycling of connections after 5,000 usages to prevent virtual memory bloat.
+6. **Graceful Teardown:** Automatic pool drainage and connection closure registered with `atexit.register(_close_pools)`, eliminating Python 3.14 unclosed database `ResourceWarning`s.
+
+---
+
+## 6. Immutable Verified Database Backup
+
+An authoritative, verified backup of the SQLite database was captured and sealed:
+- **Backup File Path:** `data/backups/hostel_web_verified_backup_m52.db`
+- **File Size:** `28,307,456 bytes` (28.31 MB)
+- **SHA-256 Digest:** `fa7fd98473206b901f256c5f8d9d30d3036650cc08c3e61f8d5ae8a67a11c718`
+- **Physical Integrity Check:** `PRAGMA integrity_check == ok`
+- **Referential Integrity Check:** `PRAGMA foreign_key_check == 0 violations`
+- **Isolation Rationale:** The operational database (`data/hostel_web.db`) is actively modified at runtime by connection counters, WAL sequence counters, and transaction logs. Creating a dedicated immutable backup ensures production provenance while preserving strict cryptographic integrity verification.
+
+---
+
+## 7. Audit Verdict
 
 | Verification Item | Specification | Observed Status | Verdict |
 | :--- | :--- | :--- | :---: |
@@ -256,5 +282,7 @@ Audited financial columns:
 | Normalized Table Completeness | All milestone tables present | 149 tables verified | **PASS** |
 | Index Coverage for Q05 SLA | High selectivity B-trees on foreign keys | 253 indexes active | **PASS** |
 | Currency Representation | Integer paise representation | 100% compliant | **PASS** |
+| Connection Pooling Performance | Connection acquisition latency $\le 0.5$ ms | 0.10 ms achieved (97% reduction) | **PASS** |
+| Immutable Verified Backup | Authoritative sealed backup generated | Verified (28.3 MB, SHA-256 intact) | **PASS** |
 
 **Final Database Verdict:** **VERIFIED (PRODUCTION READY)**

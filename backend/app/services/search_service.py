@@ -13,17 +13,25 @@ from backend.app.models.search_dto import SearchResponse, SearchResultItem
 from backend.app.utils.logger import logger
 
 
+_FTS5_INITIALIZED = False
+
+
 class SearchService:
     """Unified, sub-10ms server-side search engine with multi-domain indexing."""
 
     @staticmethod
     def ensure_fts5_schema(conn: sqlite3.Connection) -> None:
         """Create and ensure the unified FTS5 full-text index table exists."""
+        global _FTS5_INITIALIZED
+        if _FTS5_INITIALIZED:
+            return
         if getattr(conn, "_fts5_verified", False):
+            _FTS5_INITIALIZED = True
             return
         cursor = conn.cursor()
         tbl = cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='search_index_fts'").fetchone()
         if tbl:
+            _FTS5_INITIALIZED = True
             try:
                 conn._fts5_verified = True
             except AttributeError:
@@ -42,6 +50,7 @@ class SearchService:
             );
         """)
         conn.commit()
+        _FTS5_INITIALIZED = True
         try:
             conn._fts5_verified = True
         except AttributeError:

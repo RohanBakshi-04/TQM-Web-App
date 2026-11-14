@@ -21,6 +21,16 @@ from backend.app.services.security import decode_access_token
 security = HTTPBearer(auto_error=False)
 
 
+_ROLE_META_CACHE: Dict[str, Tuple[str, str]] = {}
+_ROLE_PERM_CACHE: Dict[str, Set[str]] = {}
+
+
+def invalidate_role_cache():
+    """Clear in-memory role metadata and permission cache."""
+    _ROLE_META_CACHE.clear()
+    _ROLE_PERM_CACHE.clear()
+
+
 def get_current_user(
     request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)
@@ -106,22 +116,30 @@ def get_current_user(
             active_role = roles[0] if roles else "student"
 
         # Resolve role metadata (code, category)
-        cursor.execute("SELECT code, stakeholder_category FROM roles WHERE name = ?;", (active_role,))
-        role_meta_row = cursor.fetchone()
-        role_code = (role_meta_row["code"] if (role_meta_row and role_meta_row["code"])
-                     else ROLE_METADATA.get(active_role, {}).get("code", active_role.upper()))
-        role_cat = (role_meta_row["stakeholder_category"] if (role_meta_row and role_meta_row["stakeholder_category"])
-                    else ROLE_METADATA.get(active_role, {}).get("category", "Operational / Student Life"))
+        if active_role in _ROLE_META_CACHE:
+            role_code, role_cat = _ROLE_META_CACHE[active_role]
+        else:
+            cursor.execute("SELECT code, stakeholder_category FROM roles WHERE name = ?;", (active_role,))
+            role_meta_row = cursor.fetchone()
+            role_code = (role_meta_row["code"] if (role_meta_row and role_meta_row["code"])
+                         else ROLE_METADATA.get(active_role, {}).get("code", active_role.upper()))
+            role_cat = (role_meta_row["stakeholder_category"] if (role_meta_row and role_meta_row["stakeholder_category"])
+                        else ROLE_METADATA.get(active_role, {}).get("category", "Operational / Student Life"))
+            _ROLE_META_CACHE[active_role] = (role_code, role_cat)
 
         # Resolve permissions granted strictly by the ACTIVE role
-        cursor.execute("""
-            SELECT DISTINCT p.name
-            FROM permissions p
-            JOIN role_permissions rp ON p.id = rp.permission_id
-            JOIN roles r ON rp.role_id = r.id
-            WHERE r.name = ?;
-        """, (active_role,))
-        permissions = {row[0] for row in cursor.fetchall()}
+        if active_role in _ROLE_PERM_CACHE:
+            permissions = _ROLE_PERM_CACHE[active_role]
+        else:
+            cursor.execute("""
+                SELECT DISTINCT p.name
+                FROM permissions p
+                JOIN role_permissions rp ON p.id = rp.permission_id
+                JOIN roles r ON rp.role_id = r.id
+                WHERE r.name = ?;
+            """, (active_role,))
+            permissions = {row[0] for row in cursor.fetchall()}
+            _ROLE_PERM_CACHE[active_role] = permissions
 
         # Resolve student_id if linked to a student profile
         resolved_student_id = None

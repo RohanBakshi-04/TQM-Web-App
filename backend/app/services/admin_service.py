@@ -568,6 +568,11 @@ class AdminService:
             conn.commit()
 
         cache_service.invalidate_by_tag("rbac")
+        try:
+            from backend.app.services.auth_dependencies import invalidate_role_cache
+            invalidate_role_cache()
+        except Exception:
+            pass
         return [r for r in cls.get_roles() if r.id == role_id][0]
 
     @classmethod
@@ -600,6 +605,11 @@ class AdminService:
             conn.commit()
 
         cache_service.invalidate_by_tag("rbac")
+        try:
+            from backend.app.services.auth_dependencies import invalidate_role_cache
+            invalidate_role_cache()
+        except Exception:
+            pass
         return {"status": "success", "message": f"Role '{role['name']}' deleted successfully."}
 
     @classmethod
@@ -676,6 +686,11 @@ class AdminService:
             conn.commit()
 
         cache_service.invalidate_by_tag("rbac")
+        try:
+            from backend.app.services.auth_dependencies import invalidate_role_cache
+            invalidate_role_cache()
+        except Exception:
+            pass
         return [r for r in cls.get_roles() if r.id == role_id][0]
 
     # ==================== 4. AUDIT LOGS ====================
