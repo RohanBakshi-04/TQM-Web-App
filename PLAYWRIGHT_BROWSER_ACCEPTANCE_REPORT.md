@@ -16,7 +16,7 @@ The Playwright browser acceptance suite was executed in **real headless Chromium
 - **Passed:** 19 (100%)
 - **Failed:** 0
 - **Skipped:** 0
-- **Total Execution Time:** 111.212 seconds
+- **Total Execution Time:** 129.616 seconds (Ran 19 tests in 128.488s, Total: 129.616s)
 - **Browser Engine:** Chromium (Headless)
 - **Exit Code:** 0
 
