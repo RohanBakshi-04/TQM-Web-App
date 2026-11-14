@@ -1,0 +1,162 @@
+2026-11-14 06:32:55 [INFO] hms_app: Configuring SQLite v3.50.4 (journal_mode=DELETE, foreign_keys=OFF)
+2026-11-14 06:32:55 [INFO] hms_app: Applying Migration 001_initial_schema (39 tables & initial indexes)...
+2026-11-14 06:32:56 [INFO] hms_app: All 39 database tables initialized successfully.
+2026-11-14 06:32:56 [WARNING] hms_app: Skipping index creation for CREATE INDEX IF NOT EXISTS idx_visitors_hostel ON visitor_logs(hostel_id);: no such column: hostel_id
+2026-11-14 06:32:56 [INFO] hms_app: Created 45 initial database indexes.
+2026-11-14 06:32:56 [INFO] hms_app: Migration 001_initial_schema applied successfully.
+2026-11-14 06:32:56 [INFO] hms_app: Applying Migration 002_auth_tables (refresh_tokens, password_resets, login_history)...
+2026-11-14 06:32:56 [INFO] hms_app: Migration 002_auth_tables applied successfully.
+2026-11-14 06:32:56 [INFO] hms_app: Applying Migration 003_poka_yoke_allocation_tables (Poka-Yoke constraints, transfers, lifecycle)...
+2026-11-14 06:32:56 [INFO] hms_app: Migration 003_poka_yoke_allocation_tables applied successfully.
+2026-11-14 06:32:56 [INFO] hms_app: Applying Migration 004_q05_search_and_indexes (B-Tree composite indexes & FTS5 search engine)...
+2026-11-14 06:32:56 [INFO] hms_app: Migration 004_q05_search_and_indexes applied successfully.
+2026-11-14 06:32:56 [INFO] hms_app: Applying Migration 005_complaints_and_maintenance_workflow (rebuilding complaints & maintenance schemas)...
+2026-11-14 06:32:56 [INFO] hms_app: Migration 005_complaints_and_maintenance_workflow applied successfully.
+2026-11-14 06:32:56 [INFO] hms_app: Applying Migration 006_attendance_leave_visitor_enhancements...
+2026-11-14 06:32:56 [INFO] hms_app: Migration 006_attendance_leave_visitor_enhancements applied successfully.
+2026-11-14 06:32:56 [INFO] hms_app: Applying Migration 007_fee_and_financial_enhancements...
+2026-11-14 06:32:56 [INFO] hms_app: Migration 007_fee_and_financial_enhancements applied successfully.
+2026-11-14 06:32:56 [INFO] hms_app: Applying Migration 008_mess_and_inventory_enhancements...
+2026-11-14 06:32:56 [INFO] hms_app: Migration 008_mess_and_inventory_enhancements applied successfully.
+2026-11-14 06:32:56 [INFO] hms_app: Applying Migration 009_notifications_announcements_and_admin_enhancements...
+2026-11-14 06:32:56 [INFO] hms_app: Migration 009_notifications_announcements_and_admin_enhancements applied successfully.
+2026-11-14 06:32:56 [INFO] hms_app: Applying Migration 010_registration_approval_workflow...
+2026-11-14 06:32:56 [INFO] hms_app: Migration 010_registration_approval_workflow applied successfully.
+2026-11-14 06:32:56 [INFO] hms_app: Applying Migration 011_staff_ids_and_unique_identifiers...
+2026-11-14 06:32:56 [INFO] hms_app: Migration 011_staff_ids_and_unique_identifiers applied successfully.
+2026-11-14 06:32:56 [INFO] hms_app: Applying Migration 012_gender_support_for_users_and_registrations...
+2026-11-14 06:32:56 [INFO] hms_app: Migration 012_gender_support_for_users_and_registrations applied successfully.
+2026-11-14 06:32:56 [INFO] hms_app: Applying Migration 013_hostel_warden_allocation_and_girls_single_hostel...
+2026-11-14 06:32:56 [INFO] hms_app: Migration 013_hostel_warden_allocation_and_girls_single_hostel applied successfully.
+2026-11-14 06:32:56 [INFO] hms_app: Applying Migration 014_monetary_paise_migration (authoritative integer paise storage)...
+2026-11-14 06:32:56 [INFO] hms_app: Migration 014_monetary_paise_migration applied successfully.
+2026-11-14 06:32:56 [INFO] hms_app: Applying Migration 015_enforce_referential_integrity_and_clean_orphans...
+2026-11-14 06:32:56 [INFO] hms_app: Migration 015_enforce_referential_integrity_and_clean_orphans applied successfully.
+2026-11-14 06:32:56 [INFO] hms_app: Applying Migration 016_reconcile_archival_and_operational_records...
+2026-11-14 06:32:57 [INFO] hms_app: Migration 016_reconcile_archival_and_operational_records applied successfully.
+2026-11-14 06:32:57 [INFO] hms_app: Applying Migration 017_second_pass_remediation_and_profile_tables...
+2026-11-14 06:32:57 [INFO] hms_app: Migration 017_second_pass_remediation_and_profile_tables applied successfully.
+2026-11-14 06:32:57 [INFO] hms_app: Applying Migration 018_multi_ward_parent_relationship_and_approvals...
+2026-11-14 06:32:57 [INFO] hms_app: Migration 018_multi_ward_parent_relationship_and_approvals applied successfully.
+2026-11-14 06:32:57 [INFO] hms_app: Applying Migration 019_notification_deliveries_and_leases...
+2026-11-14 06:32:57 [INFO] hms_app: Migration 019_notification_deliveries_and_leases applied successfully.
+2026-11-14 06:32:57 [INFO] hms_app: Applying Migration 020_enterprise_rbac_and_10_stakeholders...
+2026-11-14 06:32:57 [INFO] hms_app: Migration 020_enterprise_rbac_and_10_stakeholders applied successfully.
+2026-11-14 06:32:57 [INFO] hms_app: Applying Migration 021_enterprise_28_dashboards_and_departments...
+2026-11-14 06:32:57 [INFO] hms_app: Migration 021_enterprise_28_dashboards_and_departments applied successfully.
+2026-11-14 06:32:57 [INFO] hms_app: Applying Migration 022_sa02_institution_campus_hostel_management...
+2026-11-14 06:32:57 [INFO] hms_app: Migration 022_sa02_institution_campus_hostel_management applied successfully.
+2026-11-14 06:32:57 [INFO] hms_app: Applying Migration 023_sa03_sa04_department_management_and_operations...
+2026-11-14 06:32:57 [INFO] hms_app: Migration 023_sa03_sa04_department_management_and_operations applied successfully.
+2026-11-14 06:32:57 [INFO] hms_app: Applying Migration 024_m11_complete_rbac_and_identity...
+2026-11-14 06:32:57 [INFO] hms_app: Migration 024_m11_complete_rbac_and_identity applied successfully.
+2026-11-14 06:32:57 [INFO] hms_app: Applying Migration 025_m12_institutional_governance_and_administration...
+2026-11-14 06:32:57 [INFO] hms_app: Migration 025_m12_institutional_governance_and_administration applied successfully.
+2026-11-14 06:32:57 [INFO] hms_app: Beginning database demonstration data seeding...
+2026-11-14 06:32:57 [INFO] hms_app: Seeded 32 roles and 760 role-permission mappings.
+2026-11-14 06:32:57 [INFO] hms_app: Database seeded with 15 demo users across all 12 roles.
+2026-11-14 06:32:57 [INFO] hms_app: FTS5 Search Index successfully indexed 35 entities.
+2026-11-14 06:32:57 [INFO] hms_app: Database schema and data initialized successfully.
+2026-11-14 06:32:57 [INFO] hms_app: Starting Hostel Management System Web App in development mode...
+2026-11-14 06:32:57 [INFO] hms_app: Configuring SQLite v3.50.4 (journal_mode=WAL, foreign_keys=ON)
+2026-11-14 06:32:57 [INFO] hms_app: Database already seeded. Skipping seeder execution.
+2026-11-14 06:32:57 [INFO] hms_app: FTS5 Search Index successfully indexed 35 entities.
+2026-11-14 06:32:57 [INFO] hms_app: Database schema and data initialized successfully.
+2026-11-14 06:32:57 [INFO] hms_app: Pre-warmed in-memory dashboard cache and integrity monitor successfully.
+2026-11-14 06:32:57 [INFO] hms_app: Application startup sequence completed successfully.
+2026-11-14 06:32:57 [INFO] hms_app: Visitor curfew monitor background task started.
+2026-11-14 06:32:57 [WARNING] hms_app: Visitor curfew monitor detected and updated 1 overdue visitors.
+2026-11-14 06:32:57 [INFO] hms_app: Curfew monitor updated 1 overdue visitors.
+test_01_desktop_viewport_and_all_15_stakeholder_logins (backend.tests.test_browser_acceptance.TestBrowserAcceptance.test_01_desktop_viewport_and_all_15_stakeholder_logins)
+Test Desktop (1440x900): verify landing, invalid credentials rejection, and successful logins for all 15 roles. ... ok
+test_02_tablet_viewport_responsiveness (backend.tests.test_browser_acceptance.TestBrowserAcceptance.test_02_tablet_viewport_responsiveness)
+Test Tablet (768x1024): verify responsive layout and navigation on intermediate screen sizes. ... ok
+test_03_mobile_viewport_responsiveness (backend.tests.test_browser_acceptance.TestBrowserAcceptance.test_03_mobile_viewport_responsiveness)
+Test Mobile (390x844): verify mobile viewport, touch layout, and no horizontal overflow. ... ok
+test_04_fast_search_modal_interaction (backend.tests.test_browser_acceptance.TestBrowserAcceptance.test_04_fast_search_modal_interaction)
+Test Fast Search Modal: verify modal trigger (Ctrl+K or button) and instant search results. ... ok
+test_05_theme_dark_mode_toggle (backend.tests.test_browser_acceptance.TestBrowserAcceptance.test_05_theme_dark_mode_toggle)
+Test Theme Toggle: verify clicking dark mode toggle toggles 'dark' class on HTML root. ... ok
+test_06_super_admin_executive_dashboard_all_13_sections (backend.tests.test_browser_acceptance.TestBrowserAcceptance.test_06_super_admin_executive_dashboard_all_13_sections)
+Test SA-01 Executive Overview: Validate all 13 sections A-M on Desktop, Tablet, and Mobile viewports. ... ok
+test_07_database_integrity_error_surfacing_in_browser (backend.tests.test_browser_acceptance.TestBrowserAcceptance.test_07_database_integrity_error_surfacing_in_browser)
+Verify errors during manual scan are surfaced in the UI instead of presented as successful scans. ... ok
+test_08_sa02_infrastructure_command_center_and_subtabs (backend.tests.test_browser_acceptance.TestBrowserAcceptance.test_08_sa02_infrastructure_command_center_and_subtabs)
+Test SA-02 Enterprise Infrastructure Command Center & sub-tabs in browser. ... ok
+test_09_sa03_sa04_department_command_center_and_subtabs (backend.tests.test_browser_acceptance.TestBrowserAcceptance.test_09_sa03_sa04_department_command_center_and_subtabs)
+Test SA-03 & SA-04 Department Management & Operations in real browser. ... ok
+test_10_m11_rbac_and_identity_management (backend.tests.test_browser_acceptance.TestBrowserAcceptance.test_10_m11_rbac_and_identity_management)
+Test M1.1 RBAC, User Lifecycle, Roles & Permissions in real browser. ... C:\Users\nrgam\AppData\Roaming\Python\Python314\site-packages\pydantic\main.py:240: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x00000144901AD120>
+  def __init__(self, /, **data: Any) -> None:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+C:\Users\nrgam\AppData\Roaming\Python\Python314\site-packages\pydantic\main.py:240: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x00000144901AF880>
+  def __init__(self, /, **data: Any) -> None:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+C:\Users\nrgam\AppData\Roaming\Python\Python314\site-packages\pydantic\main.py:240: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x00000144901AD8A0>
+  def __init__(self, /, **data: Any) -> None:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_11_m12_governance_and_administration (backend.tests.test_browser_acceptance.TestBrowserAcceptance.test_11_m12_governance_and_administration)
+Verify M1.2 Institutional Governance & Administrative Management console in browser. ... ok
+
+--- BROWSER VERIFICATION: DESKTOP (1440x900) ALL 13 SECTIONS ---
+[PASS] Desktop #sa01-section-a: Section A: Executive Header & Metadata - Rendered and visible
+[PASS] Desktop #sa01-section-b: Section B: Institutional Overview (10 Entities) - Rendered and visible
+[PASS] Desktop #sa01-section-c: Section C: Critical KPI Grid (4 Domains) - Rendered and visible
+[PASS] Desktop #sa01-section-d: Section D: Operational Performance & SLA - Rendered and visible
+[PASS] Desktop #sa01-section-e: Section E: Institutional Financial Overview - Rendered and visible
+[PASS] Desktop #sa01-section-f: Section F: Admissions Intake & Branch Distribution - Rendered and visible
+[PASS] Desktop #sa01-section-g: Section G: Infrastructure Hierarchy & Live Occupancy - Rendered and visible
+[PASS] Desktop #sa01-section-h: Section H: Workforce & 17 Departments Overview - Rendered and visible
+[PASS] Desktop #sa01-section-i: Section I: Institutional Operational Visualizer (SVG Charts) - Rendered and visible
+[PASS] Desktop #sa01-section-j: Section J: Live Transaction Activity Trail - Rendered and visible
+[PASS] Desktop #sa01-section-k: Section K: Real-Time Critical Incident & Security Alert Center - Rendered and visible
+[PASS] Desktop #sa01-section-l: Section L: Executive Quick Actions & Navigation Shortcuts - Rendered and visible
+[PASS] Desktop #sa01-section-m: Section M: Institutional Infrastructure & System Health Telemetry - Rendered and visible
+[PASS] Desktop: Manual integrity scan HTTP 200, schema verified, and button re-enabled
+
+--- BROWSER VERIFICATION: TABLET (768x1024) ALL 13 SECTIONS ---
+[PASS] Tablet #sa01-section-a: Section A: Executive Header & Metadata - Rendered and visible
+[PASS] Tablet #sa01-section-b: Section B: Institutional Overview (10 Entities) - Rendered and visible
+[PASS] Tablet #sa01-section-c: Section C: Critical KPI Grid (4 Domains) - Rendered and visible
+[PASS] Tablet #sa01-section-d: Section D: Operational Performance & SLA - Rendered and visible
+[PASS] Tablet #sa01-section-e: Section E: Institutional Financial Overview - Rendered and visible
+[PASS] Tablet #sa01-section-f: Section F: Admissions Intake & Branch Distribution - Rendered and visible
+[PASS] Tablet #sa01-section-g: Section G: Infrastructure Hierarchy & Live Occupancy - Rendered and visible
+[PASS] Tablet #sa01-section-h: Section H: Workforce & 17 Departments Overview - Rendered and visible
+[PASS] Tablet #sa01-section-i: Section I: Institutional Operational Visualizer (SVG Charts) - Rendered and visible
+[PASS] Tablet #sa01-section-j: Section J: Live Transaction Activity Trail - Rendered and visible
+[PASS] Tablet #sa01-section-k: Section K: Real-Time Critical Incident & Security Alert Center - Rendered and visible
+[PASS] Tablet #sa01-section-l: Section L: Executive Quick Actions & Navigation Shortcuts - Rendered and visible
+[PASS] Tablet #sa01-section-m: Section M: Institutional Infrastructure & System Health Telemetry - Rendered and visible
+[PASS] Tablet: Manual integrity scan HTTP 200, schema verified, and button re-enabled
+
+--- BROWSER VERIFICATION: MOBILE (390x844) ALL 13 SECTIONS ---
+[PASS] Mobile #sa01-section-a: Section A: Executive Header & Metadata - Rendered and visible
+[PASS] Mobile #sa01-section-b: Section B: Institutional Overview (10 Entities) - Rendered and visible
+[PASS] Mobile #sa01-section-c: Section C: Critical KPI Grid (4 Domains) - Rendered and visible
+[PASS] Mobile #sa01-section-d: Section D: Operational Performance & SLA - Rendered and visible
+[PASS] Mobile #sa01-section-e: Section E: Institutional Financial Overview - Rendered and visible
+[PASS] Mobile #sa01-section-f: Section F: Admissions Intake & Branch Distribution - Rendered and visible
+[PASS] Mobile #sa01-section-g: Section G: Infrastructure Hierarchy & Live Occupancy - Rendered and visible
+[PASS] Mobile #sa01-section-h: Section H: Workforce & 17 Departments Overview - Rendered and visible
+[PASS] Mobile #sa01-section-i: Section I: Institutional Operational Visualizer (SVG Charts) - Rendered and visible
+[PASS] Mobile #sa01-section-j: Section J: Live Transaction Activity Trail - Rendered and visible
+[PASS] Mobile #sa01-section-k: Section K: Real-Time Critical Incident & Security Alert Center - Rendered and visible
+[PASS] Mobile #sa01-section-l: Section L: Executive Quick Actions & Navigation Shortcuts - Rendered and visible
+[PASS] Mobile #sa01-section-m: Section M: Institutional Infrastructure & System Health Telemetry - Rendered and visible
+[PASS] Mobile: Manual integrity scan HTTP 200, schema verified, and button re-enabled
+[PASS] Browser Acceptance: Diagnostic error correctly surfaced in UI alert banner
+
+[DIAGNOSTICS] {'activeSection': 'admin', 'adminTab': 'infrastructure', 'infraLoading': False, 'infraDivExists': True, 'infraDivDisplay': 'block', 'infraInstitution': {'id': 1, 'name': 'University Campus of Excellence', 'code': 'UCE-01', 'legal_name': 'University Campus of Excellence Trust', 'established_year': 1985, 'affiliation': 'State Technical University', 'website': 'https://uce.edu.in', 'contact_email': 'admin@uce.edu.in', 'contact_phone': '+91-11-23456789', 'address': 'Institutional Area, Knowledge Park', 'city': 'New Delhi', 'state': 'Delhi', 'country': 'India', 'postal_code': '110001', 'logo_url': None, 'timezone': 'Asia/Kolkata', 'academic_year_start': '07-01', 'academic_year_end': '06-30', 'currency': 'INR', 'is_active': 1, 'created_at': '2026-11-14 01:02:57', 'updated_at': '2026-11-14 01:02:57', 'total_campuses': 4, 'total_hostels': 3, 'total_capacity': 39, 'total_occupancy': 2}}
+[PASS] Browser Acceptance: SA-02 Infrastructure Command Center fully verified across subtabs
+[PASS] Browser Acceptance: SA-03 & SA-04 Department Command Center fully verified in browser across 8 functional subtabs
+[PASS] Browser Acceptance: M1.1 RBAC, User Lifecycle & Permissions verified in browser
+[PASS] Browser Acceptance: M1.2 Institutional Governance & Policies verified in browser
+2026-11-14 06:36:02 [INFO] hms_app: Curfew monitor background task cancelled during sleep.
+2026-11-14 06:36:02 [INFO] hms_app: Application shutdown sequence completed successfully.
+
+----------------------------------------------------------------------
+Ran 11 tests in 186.086s
+
+OK
