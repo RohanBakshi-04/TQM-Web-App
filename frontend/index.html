@@ -419,6 +419,324 @@
         </div>
     </div>
 
+    <!-- M2.1 ADMISSION VERIFICATION MODAL -->
+    <div x-show="admissionVerifyModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
+         @click.self="admissionVerifyModalOpen = false">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <div class="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-600 flex items-center justify-center text-sm">
+                        <i class="fa-solid fa-stamp"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-base">Verify Applicant Documents</h3>
+                        <p class="text-[11px] text-slate-400 font-mono" x-text="admissionVerifyForm.applicant_name"></p>
+                    </div>
+                </div>
+                <button @click="admissionVerifyModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <form @submit.prevent="submitVerifyAdmission" class="space-y-4 text-xs">
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Verification Status</label>
+                    <select x-model="admissionVerifyForm.verification_status" required
+                            class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                        <option value="Verified">Verified - All Documents Valid</option>
+                        <option value="Rejected">Rejected - Discrepancy or Forged</option>
+                        <option value="Exempted">Exempted - Special Executive Waiver</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Verification Notes</label>
+                    <textarea x-model="admissionVerifyForm.verification_notes" rows="3" placeholder="Enter details of inspected identity proof, marksheets, medical certificate..."
+                              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"></textarea>
+                </div>
+                <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <button type="button" @click="admissionVerifyModalOpen = false"
+                            class="px-4 py-2 rounded-xl font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+                    <button type="submit"
+                            class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold transition shadow-md">Submit Verification</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- M2.1 ADMISSION DECISION MODAL (MAKER-CHECKER) -->
+    <div x-show="admissionDecisionModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
+         @click.self="admissionDecisionModalOpen = false">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <div class="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-950 text-purple-600 flex items-center justify-center text-sm">
+                        <i class="fa-solid fa-gavel"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-base">Admission Decision Authority</h3>
+                        <p class="text-[11px] text-slate-400 font-mono" x-text="admissionDecisionForm.applicant_name + ' • Merit: ' + admissionDecisionForm.merit_score + '%'"></p>
+                    </div>
+                </div>
+                <button @click="admissionDecisionModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <form @submit.prevent="submitDecisionAdmission" class="space-y-4 text-xs">
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Decision Status</label>
+                    <select x-model="admissionDecisionForm.decision_status" required
+                            class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                        <option value="Approved">Approved - Qualified for Hostel Onboarding</option>
+                        <option value="Waitlisted">Waitlisted - Subject to Next Merit Cutoff</option>
+                        <option value="Rejected">Rejected - Ineligible or Capacity Exhausted</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Decision Remarks</label>
+                    <textarea x-model="admissionDecisionForm.remarks" rows="3" placeholder="Enter justification, cutoff score references, or instructions for offer letter..."
+                              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"></textarea>
+                </div>
+                <div class="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] text-amber-800 dark:text-amber-300">
+                    <i class="fa-solid fa-shield-halved mr-1"></i> SoD Rule Active: Maker cannot approve. Decision must be rendered by authorized Admission Officer.
+                </div>
+                <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <button type="button" @click="admissionDecisionModalOpen = false"
+                            class="px-4 py-2 rounded-xl font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+                    <button type="submit"
+                            class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold transition shadow-md">Confirm Decision</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- M2.1 ROOM HANDOVER INSPECTION MODAL -->
+    <div x-show="handoverModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
+         @click.self="handoverModalOpen = false">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-lg w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <div class="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center text-sm">
+                        <i class="fa-solid fa-clipboard-check"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-base">Room Inventory Inspection Checklist</h3>
+                        <p class="text-[11px] text-slate-400" x-text="handoverForm.handover_type === 'check_in' ? 'Check-in Asset Receipt Verification' : 'Check-out Clearance & Damage Assessment'"></p>
+                    </div>
+                </div>
+                <button @click="handoverModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <form @submit.prevent="submitHandover" class="space-y-4 text-xs">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Handover Stage</label>
+                        <select x-model="handoverForm.handover_type" required
+                                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                            <option value="check_in">Check-in (Arrival)</option>
+                            <option value="check_out">Check-out (Departure)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Cleanliness Rating (1-5)</label>
+                        <select x-model.number="handoverForm.cleanliness_score" required
+                                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                            <option value="5">5 - Spotless & Pristine</option>
+                            <option value="4">4 - Clean & Satisfactory</option>
+                            <option value="3">3 - Moderate / Normal Wear</option>
+                            <option value="2">2 - Needs Deep Cleaning</option>
+                            <option value="1">1 - Deficient / Dirty</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Assets Inspected</label>
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-1.5 text-[11px]">
+                        <div class="flex items-center justify-between text-slate-700 dark:text-slate-300">
+                            <span><i class="fa-solid fa-check text-emerald-600 mr-1.5"></i> Bed Frame & Mattress</span>
+                            <span class="font-bold text-emerald-600">Inspected</span>
+                        </div>
+                        <div class="flex items-center justify-between text-slate-700 dark:text-slate-300">
+                            <span><i class="fa-solid fa-check text-emerald-600 mr-1.5"></i> Study Table & Ergonomic Chair</span>
+                            <span class="font-bold text-emerald-600">Inspected</span>
+                        </div>
+                        <div class="flex items-center justify-between text-slate-700 dark:text-slate-300">
+                            <span><i class="fa-solid fa-check text-emerald-600 mr-1.5"></i> Wardrobe & Cupboard Keys</span>
+                            <span class="font-bold text-emerald-600">Verified</span>
+                        </div>
+                        <div class="flex items-center justify-between text-slate-700 dark:text-slate-300">
+                            <span><i class="fa-solid fa-check text-emerald-600 mr-1.5"></i> Electrical Fixtures (Lights, Fan, Sockets)</span>
+                            <span class="font-bold text-emerald-600">Operational</span>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Damages / Wear Notes</label>
+                    <textarea x-model="handoverForm.damages_notes" rows="2" placeholder="Record any pre-existing scratches, damaged fittings, or missing items..."
+                              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"></textarea>
+                </div>
+                <div class="flex items-center justify-between">
+                    <label class="flex items-center space-x-2 cursor-pointer">
+                        <input type="checkbox" x-model="handoverForm.acknowledged_by_student" class="rounded text-brand-600">
+                        <span class="text-slate-700 dark:text-slate-300 font-semibold">Student resident acknowledges inspection</span>
+                    </label>
+                </div>
+                <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <button type="button" @click="handoverModalOpen = false"
+                            class="px-4 py-2 rounded-xl font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+                    <button type="submit"
+                            class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition shadow-md">Save Inspection Checklist</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- M2.1 STUDENT 360 DOSSIER & CERTIFICATE MODAL -->
+    <div x-show="studentDossierModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
+         @click.self="studentDossierModalOpen = false">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-3xl w-full p-6 space-y-4 max-h-[88vh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 flex-shrink-0">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-2xl bg-brand-100 dark:bg-brand-950 text-brand-600 flex items-center justify-center text-lg font-black">
+                        <i class="fa-solid fa-address-card"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-black text-slate-900 dark:text-white text-base">360° Comprehensive Student Dossier</h3>
+                        <p class="text-[11px] text-slate-400" x-text="studentDossier ? (studentDossier.student_profile.first_name + ' ' + studentDossier.student_profile.last_name + ' (' + studentDossier.student_profile.student_id + ')') : 'Loading...'"></p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <button type="button" @click="openIssueLetterModal(studentDossier.student_profile.id)"
+                            class="px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs transition shadow-xs flex items-center space-x-1">
+                        <i class="fa-solid fa-file-circle-plus"></i>
+                        <span>Issue Certificate</span>
+                    </button>
+                    <button @click="studentDossierModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                        <i class="fa-solid fa-xmark text-sm"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto space-y-4 pr-1 text-xs" x-show="studentDossier">
+                <!-- Personal & Guardian Info -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+                    <div>
+                        <div class="text-[10px] uppercase font-bold text-slate-400">Program & Cohort</div>
+                        <div class="font-bold text-slate-800 dark:text-slate-200 mt-0.5" x-text="studentDossier?.student_profile?.branch + ' • Year ' + studentDossier?.student_profile?.academic_year"></div>
+                        <div class="text-[10px] text-slate-400" x-text="'Semester: ' + studentDossier?.student_profile?.semester"></div>
+                    </div>
+                    <div>
+                        <div class="text-[10px] uppercase font-bold text-slate-400">Contact Details</div>
+                        <div class="font-bold text-slate-800 dark:text-slate-200 mt-0.5" x-text="studentDossier?.student_profile?.email"></div>
+                        <div class="text-[10px] text-slate-400" x-text="'Phone: ' + studentDossier?.student_profile?.phone"></div>
+                    </div>
+                    <div>
+                        <div class="text-[10px] uppercase font-bold text-slate-400">Guardian Contact</div>
+                        <div class="font-bold text-slate-800 dark:text-slate-200 mt-0.5" x-text="studentDossier?.student_profile?.guardian_name + ' (' + studentDossier?.student_profile?.guardian_relation + ')'"></div>
+                        <div class="text-[10px] text-slate-400" x-text="'Phone: ' + studentDossier?.student_profile?.guardian_phone"></div>
+                    </div>
+                </div>
+
+                <!-- Financial & Attendance Aggregates -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+                        <div class="text-[10px] uppercase font-bold text-slate-400">Financial Ledger Summary</div>
+                        <div class="flex items-center justify-between mt-1 text-xs">
+                            <span class="text-slate-500">Total Billed:</span>
+                            <span class="font-bold text-slate-800 dark:text-slate-200" x-text="'₹' + (studentDossier?.financial_summary?.total_billed || 0)"></span>
+                        </div>
+                        <div class="flex items-center justify-between mt-0.5 text-xs">
+                            <span class="text-slate-500">Outstanding Dues:</span>
+                            <span class="font-bold" :class="(studentDossier?.financial_summary?.outstanding_dues || 0) > 0 ? 'text-rose-600' : 'text-emerald-600'"
+                                  x-text="'₹' + (studentDossier?.financial_summary?.outstanding_dues || 0)"></span>
+                        </div>
+                    </div>
+                    <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+                        <div class="text-[10px] uppercase font-bold text-slate-400">Attendance Statistics</div>
+                        <div class="flex items-center justify-between mt-1 text-xs">
+                            <span class="text-slate-500">Days Logged:</span>
+                            <span class="font-bold text-slate-800 dark:text-slate-200" x-text="studentDossier?.attendance_summary?.total_days || 0"></span>
+                        </div>
+                        <div class="flex items-center justify-between mt-0.5 text-xs">
+                            <span class="text-slate-500">Present / Absent:</span>
+                            <span class="font-bold text-emerald-600" x-text="(studentDossier?.attendance_summary?.present_days || 0) + 'P / ' + (studentDossier?.attendance_summary?.absent_days || 0) + 'A'"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Issued Certificates and Letters -->
+                <div>
+                    <h4 class="font-bold text-slate-800 dark:text-slate-200 mb-2">Issued Certificates & Formal Letters</h4>
+                    <div class="space-y-1.5">
+                        <template x-for="ltr in studentDossier?.letters || []" :key="ltr.id">
+                            <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/60 flex items-center justify-between">
+                                <div>
+                                    <div class="font-bold text-slate-900 dark:text-white" x-text="ltr.title"></div>
+                                    <div class="text-[10px] font-mono text-slate-400" x-text="ltr.reference_number + ' • ' + ltr.letter_type.toUpperCase() + ' • Issued: ' + ltr.issued_at"></div>
+                                </div>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" x-text="ltr.status"></span>
+                            </div>
+                        </template>
+                        <div x-show="!studentDossier?.letters || studentDossier.letters.length === 0" class="text-slate-400 italic text-[11px] py-1">
+                            No certificates or letters issued yet for this student.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- M2.1 ISSUE LETTER MODAL -->
+    <div x-show="letterModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
+         @click.self="letterModalOpen = false">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <div class="w-8 h-8 rounded-xl bg-brand-100 dark:bg-brand-950 text-brand-600 flex items-center justify-center text-sm">
+                        <i class="fa-solid fa-certificate"></i>
+                    </div>
+                    <h3 class="font-bold text-slate-900 dark:text-white text-base">Issue Official Student Certificate</h3>
+                </div>
+                <button @click="letterModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <form @submit.prevent="submitIssueLetter" class="space-y-4 text-xs">
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Document Type</label>
+                    <select x-model="letterForm.letter_type" required
+                            class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                        <option value="bonafide">Bonafide Hostel Residence Certificate</option>
+                        <option value="clearance">Hostel Dues & Asset Clearance Certificate</option>
+                        <option value="hostel_allotment">Hostel Allotment Formal Confirmation</option>
+                        <option value="conduct">Good Conduct & Character Certificate</option>
+                        <option value="warning">Disciplinary Advisory / Warning Notice</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Certificate Title</label>
+                    <input type="text" x-model="letterForm.title" required placeholder="e.g. Bonafide Residence Certificate"
+                           class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Document Content / Attestation</label>
+                    <textarea x-model="letterForm.content" rows="4" required placeholder="This is to certify that student..."
+                              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"></textarea>
+                </div>
+                <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <button type="button" @click="letterModalOpen = false"
+                            class="px-4 py-2 rounded-xl font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+                    <button type="submit"
+                            class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold transition shadow-md">Generate & Issue Certificate</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- INTELLIGENT SUGGESTIONS MODAL -->
     <div x-show="suggestionsModalOpen" x-cloak
          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"

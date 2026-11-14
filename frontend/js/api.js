@@ -497,6 +497,164 @@ const API = {
         return res;
     },
 
+    async getUnallocatedStudents(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const response = await this.request(`${this.baseUrl}/api/v1/allocations/unallocated-students${qs ? '?' + qs : ''}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load unallocated students.");
+        return await response.json();
+    },
+
+    async recordHandover(allocationId, data) {
+        const response = await this.request(`${this.baseUrl}/api/v1/allocations/${allocationId}/handover`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Recording handover failed.");
+        return res;
+    },
+
+    async getAllocationHandovers(allocationId) {
+        const response = await this.request(`${this.baseUrl}/api/v1/allocations/${allocationId}/handovers`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load handovers.");
+        return await response.json();
+    },
+
+    // ==================== ADMISSIONS & STUDENT DOSSIER APIS (M2.1) ====================
+
+    async getAdmissions(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions${qs ? '?' + qs : ''}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load admission applications.");
+        return await response.json();
+    },
+
+    async getAdmission(id) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions/${id}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to fetch admission application.");
+        return await response.json();
+    },
+
+    async createAdmission(data) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to submit admission application.");
+        return res;
+    },
+
+    async verifyAdmission(id, data) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions/${id}/verify`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to verify application.");
+        return res;
+    },
+
+    async decideAdmission(id, data) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions/${id}/decision`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to record admission decision.");
+        return res;
+    },
+
+    async generateOffer(id, data) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions/${id}/offer`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to generate offer letter.");
+        return res;
+    },
+
+    async acceptOffer(data) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions/accept-offer`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to accept admission offer.");
+        return res;
+    },
+
+    async registerStudent(id, data) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions/${id}/register`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to register student resident.");
+        return res;
+    },
+
+    async getAdmissionStats() {
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions/stats/summary`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load admission statistics.");
+        return await response.json();
+    },
+
+    async getStudents(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const response = await this.request(`${this.baseUrl}/api/v1/students${qs ? '?' + qs : ''}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load student master records.");
+        return await response.json();
+    },
+
+    async getStudentDossier(studentId) {
+        const response = await this.request(`${this.baseUrl}/api/v1/students/${studentId}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load student dossier.");
+        return await response.json();
+    },
+
+    async issueStudentLetter(studentId, data) {
+        const response = await this.request(`${this.baseUrl}/api/v1/students/${studentId}/letters`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to issue student letter.");
+        return res;
+    },
+
+    async getStudentLetters(studentId, letterType = null) {
+        const qs = letterType ? `?letter_type=${encodeURIComponent(letterType)}` : '';
+        const response = await this.request(`${this.baseUrl}/api/v1/students/${studentId}/letters${qs}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load student letters.");
+        return await response.json();
+    },
+
     async requestTransfer(allocationId, toBedId, reason) {
         const response = await this.request(`${this.baseUrl}/api/v1/allocations/${allocationId}/transfer`, {
             method: "POST",

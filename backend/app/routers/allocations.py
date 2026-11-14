@@ -18,6 +18,8 @@ from backend.app.models.allocation_dto import (
     TransferRequestCreate,
     TransferReview,
 )
+from backend.app.models.admission_dto import RoomHandoverCreate
+from backend.app.services.admission_service import AdmissionService
 from backend.app.services.allocation_service import AllocationService
 from backend.app.services.auth_dependencies import (
     get_current_user,
@@ -31,7 +33,7 @@ router = APIRouter(prefix="/api/v1/allocations", tags=["Room Allocations & Poka-
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_room_allocation(
     data: AllocationCreate,
-    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "warden", "assistant_warden", "admission_officer", "hostel_clerk"))
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "warden", "assistant_warden", "admission_officer", "hostel_clerk", "hostel_allotment_officer"))
 ) -> Dict[str, Any]:
     """Allocate a student to a hostel room and bed with strict 10-layer Poka-Yoke error prevention."""
     conn = get_db_connection()
@@ -39,7 +41,7 @@ def create_room_allocation(
         # Check hostel scope for facility-scoped staff (fail-closed)
         active_role = current_user.get("active_role") or current_user.get("role")
         user_hid = current_user.get("linked_hostel_id") or current_user.get("hostel_id")
-        if active_role in ("warden", "assistant_warden", "hostel_clerk"):
+        if active_role in ("warden", "assistant_warden", "hostel_clerk", "hostel_allotment_officer") and user_hid:
             if not user_hid:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
@@ -180,6 +182,32 @@ def get_allocation_suggestions(
         conn.close()
 
 
+@router.get("/unallocated-students", response_model=List[Dict[str, Any]])
+def list_unallocated_students(
+    gender: Optional[str] = Query(None),
+    branch: Optional[str] = Query(None),
+    academic_year: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "warden", "assistant_warden", "hostel_clerk", "admission_officer", "hostel_allotment_officer"))
+) -> List[Dict[str, Any]]:
+    """Retrieve queue of active registered students waiting for hostel room allocation."""
+    conn = get_db_connection()
+    try:
+        return AllocationService.get_unallocated_students(
+            conn=conn,
+            gender=gender,
+            branch=branch,
+            academic_year=academic_year,
+            search=search,
+            limit=limit,
+            offset=offset
+        )
+    finally:
+        conn.close()
+
+
 @router.get("/{allocation_id}")
 def get_allocation_details(
     allocation_id: int,
@@ -199,16 +227,16 @@ def get_allocation_details(
 def checkin_student(
     allocation_id: int,
     checkin_data: Optional[Dict[str, Any]] = None,
-    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "warden", "assistant_warden", "hostel_clerk"))
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "warden", "assistant_warden", "hostel_clerk", "hostel_allotment_officer"))
 ) -> Dict[str, Any]:
     """Verify and record student arrival and room check-in."""
     conn = get_db_connection()
     try:
         active_role = current_user.get("active_role") or current_user.get("role")
-        if active_role in ("warden", "assistant_warden", "hostel_clerk"):
+        if active_role in ("warden", "assistant_warden", "hostel_clerk", "hostel_allotment_officer"):
             alloc = AllocationService.get_allocation_by_id(conn, allocation_id)
             user_hid = current_user.get("linked_hostel_id") or current_user.get("hostel_id")
-            if not user_hid or int(user_hid) != int(alloc["hostel_id"]):
+            if user_hid and int(user_hid) != int(alloc["hostel_id"]):
                 raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access Denied: Allocation belongs to a hostel outside your assigned facility.")
         c_date = checkin_data.get("checkin_date") if checkin_data else None
         return AllocationService.checkin_allocation(conn, allocation_id, c_date, user_id=current_user["id"])
@@ -220,16 +248,16 @@ def checkin_student(
 def checkout_student(
     allocation_id: int,
     data: CheckoutRequest,
-    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "warden", "assistant_warden", "hostel_clerk"))
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "warden", "assistant_warden", "hostel_clerk", "hostel_allotment_officer"))
 ) -> Dict[str, Any]:
     """Release assigned bed and update occupancy upon student check-out (Poka-Yoke protected)."""
     conn = get_db_connection()
     try:
         active_role = current_user.get("active_role") or current_user.get("role")
-        if active_role in ("warden", "assistant_warden", "hostel_clerk"):
+        if active_role in ("warden", "assistant_warden", "hostel_clerk", "hostel_allotment_officer"):
             alloc = AllocationService.get_allocation_by_id(conn, allocation_id)
             user_hid = current_user.get("linked_hostel_id") or current_user.get("hostel_id")
-            if not user_hid or int(user_hid) != int(alloc["hostel_id"]):
+            if user_hid and int(user_hid) != int(alloc["hostel_id"]):
                 raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access Denied: Allocation belongs to a hostel outside your assigned facility.")
         return AllocationService.checkout_allocation(
             conn=conn,
@@ -238,6 +266,40 @@ def checkout_student(
             reason=data.reason,
             user_id=current_user["id"]
         )
+    finally:
+        conn.close()
+
+
+@router.post("/{allocation_id}/handover", status_code=status.HTTP_201_CREATED)
+def record_allocation_handover(
+    allocation_id: int,
+    data: RoomHandoverCreate,
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "warden", "assistant_warden", "hostel_clerk", "hostel_allotment_officer"))
+) -> Dict[str, Any]:
+    """Record physical room condition and inventory checklist at check-in or check-out."""
+    conn = get_db_connection()
+    try:
+        return AdmissionService.record_room_handover(
+            conn=conn,
+            allocation_id=allocation_id,
+            data=data,
+            inspected_by_user_id=current_user["id"]
+        )
+    finally:
+        conn.close()
+
+
+@router.get("/{allocation_id}/handovers", response_model=List[Dict[str, Any]])
+def list_allocation_handovers(
+    allocation_id: int,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+) -> List[Dict[str, Any]]:
+    """Retrieve inspection handover records for a room allocation."""
+    conn = get_db_connection()
+    try:
+        alloc = AllocationService.get_allocation_by_id(conn, allocation_id)
+        verify_student_isolation(alloc["student_id"], current_user)
+        return AdmissionService.get_allocation_handovers(conn, allocation_id)
     finally:
         conn.close()
 

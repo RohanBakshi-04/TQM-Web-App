@@ -546,6 +546,47 @@ document.addEventListener("alpine:init", () => {
         selectedAllocationSlip: null,
         studentAllocationHistory: [],
 
+        // M2.1 Admissions, Student Records & Handover State
+        admissionsList: [],
+        admissionStats: null,
+        unallocatedStudentsList: [],
+        studentDossier: null,
+        studentDossierModalOpen: false,
+        handoverModalOpen: false,
+        handoverForm: {
+            allocation_id: null,
+            handover_type: "check_in",
+            handover_date: new Date().toISOString().split("T")[0],
+            cleanliness_score: 5,
+            damages_notes: "",
+            damage_assessed_amount: 0.0,
+            acknowledged_by_student: true,
+            student_remarks: ""
+        },
+        letterModalOpen: false,
+        letterForm: {
+            student_id: null,
+            letter_type: "bonafide",
+            title: "",
+            content: "",
+            valid_until: ""
+        },
+        admissionVerifyModalOpen: false,
+        admissionVerifyForm: {
+            id: null,
+            applicant_name: "",
+            verification_status: "Verified",
+            verification_notes: ""
+        },
+        admissionDecisionModalOpen: false,
+        admissionDecisionForm: {
+            id: null,
+            applicant_name: "",
+            merit_score: 0.0,
+            decision_status: "Approved",
+            remarks: ""
+        },
+
         allocationModalOpen: false,
         transferModalOpen: false,
         suggestionsModalOpen: false,
@@ -2005,6 +2046,164 @@ selectPreset(preset) {
             }
         },
 
+        // ==================== M2.1 ADMISSIONS & STUDENT DOSSIER METHODS ====================
+
+        async loadAdmissions(statusFilter = null) {
+            try {
+                const params = {};
+                if (statusFilter) params.status = statusFilter;
+                this.admissionsList = await window.API.getAdmissions(params);
+            } catch (err) {
+                console.warn(`Failed to load admissions: ${err.message}`);
+            }
+        },
+
+        async loadAdmissionStats() {
+            try {
+                this.admissionStats = await window.API.getAdmissionStats();
+            } catch (err) {
+                console.warn(`Failed to load admission stats: ${err.message}`);
+            }
+        },
+
+        async loadUnallocatedStudents() {
+            try {
+                this.unallocatedStudentsList = await window.API.getUnallocatedStudents();
+            } catch (err) {
+                console.warn(`Failed to load unallocated queue: ${err.message}`);
+            }
+        },
+
+        openVerifyAdmissionModal(app) {
+            this.admissionVerifyForm = {
+                id: app.id,
+                applicant_name: app.applicant_name,
+                verification_status: "Verified",
+                verification_notes: ""
+            };
+            this.admissionVerifyModalOpen = true;
+        },
+
+        async submitVerifyAdmission() {
+            try {
+                await window.API.verifyAdmission(this.admissionVerifyForm.id, {
+                    verification_status: this.admissionVerifyForm.verification_status,
+                    verification_notes: this.admissionVerifyForm.verification_notes
+                });
+                this.showToast("Application verification submitted successfully.", "success");
+                this.admissionVerifyModalOpen = false;
+                this.loadAdmissions();
+                this.loadAdmissionStats();
+            } catch (err) {
+                this.showToast(`Verification Failed: ${err.message}`, "error");
+            }
+        },
+
+        openDecisionAdmissionModal(app) {
+            this.admissionDecisionForm = {
+                id: app.id,
+                applicant_name: app.applicant_name,
+                merit_score: app.merit_score,
+                decision_status: "Approved",
+                remarks: ""
+            };
+            this.admissionDecisionModalOpen = true;
+        },
+
+        async submitDecisionAdmission() {
+            try {
+                await window.API.decideAdmission(this.admissionDecisionForm.id, {
+                    decision_status: this.admissionDecisionForm.decision_status,
+                    remarks: this.admissionDecisionForm.remarks
+                });
+                this.showToast(`Decision recorded: ${this.admissionDecisionForm.decision_status}`, "success");
+                this.admissionDecisionModalOpen = false;
+                this.loadAdmissions();
+                this.loadAdmissionStats();
+            } catch (err) {
+                this.showToast(`Decision Error: ${err.message}`, "error");
+            }
+        },
+
+        async generateAdmissionOffer(appId) {
+            try {
+                const res = await window.API.generateOffer(appId, { valid_days: 10 });
+                this.showToast(`Offer letter generated: ${res.offer_letter_code}`, "success");
+                this.loadAdmissions();
+            } catch (err) {
+                this.showToast(`Offer Generation Failed: ${err.message}`, "error");
+            }
+        },
+
+        async registerStudentFromApp(appId) {
+            try {
+                const res = await window.API.registerStudent(appId, { semester: 1 });
+                this.showToast(`Resident registered: ${res.student_code}`, "success");
+                this.loadAdmissions();
+                this.loadUnallocatedStudents();
+            } catch (err) {
+                this.showToast(`Registration Failed: ${err.message}`, "error");
+            }
+        },
+
+        async openStudentDossier(studentId) {
+            try {
+                this.studentDossier = await window.API.getStudentDossier(studentId);
+                this.studentDossierModalOpen = true;
+            } catch (err) {
+                this.showToast(`Failed to load student dossier: ${err.message}`, "error");
+            }
+        },
+
+        openIssueLetterModal(studentId) {
+            this.letterForm = {
+                student_id: studentId,
+                letter_type: "bonafide",
+                title: "Bonafide Residence Certificate",
+                content: "This is to certify that the student is a resident in good standing for the current academic session.",
+                valid_until: ""
+            };
+            this.letterModalOpen = true;
+        },
+
+        async submitIssueLetter() {
+            try {
+                const res = await window.API.issueStudentLetter(this.letterForm.student_id, this.letterForm);
+                this.showToast(`Certificate issued: ${res.reference_number}`, "success");
+                this.letterModalOpen = false;
+                if (this.studentDossierModalOpen && this.studentDossier) {
+                    this.openStudentDossier(this.letterForm.student_id);
+                }
+            } catch (err) {
+                this.showToast(`Letter Issuance Failed: ${err.message}`, "error");
+            }
+        },
+
+        openHandoverModal(allocationId, handoverType = "check_in") {
+            this.handoverForm = {
+                allocation_id: allocationId,
+                handover_type: handoverType,
+                handover_date: new Date().toISOString().split("T")[0],
+                cleanliness_score: 5,
+                damages_notes: "",
+                damage_assessed_amount: 0.0,
+                acknowledged_by_student: true,
+                student_remarks: ""
+            };
+            this.handoverModalOpen = true;
+        },
+
+        async submitHandover() {
+            try {
+                await window.API.recordHandover(this.handoverForm.allocation_id, this.handoverForm);
+                this.showToast(`Room inspection checklist (${this.handoverForm.handover_type}) recorded.`, "success");
+                this.handoverModalOpen = false;
+                this.loadAllocations();
+            } catch (err) {
+                this.showToast(`Handover Error: ${err.message}`, "error");
+            }
+        },
+
         async getSuggestionsForStudent(studentId) {
             const sid = (studentId || "").toString().trim();
             if (!sid) {
@@ -2192,10 +2391,11 @@ selectPreset(preset) {
             // Preserve view-specific state; avoid redundant network requests if already populated
             if (section === 'dashboard' && !this.dashboardStats) {
                 this.loadDashboardStats();
-            } else if (section === 'allocations' && (!this.allocations || !this.allocations.length)) {
+            } else if (section === 'allocations') {
                 this.loadAllocations();
                 this.loadAvailableBeds();
                 this.loadTransfers();
+                this.loadUnallocatedStudents();
             } else if (section === 'attendance') {
                 if (this.activeRoleView === 'student' || this.activeRoleView === 'parent_guardian') {
                     this.loadMyAttendance();
@@ -2227,6 +2427,8 @@ selectPreset(preset) {
                 this.loadSuppliers();
             } else if (section === 'registrations') {
                 this.loadPendingRegistrations();
+                this.loadAdmissions();
+                this.loadAdmissionStats();
             } else if (section === 'announcements') {
                 this.loadAnnouncements();
             } else if (section === 'admin') {

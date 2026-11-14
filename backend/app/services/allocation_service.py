@@ -1032,3 +1032,56 @@ class AllocationService:
         cursor = conn.cursor()
         rows = cursor.execute(query, params).fetchall()
         return [dict(r) for r in rows]
+
+    @staticmethod
+    def get_unallocated_students(
+        conn: sqlite3.Connection,
+        gender: Optional[str] = None,
+        branch: Optional[str] = None,
+        academic_year: Optional[str] = None,
+        search: Optional[str] = None,
+        limit: int = 100,
+        offset: int = 0
+    ) -> List[Dict[str, Any]]:
+        """Retrieve eligible active students who do not currently hold an active room allocation."""
+        cursor = conn.cursor()
+        query = """
+            SELECT 
+                s.id as student_id,
+                s.student_id as student_code,
+                s.first_name,
+                s.last_name,
+                s.email,
+                s.phone,
+                s.gender,
+                s.branch,
+                s.academic_year,
+                s.semester,
+                s.status as student_status,
+                s.admission_date
+            FROM students s
+            WHERE s.status = 'Active'
+              AND s.id NOT IN (
+                  SELECT student_id FROM room_allocations WHERE allocation_status = 'Active'
+              )
+        """
+        params: List[Any] = []
+        if gender:
+            query += " AND s.gender = ?"
+            params.append(gender)
+        if branch:
+            query += " AND s.branch = ?"
+            params.append(branch)
+        if academic_year:
+            query += " AND s.academic_year = ?"
+            params.append(academic_year)
+        if search:
+            query += " AND (s.first_name LIKE ? OR s.last_name LIKE ? OR s.student_id LIKE ? OR s.email LIKE ?)"
+            term = f"%{search.strip()}%"
+            params.extend([term, term, term, term])
+
+        query += " ORDER BY s.admission_date DESC, s.id DESC LIMIT ? OFFSET ?;"
+        params.extend([limit, offset])
+
+        rows = cursor.execute(query, params).fetchall()
+        return [dict(r) for r in rows]

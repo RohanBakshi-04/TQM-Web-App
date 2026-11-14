@@ -4944,6 +4944,118 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             applied_now.append("025_m12_institutional_governance_and_administration")
             logger.info("Migration 025_m12_institutional_governance_and_administration applied successfully.")
 
+        # =========================================================================
+        # MIGRATION 026: M2.1 Admissions, Room Allocation & Student Records
+        # =========================================================================
+        if "026_m21_admissions_allocations_and_student_records" not in applied:
+            begin_migration_transaction(conn)
+            logger.info("Applying Migration 026_m21_admissions_allocations_and_student_records...")
+            cursor = conn.cursor()
+
+            # 1. Enhance admission_applications table with enterprise workflow columns
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+            adm_cols = [c[1] for c in cursor.execute("PRAGMA table_info(admission_applications);").fetchall()]
+
+            new_adm_columns = [
+                ("guardian_name", "TEXT DEFAULT ''"),
+                ("guardian_phone", "TEXT DEFAULT ''"),
+                ("permanent_address", "TEXT DEFAULT ''"),
+                ("merit_score", "REAL DEFAULT 0.0"),
+                ("category", "TEXT DEFAULT 'General'"),
+                ("preferred_hostel_id", "INTEGER NULL REFERENCES hostels(id) ON DELETE SET NULL"),
+                ("verification_status", "TEXT DEFAULT 'Pending'"),
+                ("verification_notes", "TEXT DEFAULT ''"),
+                ("verified_by", "INTEGER NULL REFERENCES users(id) ON DELETE SET NULL"),
+                ("verified_at", "TIMESTAMP NULL"),
+                ("decision_status", "TEXT DEFAULT 'Pending'"),
+                ("decision_by", "INTEGER NULL REFERENCES users(id) ON DELETE SET NULL"),
+                ("decision_at", "TIMESTAMP NULL"),
+                ("offer_letter_code", "TEXT NULL"),
+                ("offer_generated_at", "TIMESTAMP NULL"),
+                ("offer_accepted_at", "TIMESTAMP NULL"),
+                ("registered_student_id", "INTEGER NULL REFERENCES students(id) ON DELETE SET NULL"),
+                ("registered_by", "INTEGER NULL REFERENCES users(id) ON DELETE SET NULL"),
+                ("registered_at", "TIMESTAMP NULL"),
+                ("updated_at", "TIMESTAMP NULL"),
+            ]
+
+            for col_name, col_def in new_adm_columns:
+                if col_name not in adm_cols:
+                    cursor.execute(f"ALTER TABLE admission_applications ADD COLUMN {col_name} {col_def};")
+
+            # 2. Create student_letters table (bonafide, clearance, allotment letters, conduct)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS student_letters (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    letter_type TEXT NOT NULL CHECK(letter_type IN ('bonafide', 'clearance', 'hostel_allotment', 'warning', 'recommendation', 'conduct', 'other')),
+                    title TEXT NOT NULL,
+                    reference_number TEXT NOT NULL UNIQUE,
+                    content TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Issued' CHECK(status IN ('Draft', 'Pending_Approval', 'Issued', 'Revoked')),
+                    issued_by INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                    issued_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    valid_until TEXT NULL,
+                    metadata_json TEXT DEFAULT '{}',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. Create room_handovers table (check-in / check-out inspection checklists)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS room_handovers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    allocation_id INTEGER NOT NULL REFERENCES room_allocations(id) ON DELETE CASCADE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+                    bed_id INTEGER NOT NULL REFERENCES beds(id) ON DELETE CASCADE,
+                    handover_type TEXT NOT NULL CHECK(handover_type IN ('check_in', 'check_out')),
+                    handover_date TEXT NOT NULL,
+                    inspected_by INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                    items_checklist_json TEXT NOT NULL DEFAULT '[]',
+                    cleanliness_score INTEGER DEFAULT 5 CHECK(cleanliness_score BETWEEN 1 AND 5),
+                    damages_notes TEXT DEFAULT '',
+                    damage_assessed_amount REAL DEFAULT 0.0 CHECK(damage_assessed_amount >= 0),
+                    acknowledged_by_student INTEGER NOT NULL DEFAULT 1 CHECK(acknowledged_by_student IN (0, 1)),
+                    student_remarks TEXT DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. Indexes for M2.1 performance
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_adm_app_status ON admission_applications(application_status, decision_status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_adm_app_merit ON admission_applications(merit_score DESC);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_adm_app_offer ON admission_applications(offer_letter_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_student_letters_student ON student_letters(student_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_student_letters_ref ON student_letters(reference_number);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_room_handovers_alloc ON room_handovers(allocation_id, handover_type);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_room_handovers_student ON room_handovers(student_id);")
+
+            # 5. Separation of Duties rules for Admissions & Allocations
+            cursor.execute("""
+                INSERT INTO separation_of_duties_rules (rule_code, rule_name, description, module, conflicting_action_a, conflicting_action_b, enforcement_level, is_active)
+                VALUES 
+                    ('SOD_ADMISSION_MAKER_CHECKER', 'Admission Maker-Checker Verification & Approval', 'The user who verifies or recommends an admission application cannot be the same user who gives final approval.', 'admissions', 'admission:verify', 'admission:approve', 'Strict', 1),
+                    ('SOD_ALLOCATION_APPROVAL', 'Room Allocation Maker-Checker Rule', 'The officer who prepares or requests room allocation cannot be the sole unverified authority without proper allotment authorization.', 'rooms', 'allocation:create', 'allocation:approve', 'Strict', 1)
+                ON CONFLICT(rule_code) DO NOTHING;
+            """)
+
+            # 6. Foreign key validation
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 026 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "026_m21_admissions_allocations_and_student_records", "M2.1 Admissions, Room Allocation & Student Records", commit=False)
+            conn.commit()
+            applied_now.append("026_m21_admissions_allocations_and_student_records")
+            logger.info("Migration 026_m21_admissions_allocations_and_student_records applied successfully.")
+
         return applied_now
 
     except Exception as e:
