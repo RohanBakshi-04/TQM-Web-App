@@ -4081,6 +4081,344 @@ const API = {
         const body = await res.json();
         if (!res.ok) throw new Error(body.detail || "Failed to issue sick leave certificate.");
         return body;
+    },
+
+    // ========================================================================
+    // M4.2 FACILITY OPERATIONS (MAINTENANCE, HOUSEKEEPING, LAUNDRY, TRANSPORT & SPORTS)
+    // ========================================================================
+    async getPMSchedules(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/pm-schedules?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch PM schedules.");
+        return body;
+    },
+
+    async createPMSchedule(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/pm-schedules`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create PM schedule.");
+        return body;
+    },
+
+    async updatePMSchedule(id, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/pm-schedules/${id}`, {
+            method: "PUT",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update PM schedule.");
+        return body;
+    },
+
+    async getRoomAssetAudits(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/room-asset-audits?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch room asset audits.");
+        return body;
+    },
+
+    async recordRoomAssetAudit(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/room-asset-audits`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to record room asset audit.");
+        return body;
+    },
+
+    async getSpareParts(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/spare-parts?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch spare parts.");
+        return body;
+    },
+
+    async addSparePart(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/spare-parts`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to add spare part.");
+        return body;
+    },
+
+    async consumeSparePart(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/spare-parts/consume`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to record part consumption.");
+        return body;
+    },
+
+    async getHousekeepingLogs(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/housekeeping/logs?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch housekeeping logs.");
+        return body;
+    },
+
+    async createHousekeepingLog(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/housekeeping/logs`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create housekeeping log.");
+        return body;
+    },
+
+    async inspectHousekeepingLog(id, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/housekeeping/logs/${id}/inspect`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to inspect housekeeping log.");
+        return body;
+    },
+
+    async getRoomTurnarounds() {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/housekeeping/room-turnaround`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch room turnarounds.");
+        return body;
+    },
+
+    async updateRoomTurnaround(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/housekeeping/room-turnaround`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update room turnaround.");
+        return body;
+    },
+
+    async getLaundryBatches(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/laundry/batches?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch laundry batches.");
+        return body;
+    },
+
+    async createLaundryBatch(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/laundry/batches`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create laundry batch.");
+        return body;
+    },
+
+    async updateLaundryBatchStatus(id, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/laundry/batches/${id}/status`, {
+            method: "PATCH",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update laundry batch status.");
+        return body;
+    },
+
+    async getLinenInventory(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/laundry/linen-inventory?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch linen inventory.");
+        return body;
+    },
+
+    async upsertLinenInventory(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/laundry/linen-inventory`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update linen inventory.");
+        return body;
+    },
+
+    async getCampusVehicles() {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/transport/vehicles`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch campus vehicles.");
+        return body;
+    },
+
+    async createCampusVehicle(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/transport/vehicles`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to register vehicle.");
+        return body;
+    },
+
+    async getTransportRoutes() {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/transport/routes`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch transport routes.");
+        return body;
+    },
+
+    async createTransportRoute(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/transport/routes`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create transport route.");
+        return body;
+    },
+
+    async getTransportRequisitions() {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/transport/requisitions`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch transport requisitions.");
+        return body;
+    },
+
+    async submitTransportRequisition(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/transport/requisitions`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to submit transport requisition.");
+        return body;
+    },
+
+    async actionTransportRequisition(id, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/transport/requisitions/${id}/action`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to action transport requisition.");
+        return body;
+    },
+
+    async getSportsEquipment(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/sports/equipment?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch sports equipment.");
+        return body;
+    },
+
+    async createSportsEquipment(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/sports/equipment`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to add sports equipment.");
+        return body;
+    },
+
+    async getSportsIssuances(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/sports/issuances?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch sports issuances.");
+        return body;
+    },
+
+    async issueSportsEquipment(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/sports/issuances`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to issue sports equipment.");
+        return body;
+    },
+
+    async returnSportsEquipment(id, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/sports/issuances/${id}/return`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to return sports equipment.");
+        return body;
+    },
+
+    async getSportsBookings(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/sports/bookings?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch sports bookings.");
+        return body;
+    },
+
+    async bookSportsFacility(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/facility/sports/bookings`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to book sports facility.");
+        return body;
     }
 };
 

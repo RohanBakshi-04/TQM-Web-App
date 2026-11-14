@@ -5833,6 +5833,307 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             logger.info("Migration 030_m41_security_surveillance_medical_and_emergency applied successfully.")
 
 
+        # =========================================================================
+        # MIGRATION 031: M4.2 Facility Operations (Maintenance, Housekeeping, Laundry, Transport & Sports)
+        # =========================================================================
+        if "031_m42_facility_operations_maintenance_housekeeping_laundry_transport_sports" not in applied:
+            logger.info("Applying Migration 031_m42_facility_operations_maintenance_housekeeping_laundry_transport_sports...")
+
+            # 1. Preventive Maintenance Schedules
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS preventive_maintenance_schedules (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                schedule_code TEXT NOT NULL UNIQUE,
+                title TEXT NOT NULL,
+                category TEXT NOT NULL CHECK(category IN ('Electrical', 'Plumbing', 'HVAC', 'Carpentry', 'Fire_Safety', 'Civil', 'General')),
+                frequency TEXT NOT NULL CHECK(frequency IN ('Daily', 'Weekly', 'Biweekly', 'Monthly', 'Quarterly', 'Biannual', 'Annual')),
+                hostel_id INTEGER NULL REFERENCES hostels(id) ON DELETE SET NULL,
+                last_run_date TEXT NULL,
+                next_due_date TEXT NOT NULL,
+                assigned_specialist_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Paused', 'Decommissioned')),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_pm_schedules_next_due ON preventive_maintenance_schedules(next_due_date, status);")
+
+            # 2. Room Asset Audits
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS room_asset_audits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                audit_code TEXT NOT NULL UNIQUE,
+                room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+                audited_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                audit_date TEXT NOT NULL,
+                fan_condition TEXT NOT NULL DEFAULT 'Good' CHECK(fan_condition IN ('Good', 'Faulty', 'Missing')),
+                lights_condition TEXT NOT NULL DEFAULT 'Good' CHECK(lights_condition IN ('Good', 'Faulty', 'Missing')),
+                switches_condition TEXT NOT NULL DEFAULT 'Good' CHECK(switches_condition IN ('Good', 'Faulty', 'Damaged')),
+                furniture_condition TEXT NOT NULL DEFAULT 'Good' CHECK(furniture_condition IN ('Good', 'Minor_Wear', 'Damaged', 'Broken')),
+                plumbing_condition TEXT NOT NULL DEFAULT 'Good' CHECK(plumbing_condition IN ('Good', 'Leaking', 'Clogged', 'Damaged')),
+                overall_rating TEXT NOT NULL DEFAULT 'Good' CHECK(overall_rating IN ('Excellent', 'Good', 'Requires_Maintenance', 'Critical_Damage')),
+                repair_job_created INTEGER NOT NULL DEFAULT 0,
+                notes TEXT DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_room_asset_audits_room ON room_asset_audits(room_id, audit_date);")
+
+            # 3. Spare Parts Inventory
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS spare_parts_inventory (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                part_code TEXT NOT NULL UNIQUE,
+                part_name TEXT NOT NULL,
+                trade_category TEXT NOT NULL CHECK(trade_category IN ('Electrical', 'Plumbing', 'HVAC', 'Carpentry', 'Civil', 'General')),
+                stock_quantity INTEGER NOT NULL DEFAULT 0 CHECK(stock_quantity >= 0),
+                unit_cost_paise INTEGER NOT NULL DEFAULT 0 CHECK(unit_cost_paise >= 0),
+                reorder_level INTEGER NOT NULL DEFAULT 5 CHECK(reorder_level >= 0),
+                unit_of_measure TEXT NOT NULL DEFAULT 'Units',
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_spare_parts_category ON spare_parts_inventory(trade_category, is_active);")
+
+            # 4. Maintenance Parts Consumed
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS maintenance_parts_consumed (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id INTEGER NOT NULL REFERENCES maintenance_tasks(id) ON DELETE CASCADE,
+                part_id INTEGER NOT NULL REFERENCES spare_parts_inventory(id) ON DELETE RESTRICT,
+                quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity > 0),
+                unit_cost_paise INTEGER NOT NULL DEFAULT 0,
+                total_cost_paise INTEGER NOT NULL DEFAULT 0,
+                consumed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                recorded_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_maint_parts_task ON maintenance_parts_consumed(task_id);")
+
+            # 5. Housekeeping Cleaning Logs
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS housekeeping_cleaning_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                log_code TEXT NOT NULL UNIQUE,
+                hostel_id INTEGER NULL REFERENCES hostels(id) ON DELETE SET NULL,
+                area_type TEXT NOT NULL CHECK(area_type IN ('Student_Room', 'Washroom', 'Corridor', 'Common_Room', 'Mess_Dining', 'Staircase', 'Premises')),
+                room_id INTEGER NULL REFERENCES rooms(id) ON DELETE SET NULL,
+                area_name TEXT NOT NULL,
+                assigned_cleaner_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                cleaning_date TEXT NOT NULL,
+                cleaning_shift TEXT NOT NULL DEFAULT 'Morning' CHECK(cleaning_shift IN ('Morning', 'Afternoon', 'Evening', 'Night')),
+                status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(status IN ('Scheduled', 'In_Progress', 'Completed', 'Inspected', 'Rejected')),
+                cleanliness_rating INTEGER NULL CHECK(cleanliness_rating BETWEEN 1 AND 5),
+                supervisor_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                inspection_notes TEXT DEFAULT '',
+                completed_at TIMESTAMP NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_housekeeping_date_status ON housekeeping_cleaning_logs(cleaning_date, status);")
+
+            # 6. Room Turnaround Logs
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS room_turnaround_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+                previous_allocation_id INTEGER NULL REFERENCES room_allocations(id) ON DELETE SET NULL,
+                turnaround_stage TEXT NOT NULL DEFAULT 'Vacant' CHECK(turnaround_stage IN ('Vacant', 'Deep_Cleaning', 'Repairs_Needed', 'Inspected', 'Ready_For_Allocation')),
+                is_sanitized INTEGER NOT NULL DEFAULT 0,
+                readiness_date TEXT NULL,
+                certified_by INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_room_turnaround_stage ON room_turnaround_logs(turnaround_stage);")
+
+            # 7. Laundry Batches
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS laundry_batches (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                batch_number TEXT NOT NULL UNIQUE,
+                student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+                hostel_id INTEGER NOT NULL REFERENCES hostels(id) ON DELETE RESTRICT,
+                piece_count INTEGER NOT NULL CHECK(piece_count > 0),
+                weight_kg REAL NOT NULL DEFAULT 0.0 CHECK(weight_kg >= 0.0),
+                special_care_items TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'Received' CHECK(status IN ('Received', 'In_Washing', 'Drying', 'Ironing', 'Ready_For_Pickup', 'Delivered', 'Disputed')),
+                intake_staff_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                delivered_staff_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                delivered_at TIMESTAMP NULL
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_laundry_student_status ON laundry_batches(student_id, status);")
+
+            # 8. Linen Inventory Logs
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS linen_inventory_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                hostel_id INTEGER NOT NULL REFERENCES hostels(id) ON DELETE RESTRICT,
+                linen_type TEXT NOT NULL CHECK(linen_type IN ('Bedsheet', 'Pillow_Cover', 'Blanket', 'Curtain', 'Mattress_Protector')),
+                total_stock INTEGER NOT NULL DEFAULT 0 CHECK(total_stock >= 0),
+                issued_to_students INTEGER NOT NULL DEFAULT 0 CHECK(issued_to_students >= 0),
+                in_laundry INTEGER NOT NULL DEFAULT 0 CHECK(in_laundry >= 0),
+                condemned_damaged INTEGER NOT NULL DEFAULT 0 CHECK(condemned_damaged >= 0),
+                last_audited_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_linen_hostel_type ON linen_inventory_logs(hostel_id, linen_type);")
+
+            # 9. Campus Vehicles
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS campus_vehicles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                vehicle_number TEXT NOT NULL UNIQUE,
+                vehicle_model TEXT NOT NULL,
+                vehicle_type TEXT NOT NULL CHECK(vehicle_type IN ('Bus', 'Mini_Bus', 'Van', 'Ambulance', 'Electric_Shuttle', 'Utility_Truck')),
+                seating_capacity INTEGER NOT NULL CHECK(seating_capacity > 0),
+                fuel_type TEXT NOT NULL DEFAULT 'Electric' CHECK(fuel_type IN ('Electric', 'Diesel', 'Petrol', 'CNG')),
+                assigned_driver_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                status TEXT NOT NULL DEFAULT 'Available' CHECK(status IN ('Available', 'On_Route', 'Reserved', 'Maintenance', 'Out_Of_Service')),
+                odometer_reading_km REAL NOT NULL DEFAULT 0.0 CHECK(odometer_reading_km >= 0),
+                fitness_expiry_date TEXT NOT NULL,
+                insurance_expiry_date TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_campus_vehicles_status ON campus_vehicles(status);")
+
+            # 10. Transport Routes
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS transport_routes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                route_code TEXT NOT NULL UNIQUE,
+                route_name TEXT NOT NULL,
+                origin TEXT NOT NULL,
+                destination TEXT NOT NULL,
+                scheduled_departure TEXT NOT NULL,
+                frequency TEXT NOT NULL DEFAULT 'Daily' CHECK(frequency IN ('Daily', 'Weekdays', 'Hourly', 'Special_Schedule')),
+                assigned_vehicle_id INTEGER NULL REFERENCES campus_vehicles(id) ON DELETE SET NULL,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 11. Transport Requisitions
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS transport_requisitions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                requisition_code TEXT NOT NULL UNIQUE,
+                requested_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                purpose_or_event TEXT NOT NULL,
+                destination TEXT NOT NULL,
+                travel_date TEXT NOT NULL,
+                departure_time TEXT NOT NULL,
+                estimated_return_time TEXT NOT NULL,
+                passenger_count INTEGER NOT NULL CHECK(passenger_count > 0),
+                assigned_vehicle_id INTEGER NULL REFERENCES campus_vehicles(id) ON DELETE SET NULL,
+                status TEXT NOT NULL DEFAULT 'Submitted' CHECK(status IN ('Submitted', 'Approved', 'Rejected', 'In_Transit', 'Completed', 'Cancelled')),
+                approved_by INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                approval_remarks TEXT DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_transport_requisitions_date ON transport_requisitions(travel_date, status);")
+
+            # 12. Sports Equipment
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS sports_equipment (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                equipment_code TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                sport_category TEXT NOT NULL CHECK(sport_category IN ('Cricket', 'Badminton', 'Football', 'Table_Tennis', 'Gym_Weights', 'Basketball', 'Volleyball', 'Chess_Carrom')),
+                total_quantity INTEGER NOT NULL CHECK(total_quantity >= 0),
+                available_quantity INTEGER NOT NULL CHECK(available_quantity >= 0),
+                condition_status TEXT NOT NULL DEFAULT 'Good' CHECK(condition_status IN ('New', 'Good', 'Fair', 'Needs_Repair')),
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_sports_equipment_cat ON sports_equipment(sport_category, is_active);")
+
+            # 13. Sports Equipment Issuances
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS sports_equipment_issuances (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                issue_code TEXT NOT NULL UNIQUE,
+                equipment_id INTEGER NOT NULL REFERENCES sports_equipment(id) ON DELETE RESTRICT,
+                student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+                quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity > 0),
+                issued_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                expected_return_at NOT NULL,
+                returned_at TIMESTAMP NULL,
+                return_condition TEXT NULL CHECK(return_condition IN ('Good', 'Fair', 'Damaged', 'Lost')),
+                penalty_fine_paise INTEGER NOT NULL DEFAULT 0 CHECK(penalty_fine_paise >= 0),
+                issued_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                status TEXT NOT NULL DEFAULT 'Issued' CHECK(status IN ('Issued', 'Returned', 'Overdue', 'Lost_or_Damaged'))
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_sports_issuance_student ON sports_equipment_issuances(student_id, status);")
+
+            # 14. Sports Facility Bookings
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS sports_facility_bookings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                booking_code TEXT NOT NULL UNIQUE,
+                facility_name TEXT NOT NULL CHECK(facility_name IN ('Cricket_Ground', 'Football_Field', 'Badminton_Court_A', 'Badminton_Court_B', 'Table_Tennis_Arena', 'Gymnasium_Floor', 'Basketball_Court')),
+                student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+                booking_date TEXT NOT NULL,
+                start_slot TEXT NOT NULL,
+                end_slot TEXT NOT NULL,
+                player_count INTEGER NOT NULL DEFAULT 1 CHECK(player_count > 0),
+                status TEXT NOT NULL DEFAULT 'Confirmed' CHECK(status IN ('Confirmed', 'Cancelled', 'Completed', 'No_Show')),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_sports_booking_date_fac ON sports_facility_bookings(facility_name, booking_date);")
+
+            # 15. SoD Rules
+            cursor.execute("""
+                INSERT INTO separation_of_duties_rules (rule_code, rule_name, description, module, conflicting_action_a, conflicting_action_b, enforcement_level, is_active)
+                VALUES (
+                    'SOD_HOUSEKEEPING_SELF_INSPECTION',
+                    'Housekeeping Cleaning Self-Inspection SoD Rule',
+                    'A staff member who performed cleaning in an area cannot act as the supervisor who inspects and rates the cleanliness',
+                    'housekeeping',
+                    'housekeeping:clean',
+                    'housekeeping:inspect',
+                    'Strict',
+                    1
+                )
+                ON CONFLICT(rule_code) DO NOTHING;
+            """)
+
+            cursor.execute("""
+                INSERT INTO separation_of_duties_rules (rule_code, rule_name, description, module, conflicting_action_a, conflicting_action_b, enforcement_level, is_active)
+                VALUES (
+                    'SOD_SPORTS_EQUIPMENT_RETURN_PENALTY',
+                    'Sports Equipment Loss/Damage Fine SoD Rule',
+                    'The borrowing student cannot inspect their own returned equipment or waive damage fines',
+                    'sports',
+                    'sports:borrow',
+                    'sports:assess_penalty',
+                    'Strict',
+                    1
+                )
+                ON CONFLICT(rule_code) DO NOTHING;
+            """)
+
+            # 16. Foreign key validation
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 031 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            record_migration(conn, "031_m42_facility_operations_maintenance_housekeeping_laundry_transport_sports", "M4.2 Facility Operations (Maintenance, Housekeeping, Laundry, Transport & Sports)", commit=False)
+            applied_now.append("031_m42_facility_operations_maintenance_housekeeping_laundry_transport_sports")
+            logger.info("Migration 031_m42_facility_operations_maintenance_housekeeping_laundry_transport_sports applied successfully.")
+
+
         conn.commit()
         conn.execute("PRAGMA foreign_keys = ON;")
         return applied_now

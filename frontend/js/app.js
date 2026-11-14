@@ -226,6 +226,7 @@ document.addEventListener("alpine:init", () => {
         roleNavigationMap: {
             super_admin: [
                 { id: "dashboard", label: "System Overview", icon: "fa-gauge-high" },
+                { id: "facility", label: "Facility Ops & Sports", icon: "fa-screwdriver-wrench" },
                 { id: "registrations", label: "Registration Approvals", icon: "fa-user-check" },
                 { id: "allocations", label: "Room Allocations", icon: "fa-bed" },
                 { id: "attendance", label: "Attendance Control", icon: "fa-clipboard-user" },
@@ -371,10 +372,12 @@ document.addEventListener("alpine:init", () => {
             ],
             housekeeping_staff: [
                 { id: "dashboard", label: "Housekeeping Log", icon: "fa-gauge-high" },
+                { id: "facility", label: "Cleaning & Sanitation", icon: "fa-broom" },
                 { id: "announcements", label: "Sanitation Circulars", icon: "fa-bullhorn" }
             ],
             laundry_staff: [
                 { id: "dashboard", label: "Laundry Intake", icon: "fa-gauge-high" },
+                { id: "facility", label: "Laundry Batches & Linen", icon: "fa-shirt" },
                 { id: "announcements", label: "Laundry Notices", icon: "fa-bullhorn" }
             ],
             medical_officer: [
@@ -400,10 +403,12 @@ document.addEventListener("alpine:init", () => {
             ],
             transport_supervisor: [
                 { id: "dashboard", label: "Transport Desk", icon: "fa-gauge-high" },
+                { id: "facility", label: "Fleet & Routes", icon: "fa-bus" },
                 { id: "announcements", label: "Shuttle Schedules", icon: "fa-bullhorn" }
             ],
             sports_coordinator: [
                 { id: "dashboard", label: "Sports & Gym Desk", icon: "fa-gauge-high" },
+                { id: "facility", label: "Equipment & Bookings", icon: "fa-volleyball" },
                 { id: "announcements", label: "Sports Bulletins", icon: "fa-bullhorn" }
             ],
             grievance_officer: [
@@ -1414,6 +1419,59 @@ document.addEventListener("alpine:init", () => {
             dietary_restrictions: "",
             insurance_policy_no: ""
         },
+        // M4.2 Facility Operations & Sports State
+        facilitySubTab: 'preventive', // 'preventive' | 'assets' | 'spares' | 'housekeeping' | 'laundry' | 'transport' | 'sports'
+        pmSchedulesList: [],
+        pmScheduleModalOpen: false,
+        pmScheduleForm: { title: '', category: 'Electrical', frequency: 'Monthly', hostel_id: 1, next_due_date: new Date().toISOString().split("T")[0], assigned_specialist_id: null },
+        roomAssetAuditsList: [],
+        roomAssetAuditModalOpen: false,
+        roomAssetAuditForm: { room_id: 1, audit_date: new Date().toISOString().split("T")[0], fan_condition: 'Good', lights_condition: 'Good', switches_condition: 'Good', furniture_condition: 'Good', plumbing_condition: 'Good', overall_rating: 'Good', repair_job_created: false, notes: '' },
+        sparePartsList: [],
+        sparePartModalOpen: false,
+        sparePartForm: { part_name: '', trade_category: 'Electrical', stock_quantity: 10, unit_cost_paise: 25000, reorder_level: 5, unit_of_measure: 'Units' },
+        partConsumptionModalOpen: false,
+        partConsumptionForm: { task_id: 1, part_id: null, quantity: 1 },
+        housekeepingLogsList: [],
+        housekeepingLogModalOpen: false,
+        housekeepingLogForm: { hostel_id: 1, area_type: 'Student_Room', room_id: 1, area_name: 'Room 101 Daily Cleaning', assigned_cleaner_id: null, cleaning_date: new Date().toISOString().split("T")[0], cleaning_shift: 'Morning' },
+        housekeepingInspectModalOpen: false,
+        selectedHousekeepingLog: null,
+        housekeepingInspectForm: { cleanliness_rating: 5, status: 'Inspected', inspection_notes: 'Thoroughly sanitized' },
+        roomTurnaroundsList: [],
+        roomTurnaroundModalOpen: false,
+        roomTurnaroundForm: { room_id: 1, turnaround_stage: 'Ready_For_Allocation', is_sanitized: true, readiness_date: new Date().toISOString().split("T")[0] },
+        laundryBatchesList: [],
+        laundryBatchModalOpen: false,
+        laundryBatchForm: { student_id: null, hostel_id: 1, piece_count: 5, weight_kg: 2.5, special_care_items: '' },
+        linenInventoryList: [],
+        linenInventoryModalOpen: false,
+        linenInventoryForm: { hostel_id: 1, linen_type: 'Bedsheet', total_stock: 100, issued_to_students: 80, in_laundry: 15, condemned_damaged: 5 },
+        campusVehiclesList: [],
+        campusVehicleModalOpen: false,
+        campusVehicleForm: { vehicle_number: '', vehicle_model: '', vehicle_type: 'Electric_Shuttle', seating_capacity: 25, fuel_type: 'Electric', assigned_driver_id: null, fitness_expiry_date: '2028-12-31', insurance_expiry_date: '2027-12-31' },
+        transportRoutesList: [],
+        transportRouteModalOpen: false,
+        transportRouteForm: { route_name: '', origin: 'Main Gate', destination: 'Academic Block', scheduled_departure: '08:00', frequency: 'Daily', assigned_vehicle_id: null },
+        transportRequisitionsList: [],
+        transportRequisitionModalOpen: false,
+        transportRequisitionForm: { purpose_or_event: '', destination: '', travel_date: new Date().toISOString().split("T")[0], departure_time: '08:00', estimated_return_time: '18:00', passenger_count: 10, assigned_vehicle_id: null },
+        transportRequisitionActionModalOpen: false,
+        selectedTransportRequisition: null,
+        transportRequisitionActionForm: { status: 'Approved', assigned_vehicle_id: null, approval_remarks: 'Approved for institutional travel' },
+        sportsEquipmentList: [],
+        sportsEquipmentModalOpen: false,
+        sportsEquipmentForm: { name: '', sport_category: 'Cricket', total_quantity: 10, available_quantity: 10, condition_status: 'Good' },
+        sportsIssuancesList: [],
+        sportsIssuanceModalOpen: false,
+        sportsIssuanceForm: { equipment_id: null, student_id: null, quantity: 1, expected_return_at: new Date(Date.now() + 86400000).toISOString() },
+        sportsReturnModalOpen: false,
+        selectedSportsIssuance: null,
+        sportsReturnForm: { return_condition: 'Good', penalty_fine_paise: 0 },
+        sportsBookingsList: [],
+        sportsBookingModalOpen: false,
+        sportsBookingForm: { facility_name: 'Badminton_Court_A', student_id: null, booking_date: new Date().toISOString().split("T")[0], start_slot: '18:00', end_slot: '19:00', player_count: 2 },
+
         async init() {
             // Load authorized hostels for warden registrations and room allocations
             this.loadAuthorizedHostels();
@@ -3194,6 +3252,20 @@ selectPreset(preset) {
             } else if (section === 'medical') {
                 this.loadClinicOPDVisits();
                 this.loadSickLeaveCertificates();
+            } else if (section === 'facility') {
+                this.loadPMSchedules();
+                this.loadRoomAssetAudits();
+                this.loadSpareParts();
+                this.loadHousekeepingLogs();
+                this.loadRoomTurnarounds();
+                this.loadLaundryBatches();
+                this.loadLinenInventory();
+                this.loadCampusVehicles();
+                this.loadTransportRoutes();
+                this.loadTransportRequisitions();
+                this.loadSportsEquipment();
+                this.loadSportsIssuances();
+                this.loadSportsBookings();
             } else if (section === 'finance') {
                 this.loadFeeStructures();
                 this.loadInvoicesList();

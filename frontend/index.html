@@ -12130,6 +12130,1378 @@
                     </div>
                 </div>
 
+                <!-- ========================================== -->
+                <!-- M4.2 FACILITY OPERATIONS & SPORTS MODALS   -->
+                <!-- ========================================== -->
+
+                <!-- 1. PM Schedule Modal -->
+                <div x-show="pmScheduleModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">New Preventive Maintenance Routine</h3>
+                            <button @click="pmScheduleModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreatePMSchedule()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Routine Title</label>
+                                <input type="text" x-model="pmScheduleForm.title" required placeholder="Quarterly Substation Transformer Inspection" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Category</label>
+                                    <select x-model="pmScheduleForm.category" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold">
+                                        <option value="Electrical">Electrical</option>
+                                        <option value="Plumbing">Plumbing</option>
+                                        <option value="HVAC">HVAC</option>
+                                        <option value="Carpentry">Carpentry</option>
+                                        <option value="Fire_Safety">Fire Safety</option>
+                                        <option value="Civil">Civil</option>
+                                        <option value="General">General</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Frequency</label>
+                                    <select x-model="pmScheduleForm.frequency" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Daily">Daily</option>
+                                        <option value="Weekly">Weekly</option>
+                                        <option value="Biweekly">Biweekly</option>
+                                        <option value="Monthly">Monthly</option>
+                                        <option value="Quarterly">Quarterly</option>
+                                        <option value="Biannual">Biannual</option>
+                                        <option value="Annual">Annual</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Hostel ID</label>
+                                    <input type="number" x-model="pmScheduleForm.hostel_id" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Next Due Date</label>
+                                    <input type="date" x-model="pmScheduleForm.next_due_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="pmScheduleModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Schedule PM Routine</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 2. Room Asset Audit Modal -->
+                <div x-show="roomAssetAuditModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Record Room Asset Condition Audit</h3>
+                            <button @click="roomAssetAuditModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleRecordRoomAssetAudit()" class="space-y-3 text-xs">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Room ID</label>
+                                    <input type="number" x-model="roomAssetAuditForm.room_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Audit Date</label>
+                                    <input type="date" x-model="roomAssetAuditForm.audit_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Ceiling Fan</label>
+                                    <select x-model="roomAssetAuditForm.fan_condition" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Good">Good</option>
+                                        <option value="Faulty">Faulty</option>
+                                        <option value="Missing">Missing</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Lights</label>
+                                    <select x-model="roomAssetAuditForm.lights_condition" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Good">Good</option>
+                                        <option value="Faulty">Faulty</option>
+                                        <option value="Missing">Missing</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Switches</label>
+                                    <select x-model="roomAssetAuditForm.switches_condition" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Good">Good</option>
+                                        <option value="Faulty">Faulty</option>
+                                        <option value="Damaged">Damaged</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Furniture</label>
+                                    <select x-model="roomAssetAuditForm.furniture_condition" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Good">Good</option>
+                                        <option value="Minor_Wear">Minor Wear</option>
+                                        <option value="Damaged">Damaged</option>
+                                        <option value="Broken">Broken</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Overall Rating</label>
+                                    <select x-model="roomAssetAuditForm.overall_rating" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold">
+                                        <option value="Excellent">Excellent</option>
+                                        <option value="Good">Good</option>
+                                        <option value="Requires_Maintenance">Requires Maintenance</option>
+                                        <option value="Critical_Damage">Critical Damage</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Defect Notes & Observations</label>
+                                <textarea x-model="roomAssetAuditForm.notes" rows="2" placeholder="Socket 2 faceplate cracked; needs replacement." class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div class="flex items-center space-x-2 pt-1">
+                                <input type="checkbox" id="repair_job_chk" x-model="roomAssetAuditForm.repair_job_created" class="rounded text-amber-600">
+                                <label for="repair_job_chk" class="text-xs text-slate-700 dark:text-slate-300 font-semibold">Automatically dispatch corrective maintenance job order</label>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="roomAssetAuditModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Save Asset Audit</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 3. Add Spare Part Modal -->
+                <div x-show="sparePartModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Register Maintenance Spare Part</h3>
+                            <button @click="sparePartModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleAddSparePart()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Part Name</label>
+                                <input type="text" x-model="sparePartForm.part_name" required placeholder="Havells 20W LED Batten" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Trade Category</label>
+                                    <select x-model="sparePartForm.trade_category" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold">
+                                        <option value="Electrical">Electrical</option>
+                                        <option value="Plumbing">Plumbing</option>
+                                        <option value="HVAC">HVAC</option>
+                                        <option value="Carpentry">Carpentry</option>
+                                        <option value="Civil">Civil</option>
+                                        <option value="General">General</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Stock Quantity</label>
+                                    <input type="number" x-model="sparePartForm.stock_quantity" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Unit Cost (Paise)</label>
+                                    <input type="number" x-model="sparePartForm.unit_cost_paise" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Unit of Measure</label>
+                                    <input type="text" x-model="sparePartForm.unit_of_measure" placeholder="Units, Meters, Boxes" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="sparePartModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Add to Stock</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 4. Consume Spare Part Modal -->
+                <div x-show="partConsumptionModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Consume Spare Part</h3>
+                            <button @click="partConsumptionModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleConsumeSparePart()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Maintenance Task ID</label>
+                                <input type="number" x-model="partConsumptionForm.task_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Quantity Consumed</label>
+                                <input type="number" x-model="partConsumptionForm.quantity" required min="1" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="partConsumptionModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Confirm Consumption</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 5. Housekeeping Log Modal -->
+                <div x-show="housekeepingLogModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Schedule Cleaning Round</h3>
+                            <button @click="housekeepingLogModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateHousekeepingLog()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Area Name</label>
+                                <input type="text" x-model="housekeepingLogForm.area_name" required placeholder="Block B Floor 2 Common Washrooms" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Area Type</label>
+                                    <select x-model="housekeepingLogForm.area_type" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Student_Room">Student Room</option>
+                                        <option value="Washroom">Washroom</option>
+                                        <option value="Corridor">Corridor</option>
+                                        <option value="Common_Room">Common Room</option>
+                                        <option value="Mess_Dining">Mess Dining</option>
+                                        <option value="Staircase">Staircase</option>
+                                        <option value="Premises">Premises</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Shift</label>
+                                    <select x-model="housekeepingLogForm.cleaning_shift" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Morning">Morning</option>
+                                        <option value="Afternoon">Afternoon</option>
+                                        <option value="Evening">Evening</option>
+                                        <option value="Night">Night</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Cleaning Date</label>
+                                    <input type="date" x-model="housekeepingLogForm.cleaning_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Room ID (If room)</label>
+                                    <input type="number" x-model="housekeepingLogForm.room_id" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="housekeepingLogModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Schedule Round</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 6. Housekeeping Inspect Modal -->
+                <div x-show="housekeepingInspectModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Supervisor Sanitation Inspection</h3>
+                            <button @click="housekeepingInspectModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleInspectHousekeepingLog()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Cleanliness Rating (1 to 5 Stars)</label>
+                                <select x-model="housekeepingInspectForm.cleanliness_rating" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-amber-500">
+                                    <option value="5">★★★★★ - Excellent Hygiene</option>
+                                    <option value="4">★★★★☆ - Good Cleanliness</option>
+                                    <option value="3">★★★☆☆ - Acceptable</option>
+                                    <option value="2">★★☆☆☆ - Needs Improvement</option>
+                                    <option value="1">★☆☆☆☆ - Unsanitary (Rejected)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Status</label>
+                                <select x-model="housekeepingInspectForm.status" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold">
+                                    <option value="Inspected">Inspected & Approved</option>
+                                    <option value="Completed">Completed</option>
+                                    <option value="Rejected">Rejected - Reclean Required</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Inspection Remarks</label>
+                                <textarea x-model="housekeepingInspectForm.inspection_notes" rows="2" placeholder="Floor scrubbed, bins emptied, surfaces disinfected" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="housekeepingInspectModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Save Rating</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 7. Room Turnaround Modal -->
+                <div x-show="roomTurnaroundModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Certify Room Turnaround</h3>
+                            <button @click="roomTurnaroundModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleUpdateRoomTurnaround()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Room ID</label>
+                                <input type="number" x-model="roomTurnaroundForm.room_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Turnaround Stage</label>
+                                <select x-model="roomTurnaroundForm.turnaround_stage" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold">
+                                    <option value="Vacant">Vacant</option>
+                                    <option value="Deep_Cleaning">Deep Cleaning</option>
+                                    <option value="Repairs_Needed">Repairs Needed</option>
+                                    <option value="Inspected">Inspected</option>
+                                    <option value="Ready_For_Allocation">Ready For Allocation</option>
+                                </select>
+                            </div>
+                            <div class="flex items-center space-x-2 pt-1">
+                                <input type="checkbox" id="sanitized_chk" x-model="roomTurnaroundForm.is_sanitized" class="rounded text-amber-600">
+                                <label for="sanitized_chk" class="text-xs text-slate-700 dark:text-slate-300 font-semibold">Deep sanitized & disinfected</label>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="roomTurnaroundModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Certify Readiness</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 8. Laundry Batch Modal -->
+                <div x-show="laundryBatchModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Intake Resident Laundry Batch</h3>
+                            <button @click="laundryBatchModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateLaundryBatch()" class="space-y-3 text-xs">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Student ID</label>
+                                    <input type="number" x-model="laundryBatchForm.student_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Hostel ID</label>
+                                    <input type="number" x-model="laundryBatchForm.hostel_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Piece Count</label>
+                                    <input type="number" x-model="laundryBatchForm.piece_count" required min="1" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Total Weight (kg)</label>
+                                    <input type="number" step="0.1" x-model="laundryBatchForm.weight_kg" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Special Instructions / Delicate Garments</label>
+                                <input type="text" x-model="laundryBatchForm.special_care_items" placeholder="2 woollen sweaters wash cold" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="laundryBatchModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Accept Batch</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 9. Linen Inventory Modal -->
+                <div x-show="linenInventoryModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Audit Linen Inventory</h3>
+                            <button @click="linenInventoryModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleUpsertLinenInventory()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Linen Item Type</label>
+                                <select x-model="linenInventoryForm.linen_type" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold">
+                                    <option value="Bedsheet">Bedsheet</option>
+                                    <option value="Pillow_Cover">Pillow Cover</option>
+                                    <option value="Blanket">Blanket</option>
+                                    <option value="Curtain">Curtain</option>
+                                    <option value="Mattress_Protector">Mattress Protector</option>
+                                </select>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Total Stock</label>
+                                    <input type="number" x-model="linenInventoryForm.total_stock" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Issued to Students</label>
+                                    <input type="number" x-model="linenInventoryForm.issued_to_students" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">In Laundry Wash</label>
+                                    <input type="number" x-model="linenInventoryForm.in_laundry" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Condemned / Damaged</label>
+                                    <input type="number" x-model="linenInventoryForm.condemned_damaged" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="linenInventoryModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Update Stock</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 10. Campus Vehicle Modal -->
+                <div x-show="campusVehicleModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Register Campus Vehicle</h3>
+                            <button @click="campusVehicleModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateCampusVehicle()" class="space-y-3 text-xs">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Vehicle Number</label>
+                                    <input type="text" x-model="campusVehicleForm.vehicle_number" required placeholder="UP-32-HMS-1002" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Vehicle Model</label>
+                                    <input type="text" x-model="campusVehicleForm.vehicle_model" required placeholder="Tata Starbus EV" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Type</label>
+                                    <select x-model="campusVehicleForm.vehicle_type" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Electric_Shuttle">Electric Shuttle</option>
+                                        <option value="Bus">Bus</option>
+                                        <option value="Mini_Bus">Mini Bus</option>
+                                        <option value="Van">Van</option>
+                                        <option value="Ambulance">Ambulance</option>
+                                        <option value="Utility_Truck">Utility Truck</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Capacity</label>
+                                    <input type="number" x-model="campusVehicleForm.seating_capacity" required min="1" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Fuel</label>
+                                    <select x-model="campusVehicleForm.fuel_type" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Electric">Electric</option>
+                                        <option value="Diesel">Diesel</option>
+                                        <option value="CNG">CNG</option>
+                                        <option value="Petrol">Petrol</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Fitness Valid Until</label>
+                                    <input type="date" x-model="campusVehicleForm.fitness_expiry_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Insurance Valid Until</label>
+                                    <input type="date" x-model="campusVehicleForm.insurance_expiry_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="campusVehicleModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Register Vehicle</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 11. Transport Route Modal -->
+                <div x-show="transportRouteModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Add Shuttle Transit Route</h3>
+                            <button @click="transportRouteModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateTransportRoute()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Route Name</label>
+                                <input type="text" x-model="transportRouteForm.route_name" required placeholder="Hostel Ring to Main Quad" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Origin</label>
+                                    <input type="text" x-model="transportRouteForm.origin" required placeholder="Ganga Hostel Gate" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Destination</label>
+                                    <input type="text" x-model="transportRouteForm.destination" required placeholder="Academic Block 4" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Scheduled Departure</label>
+                                    <input type="text" x-model="transportRouteForm.scheduled_departure" required placeholder="08:15" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Frequency</label>
+                                    <select x-model="transportRouteForm.frequency" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Daily">Daily</option>
+                                        <option value="Weekdays">Weekdays</option>
+                                        <option value="Hourly">Hourly</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="transportRouteModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Configure Route</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 12. Transport Requisition Modal -->
+                <div x-show="transportRequisitionModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Request Group Vehicle Transport</h3>
+                            <button @click="transportRequisitionModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleSubmitTransportRequisition()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Purpose / Academic Event</label>
+                                <input type="text" x-model="transportRequisitionForm.purpose_or_event" required placeholder="Inter-Hostel Debate Competition" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Destination</label>
+                                <input type="text" x-model="transportRequisitionForm.destination" required placeholder="State Sports Stadium" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div class="grid grid-cols-3 gap-2">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Travel Date</label>
+                                    <input type="date" x-model="transportRequisitionForm.travel_date" required class="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Departure</label>
+                                    <input type="text" x-model="transportRequisitionForm.departure_time" required placeholder="08:00" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Return</label>
+                                    <input type="text" x-model="transportRequisitionForm.estimated_return_time" required placeholder="18:00" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Passenger Count</label>
+                                <input type="number" x-model="transportRequisitionForm.passenger_count" required min="1" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="transportRequisitionModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Submit Booking</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 13. Transport Action Modal -->
+                <div x-show="transportRequisitionActionModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Review Transport Booking</h3>
+                            <button @click="transportRequisitionActionModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleActionTransportRequisition()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Decision</label>
+                                <select x-model="transportRequisitionActionForm.status" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold">
+                                    <option value="Approved">Approved</option>
+                                    <option value="Rejected">Rejected</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Remarks / Assigned Driver Notes</label>
+                                <textarea x-model="transportRequisitionActionForm.approval_remarks" rows="2" placeholder="Driver assigned: Mohan Kumar (Bus 1001)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="transportRequisitionActionModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Save Decision</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 14. Add Sports Gear Modal -->
+                <div x-show="sportsEquipmentModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Add Sports Gear</h3>
+                            <button @click="sportsEquipmentModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleCreateSportsEquipment()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Gear Name</label>
+                                <input type="text" x-model="sportsEquipmentForm.name" required placeholder="Yonex Muscle Power Racquet" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Category</label>
+                                    <select x-model="sportsEquipmentForm.sport_category" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                        <option value="Cricket">Cricket</option>
+                                        <option value="Badminton">Badminton</option>
+                                        <option value="Football">Football</option>
+                                        <option value="Table_Tennis">Table Tennis</option>
+                                        <option value="Gym_Weights">Gym Weights</option>
+                                        <option value="Basketball">Basketball</option>
+                                        <option value="Volleyball">Volleyball</option>
+                                        <option value="Chess_Carrom">Chess / Carrom</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Total Quantity</label>
+                                    <input type="number" x-model="sportsEquipmentForm.total_quantity" required min="1" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="sportsEquipmentModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Add Equipment</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 15. Issue Sports Gear Modal -->
+                <div x-show="sportsIssuanceModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Issue Sports Equipment</h3>
+                            <button @click="sportsIssuanceModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleIssueSportsEquipment()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Equipment ID</label>
+                                <input type="number" x-model="sportsIssuanceForm.equipment_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Student ID</label>
+                                <input type="number" x-model="sportsIssuanceForm.student_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Quantity</label>
+                                    <input type="number" x-model="sportsIssuanceForm.quantity" required min="1" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Return Deadline</label>
+                                    <input type="datetime-local" x-model="sportsIssuanceForm.expected_return_at" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="sportsIssuanceModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Checkout Gear</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 16. Return Sports Gear Modal -->
+                <div x-show="sportsReturnModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Process Equipment Return</h3>
+                            <button @click="sportsReturnModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleReturnSportsEquipment()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Return Condition</label>
+                                <select x-model="sportsReturnForm.return_condition" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold">
+                                    <option value="Good">Good Condition</option>
+                                    <option value="Fair">Fair / Normal Wear</option>
+                                    <option value="Damaged">Damaged (Fine Applicable)</option>
+                                    <option value="Lost">Lost (Replacement Fine)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Penalty Fine (Paise)</label>
+                                <input type="number" x-model="sportsReturnForm.penalty_fine_paise" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="sportsReturnModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Confirm Return</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 17. Book Sports Facility Modal -->
+                <div x-show="sportsBookingModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" style="display: none;">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Reserve Sports Court / Gym</h3>
+                            <button @click="sportsBookingModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <form @submit.prevent="handleBookSportsFacility()" class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Court / Facility</label>
+                                <select x-model="sportsBookingForm.facility_name" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold">
+                                    <option value="Badminton_Court_A">Badminton Court A (Indoor)</option>
+                                    <option value="Badminton_Court_B">Badminton Court B (Indoor)</option>
+                                    <option value="Table_Tennis_Arena">Table Tennis Arena</option>
+                                    <option value="Gymnasium_Floor">Gymnasium Floor (Weights & Cardio)</option>
+                                    <option value="Basketball_Court">Basketball Court</option>
+                                    <option value="Cricket_Ground">Main Cricket Ground</option>
+                                    <option value="Football_Field">Football Field</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Student ID</label>
+                                <input type="number" x-model="sportsBookingForm.student_id" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Booking Date</label>
+                                <input type="date" x-model="sportsBookingForm.booking_date" required class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Start Slot</label>
+                                    <input type="text" x-model="sportsBookingForm.start_slot" required placeholder="18:00" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">End Slot</label>
+                                    <input type="text" x-model="sportsBookingForm.end_slot" required placeholder="19:00" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Player Count</label>
+                                <input type="number" x-model="sportsBookingForm.player_count" required min="1" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono">
+                            </div>
+                            <div class="flex justify-end space-x-2 pt-2">
+                                <button type="button" @click="sportsBookingModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">Cancel</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Reserve Slot</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+
+
+                
+                <!-- ========================================== -->
+                <!-- FACILITY OPERATIONS & SPORTS (M4.2) SECTION -->
+                <!-- ========================================== -->
+                <section x-show="activeSection === 'facility'" class="animate-fade-in space-y-6">
+                    <!-- Section Header -->
+                    <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                        <div class="flex items-center space-x-4">
+                            <div class="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950 flex items-center justify-center text-amber-600 dark:text-amber-400 text-xl font-bold">
+                                <i class="fa-solid fa-screwdriver-wrench"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+                                    Facility Operations, Logistics & Sports
+                                    <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300">Operations Hub</span>
+                                </h2>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                    Preventive maintenance schedules, spare parts inventory, housekeeping sanitation rounds, laundry batches, campus transport fleet & sports facilities.
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Sub-Navigation Pills -->
+                        <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl text-xs font-semibold overflow-x-auto gap-1">
+                            <button @click="facilitySubTab = 'preventive'; loadPMSchedules()"
+                                    :class="facilitySubTab === 'preventive' ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-300 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                                <i class="fa-solid fa-calendar-check mr-1.5"></i>PM Schedules
+                            </button>
+                            <button @click="facilitySubTab = 'assets'; loadRoomAssetAudits()"
+                                    :class="facilitySubTab === 'assets' ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-300 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                                <i class="fa-solid fa-clipboard-check mr-1.5"></i>Asset Audits
+                            </button>
+                            <button @click="facilitySubTab = 'spares'; loadSpareParts()"
+                                    :class="facilitySubTab === 'spares' ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-300 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                                <i class="fa-solid fa-boxes-stacked mr-1.5"></i>Spare Parts
+                            </button>
+                            <button @click="facilitySubTab = 'housekeeping'; loadHousekeepingLogs(); loadRoomTurnarounds()"
+                                    :class="facilitySubTab === 'housekeeping' ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-300 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                                <i class="fa-solid fa-broom mr-1.5"></i>Housekeeping & Turnaround
+                            </button>
+                            <button @click="facilitySubTab = 'laundry'; loadLaundryBatches(); loadLinenInventory()"
+                                    :class="facilitySubTab === 'laundry' ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-300 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                                <i class="fa-solid fa-shirt mr-1.5"></i>Laundry & Linen
+                            </button>
+                            <button @click="facilitySubTab = 'transport'; loadCampusVehicles(); loadTransportRoutes(); loadTransportRequisitions()"
+                                    :class="facilitySubTab === 'transport' ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-300 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                                <i class="fa-solid fa-bus mr-1.5"></i>Campus Transport
+                            </button>
+                            <button @click="facilitySubTab = 'sports'; loadSportsEquipment(); loadSportsIssuances(); loadSportsBookings()"
+                                    :class="facilitySubTab === 'sports' ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-300 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'"
+                                    class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
+                                <i class="fa-solid fa-volleyball mr-1.5"></i>Sports & Gym
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 1. PREVENTIVE MAINTENANCE TAB -->
+                    <div x-show="facilitySubTab === 'preventive'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Scheduled Preventive Maintenance Routines</h4>
+                                <p class="text-[11px] text-slate-500">Scheduled checks for DG sets, elevators, solar water heaters, fire safety lines and substation transformers.</p>
+                            </div>
+                            <button @click="pmScheduleModalOpen = true" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Create PM Routine</span>
+                            </button>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                                    <thead class="bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                        <tr>
+                                            <th class="py-3.5 px-4">Code</th>
+                                            <th class="py-3.5 px-4">Routine Title</th>
+                                            <th class="py-3.5 px-4">Category</th>
+                                            <th class="py-3.5 px-4">Frequency</th>
+                                            <th class="py-3.5 px-4">Next Due Date</th>
+                                            <th class="py-3.5 px-4">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        <template x-for="pm in pmSchedulesList" :key="pm.id">
+                                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                                <td class="py-3.5 px-4 font-mono font-bold text-amber-600 dark:text-amber-400" x-text="pm.schedule_code"></td>
+                                                <td class="py-3.5 px-4 font-bold text-slate-900 dark:text-white" x-text="pm.title"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800" x-text="pm.category"></span>
+                                                </td>
+                                                <td class="py-3.5 px-4 font-medium" x-text="pm.frequency"></td>
+                                                <td class="py-3.5 px-4 font-mono font-semibold text-slate-700 dark:text-slate-300" x-text="pm.next_due_date"></td>
+                                                <td class="py-3.5 px-4">
+                                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                                                          :class="pm.status === 'Active' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'"
+                                                          x-text="pm.status"></span>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. ROOM ASSET AUDITS TAB -->
+                    <div x-show="facilitySubTab === 'assets'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Hostel Room Asset Condition Audits</h4>
+                                <p class="text-[11px] text-slate-500">Record physical asset inspections of fans, switches, furniture, and plumbing fixtures in student rooms.</p>
+                            </div>
+                            <button @click="roomAssetAuditModalOpen = true" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Record Asset Audit</span>
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <template x-for="raa in roomAssetAuditsList" :key="raa.id">
+                                <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-xs">
+                                    <div class="flex items-center justify-between">
+                                        <span class="font-mono text-xs font-bold text-amber-600" x-text="raa.audit_code"></span>
+                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                                              :class="{
+                                                  'bg-emerald-100 text-emerald-700': raa.overall_rating === 'Excellent' || raa.overall_rating === 'Good',
+                                                  'bg-amber-100 text-amber-700': raa.overall_rating === 'Requires_Maintenance',
+                                                  'bg-rose-100 text-rose-700': raa.overall_rating === 'Critical_Damage'
+                                              }"
+                                              x-text="raa.overall_rating.replace('_', ' ')"></span>
+                                    </div>
+                                    <div class="font-bold text-slate-900 dark:text-white text-sm" x-text="'Room ' + (raa.room_number || raa.room_id) + ' (' + (raa.hostel_name || 'Hostel') + ')'"></div>
+                                    <div class="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-xl text-slate-600 dark:text-slate-300 font-mono">
+                                        <div>Fan: <span class="font-bold" x-text="raa.fan_condition"></span></div>
+                                        <div>Lights: <span class="font-bold" x-text="raa.lights_condition"></span></div>
+                                        <div>Switches: <span class="font-bold" x-text="raa.switches_condition"></span></div>
+                                        <div>Furniture: <span class="font-bold" x-text="raa.furniture_condition"></span></div>
+                                    </div>
+                                    <p class="text-xs text-slate-500 italic" x-text="raa.notes || 'No defects recorded'"></p>
+                                    <div class="text-[10px] text-slate-400 border-t border-slate-100 dark:border-slate-800 pt-2 flex items-center justify-between">
+                                        <span x-text="'Audited on: ' + raa.audit_date"></span>
+                                        <span class="font-semibold text-amber-600" x-show="raa.repair_job_created">Work Order Raised</span>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- 3. SPARE PARTS TAB -->
+                    <div x-show="facilitySubTab === 'spares'" class="space-y-4">
+                        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Maintenance Spare Parts Inventory</h4>
+                                <p class="text-[11px] text-slate-500">Track Electrical, Plumbing, HVAC and Carpentry spare parts stock, unit costs, and reorder levels.</p>
+                            </div>
+                            <button @click="sparePartModalOpen = true" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Add Spare Part</span>
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <template x-for="sp in sparePartsList" :key="sp.id">
+                                <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-xs">
+                                    <div class="flex items-center justify-between">
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300" x-text="sp.trade_category"></span>
+                                        <span class="font-mono text-xs font-bold text-slate-400" x-text="sp.part_code"></span>
+                                    </div>
+                                    <h4 class="font-bold text-slate-900 dark:text-white text-sm" x-text="sp.part_name"></h4>
+                                    <div class="flex items-baseline justify-between pt-2">
+                                        <div>
+                                            <span class="text-2xl font-black text-slate-900 dark:text-white" x-text="sp.stock_quantity"></span>
+                                            <span class="text-xs text-slate-400" x-text="' ' + sp.unit_of_measure"></span>
+                                        </div>
+                                        <div class="text-right">
+                                            <div class="text-xs font-bold text-emerald-600 font-mono" x-text="'₹' + (sp.unit_cost_paise / 100).toFixed(2)"></div>
+                                            <div class="text-[10px] text-slate-400" x-text="'Reorder: ' + sp.reorder_level"></div>
+                                        </div>
+                                    </div>
+                                    <div class="pt-2">
+                                        <button @click="openPartConsumptionModal(sp)" class="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition-colors flex items-center justify-center space-x-1">
+                                            <i class="fa-solid fa-hand-holding-dollar"></i>
+                                            <span>Consume in Task</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- 4. HOUSEKEEPING & TURNAROUND TAB -->
+                    <div x-show="facilitySubTab === 'housekeeping'" class="space-y-6">
+                        <!-- Housekeeping Cleaning Shifts -->
+                        <div class="space-y-4">
+                            <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                                <div>
+                                    <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Daily Cleaning Rounds & Sanitation Logs</h4>
+                                    <p class="text-[11px] text-slate-500">Track assigned rooms, corridors, and washroom cleaning with supervisor rating and SoD inspection checks.</p>
+                                </div>
+                                <button @click="housekeepingLogModalOpen = true" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                    <i class="fa-solid fa-plus"></i>
+                                    <span>Schedule Cleaning Round</span>
+                                </button>
+                            </div>
+
+                            <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                                        <thead class="bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                            <tr>
+                                                <th class="py-3.5 px-4">Code</th>
+                                                <th class="py-3.5 px-4">Area & Shift</th>
+                                                <th class="py-3.5 px-4">Cleaner</th>
+                                                <th class="py-3.5 px-4">Status</th>
+                                                <th class="py-3.5 px-4">Rating</th>
+                                                <th class="py-3.5 px-4">Inspector Notes</th>
+                                                <th class="py-3.5 px-4 text-right">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                            <template x-for="hk in housekeepingLogsList" :key="hk.id">
+                                                <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                                    <td class="py-3.5 px-4 font-mono font-bold text-amber-600 dark:text-amber-400" x-text="hk.log_code"></td>
+                                                    <td class="py-3.5 px-4">
+                                                        <div class="font-bold text-slate-900 dark:text-white" x-text="hk.area_name"></div>
+                                                        <div class="text-[10px] text-slate-400" x-text="hk.area_type.replace('_', ' ') + ' • ' + hk.cleaning_shift"></div>
+                                                    </td>
+                                                    <td class="py-3.5 px-4 font-medium" x-text="hk.cleaner_name || 'Unassigned'"></td>
+                                                    <td class="py-3.5 px-4">
+                                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                                                              :class="{
+                                                                  'bg-emerald-100 text-emerald-800': hk.status === 'Inspected',
+                                                                  'bg-amber-100 text-amber-800': hk.status === 'In_Progress' || hk.status === 'Completed',
+                                                                  'bg-rose-100 text-rose-800': hk.status === 'Rejected',
+                                                                  'bg-slate-100 text-slate-600': hk.status === 'Scheduled'
+                                                              }"
+                                                              x-text="hk.status"></span>
+                                                    </td>
+                                                    <td class="py-3.5 px-4">
+                                                        <span class="font-bold text-amber-500" x-show="hk.cleanliness_rating" x-text="'★ ' + hk.cleanliness_rating + ' / 5'"></span>
+                                                        <span class="text-slate-400" x-show="!hk.cleanliness_rating">—</span>
+                                                    </td>
+                                                    <td class="py-3.5 px-4 text-[11px] text-slate-500" x-text="hk.inspection_notes || '—'"></td>
+                                                    <td class="py-3.5 px-4 text-right">
+                                                        <button @click="openHousekeepingInspectModal(hk)" class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold text-xs transition-colors">
+                                                            Inspect / Rate
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            </template>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Room Turnaround Readiness -->
+                        <div class="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+                            <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                                <div>
+                                    <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Room Turnaround & Sanitization Readiness</h4>
+                                    <p class="text-[11px] text-slate-500">Track checkout rooms through Deep Cleaning, Repairs, and Sanitization until marked Ready For Allocation.</p>
+                                </div>
+                                <button @click="roomTurnaroundModalOpen = true" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                    <i class="fa-solid fa-arrows-rotate"></i>
+                                    <span>Certify Turnaround</span>
+                                </button>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                <template x-for="rt in roomTurnaroundsList" :key="rt.id">
+                                    <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-xs">
+                                        <div class="flex items-center justify-between">
+                                            <span class="font-bold text-slate-900 dark:text-white" x-text="'Room ' + (rt.room_number || rt.room_id)"></span>
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                                                  :class="rt.turnaround_stage === 'Ready_For_Allocation' ? 'bg-emerald-100 text-emerald-700 font-black' : 'bg-amber-100 text-amber-700'"
+                                                  x-text="rt.turnaround_stage.replace(/_/g, ' ')"></span>
+                                        </div>
+                                        <div class="flex items-center space-x-2 text-xs">
+                                            <i class="fa-solid fa-spray-can-sparkles" :class="rt.is_sanitized ? 'text-emerald-500' : 'text-slate-300'"></i>
+                                            <span class="font-semibold" :class="rt.is_sanitized ? 'text-emerald-600' : 'text-slate-400'" x-text="rt.is_sanitized ? 'Sanitized & Ozone Disinfected' : 'Sanitization Pending'"></span>
+                                        </div>
+                                        <div class="text-[10px] text-slate-400 border-t border-slate-100 dark:border-slate-800 pt-2 flex items-center justify-between">
+                                            <span x-text="'Readiness: ' + (rt.readiness_date || 'In Progress')"></span>
+                                            <span x-text="rt.hostel_name || 'Hostel'"></span>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 5. LAUNDRY & LINEN TAB -->
+                    <div x-show="facilitySubTab === 'laundry'" class="space-y-6">
+                        <!-- Student Laundry Batches -->
+                        <div class="space-y-4">
+                            <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                                <div>
+                                    <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Student & Hostel Laundry Batches</h4>
+                                    <p class="text-[11px] text-slate-500">Intake weight, piece counting, wash cycles, ironing, and dispatch with student SMS notifications.</p>
+                                </div>
+                                <button @click="laundryBatchModalOpen = true" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                    <i class="fa-solid fa-plus"></i>
+                                    <span>Intake Laundry Batch</span>
+                                </button>
+                            </div>
+
+                            <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                                        <thead class="bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                            <tr>
+                                                <th class="py-3.5 px-4">Batch #</th>
+                                                <th class="py-3.5 px-4">Resident</th>
+                                                <th class="py-3.5 px-4">Pieces & Weight</th>
+                                                <th class="py-3.5 px-4">Special Care</th>
+                                                <th class="py-3.5 px-4">Status</th>
+                                                <th class="py-3.5 px-4 text-right">Progress Stage</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                            <template x-for="lb in laundryBatchesList" :key="lb.id">
+                                                <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                                    <td class="py-3.5 px-4 font-mono font-bold text-amber-600 dark:text-amber-400" x-text="lb.batch_number"></td>
+                                                    <td class="py-3.5 px-4">
+                                                        <div class="font-bold text-slate-900 dark:text-white" x-text="lb.student_name || ('Student #' + lb.student_id)"></div>
+                                                        <div class="text-[10px] text-slate-400 font-mono" x-text="lb.student_roll_no || ''"></div>
+                                                    </td>
+                                                    <td class="py-3.5 px-4 font-mono font-semibold" x-text="lb.piece_count + ' pcs (' + lb.weight_kg + ' kg)'"></td>
+                                                    <td class="py-3.5 px-4 text-[11px] text-slate-500" x-text="lb.special_care_items || 'Standard wash'"></td>
+                                                    <td class="py-3.5 px-4">
+                                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                                                              :class="{
+                                                                  'bg-emerald-100 text-emerald-800': lb.status === 'Delivered',
+                                                                  'bg-blue-100 text-blue-800': lb.status === 'Ready_For_Pickup',
+                                                                  'bg-amber-100 text-amber-800': lb.status === 'In_Washing' || lb.status === 'Drying' || lb.status === 'Ironing',
+                                                                  'bg-slate-100 text-slate-600': lb.status === 'Received'
+                                                              }"
+                                                              x-text="lb.status.replace(/_/g, ' ')"></span>
+                                                    </td>
+                                                    <td class="py-3.5 px-4 text-right">
+                                                        <div class="flex items-center justify-end space-x-1" x-show="lb.status !== 'Delivered'">
+                                                            <button @click="handleUpdateLaundryStatus(lb.id, 'In_Washing')" x-show="lb.status === 'Received'" class="px-2 py-1 rounded bg-blue-50 text-blue-700 text-[10px] font-bold">Start Wash</button>
+                                                            <button @click="handleUpdateLaundryStatus(lb.id, 'Ready_For_Pickup')" x-show="lb.status === 'In_Washing'" class="px-2 py-1 rounded bg-teal-50 text-teal-700 text-[10px] font-bold">Ready</button>
+                                                            <button @click="handleUpdateLaundryStatus(lb.id, 'Delivered')" x-show="lb.status === 'Ready_For_Pickup'" class="px-2 py-1 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">Deliver</button>
+                                                        </div>
+                                                        <span class="text-xs text-emerald-600 font-bold" x-show="lb.status === 'Delivered'">Delivered</span>
+                                                    </td>
+                                                </tr>
+                                            </template>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Linen Stock Inventory -->
+                        <div class="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+                            <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                                <div>
+                                    <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Hostel Institutional Linen Balances</h4>
+                                    <p class="text-[11px] text-slate-500">Track bedsheets, pillow covers, blankets and curtains issued vs currently in central laundry.</p>
+                                </div>
+                                <button @click="linenInventoryModalOpen = true" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                    <i class="fa-solid fa-plus"></i>
+                                    <span>Update Linen Stock</span>
+                                </button>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <template x-for="lin in linenInventoryList" :key="lin.id">
+                                    <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-xs">
+                                        <div class="flex items-center justify-between">
+                                            <span class="font-bold text-slate-900 dark:text-white text-sm" x-text="lin.linen_type.replace('_', ' ')"></span>
+                                            <span class="text-xs text-slate-400" x-text="lin.hostel_name || 'Hostel'"></span>
+                                        </div>
+                                        <div class="text-2xl font-black text-slate-900 dark:text-white" x-text="lin.total_stock + ' Total'"></div>
+                                        <div class="grid grid-cols-3 gap-1 text-[10px] bg-slate-50 dark:bg-slate-800 p-2 rounded-xl text-center">
+                                            <div><div class="text-slate-400">Issued</div><div class="font-bold text-emerald-600" x-text="lin.issued_to_students"></div></div>
+                                            <div><div class="text-slate-400">In Wash</div><div class="font-bold text-amber-600" x-text="lin.in_laundry"></div></div>
+                                            <div><div class="text-slate-400">Damaged</div><div class="font-bold text-rose-600" x-text="lin.condemned_damaged"></div></div>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 6. CAMPUS TRANSPORT TAB -->
+                    <div x-show="facilitySubTab === 'transport'" class="space-y-6">
+                        <!-- Vehicle Fleet & Shuttle Routes -->
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            <!-- Fleet -->
+                            <div class="space-y-4">
+                                <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                                    <div>
+                                        <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Campus Vehicle Fleet</h4>
+                                        <p class="text-[11px] text-slate-500">Buses, electric shuttles, and ambulances with fitness certification tracking.</p>
+                                    </div>
+                                    <button @click="campusVehicleModalOpen = true" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm">
+                                        <i class="fa-solid fa-plus mr-1"></i>Add Vehicle
+                                    </button>
+                                </div>
+
+                                <div class="space-y-3">
+                                    <template x-for="v in campusVehiclesList" :key="v.id">
+                                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between">
+                                            <div class="space-y-1">
+                                                <div class="flex items-center space-x-2">
+                                                    <span class="font-mono font-bold text-sm text-slate-900 dark:text-white" x-text="v.vehicle_number"></span>
+                                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950 text-amber-700" x-text="v.vehicle_type"></span>
+                                                </div>
+                                                <div class="text-xs text-slate-500" x-text="v.vehicle_model + ' • Capacity: ' + v.seating_capacity + ' • Fuel: ' + v.fuel_type"></div>
+                                                <div class="text-[10px] text-slate-400" x-text="'Fitness Valid Until: ' + v.fitness_expiry_date"></div>
+                                            </div>
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                                                  :class="v.status === 'Available' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'"
+                                                  x-text="v.status"></span>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <!-- Routes -->
+                            <div class="space-y-4">
+                                <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                                    <div>
+                                        <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Scheduled Campus Shuttle Routes</h4>
+                                        <p class="text-[11px] text-slate-500">Regular campus transit shuttles connecting hostels to academic blocks and stations.</p>
+                                    </div>
+                                    <button @click="transportRouteModalOpen = true" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm">
+                                        <i class="fa-solid fa-plus mr-1"></i>New Route
+                                    </button>
+                                </div>
+
+                                <div class="space-y-3">
+                                    <template x-for="r in transportRoutesList" :key="r.id">
+                                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between">
+                                            <div class="space-y-1">
+                                                <div class="font-bold text-sm text-slate-900 dark:text-white" x-text="r.route_name"></div>
+                                                <div class="text-xs text-slate-500 flex items-center space-x-1">
+                                                    <span x-text="r.origin"></span>
+                                                    <i class="fa-solid fa-arrow-right text-[10px] text-slate-400 mx-1"></i>
+                                                    <span x-text="r.destination"></span>
+                                                </div>
+                                                <div class="text-[10px] text-slate-400 font-mono" x-text="'Departs: ' + r.scheduled_departure + ' (' + r.frequency + ')'"></div>
+                                            </div>
+                                            <span class="font-mono text-xs font-bold text-amber-600" x-text="r.vehicle_number || 'EV Shuttle'"></span>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Transport Requisitions -->
+                        <div class="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+                            <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                                <div>
+                                    <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Special Trip & Event Vehicle Requisitions</h4>
+                                    <p class="text-[11px] text-slate-500">Group requisitions for academic tours, athletic competitions, and emergency hospital transit.</p>
+                                </div>
+                                <button @click="transportRequisitionModalOpen = true" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                    <i class="fa-solid fa-plus"></i>
+                                    <span>Request Transport</span>
+                                </button>
+                            </div>
+
+                            <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                                        <thead class="bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                            <tr>
+                                                <th class="py-3.5 px-4">Req #</th>
+                                                <th class="py-3.5 px-4">Purpose & Destination</th>
+                                                <th class="py-3.5 px-4">Travel Date & Time</th>
+                                                <th class="py-3.5 px-4">Passengers</th>
+                                                <th class="py-3.5 px-4">Status</th>
+                                                <th class="py-3.5 px-4 text-right">Approval</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                            <template x-for="tr in transportRequisitionsList" :key="tr.id">
+                                                <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                                    <td class="py-3.5 px-4 font-mono font-bold text-amber-600 dark:text-amber-400" x-text="tr.requisition_code"></td>
+                                                    <td class="py-3.5 px-4">
+                                                        <div class="font-bold text-slate-900 dark:text-white" x-text="tr.purpose_or_event"></div>
+                                                        <div class="text-[10px] text-slate-400" x-text="'Destination: ' + tr.destination"></div>
+                                                    </td>
+                                                    <td class="py-3.5 px-4 font-mono" x-text="tr.travel_date + ' (' + tr.departure_time + ' - ' + tr.estimated_return_time + ')'"></td>
+                                                    <td class="py-3.5 px-4 font-bold" x-text="tr.passenger_count + ' passengers'"></td>
+                                                    <td class="py-3.5 px-4">
+                                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                                                              :class="{
+                                                                  'bg-emerald-100 text-emerald-800': tr.status === 'Approved',
+                                                                  'bg-amber-100 text-amber-800': tr.status === 'Submitted' || tr.status === 'In_Transit',
+                                                                  'bg-rose-100 text-rose-800': tr.status === 'Rejected' || tr.status === 'Cancelled'
+                                                              }"
+                                                              x-text="tr.status"></span>
+                                                    </td>
+                                                    <td class="py-3.5 px-4 text-right">
+                                                        <button @click="openTransportActionModal(tr)" x-show="tr.status === 'Submitted'" class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold text-xs">
+                                                            Review
+                                                        </button>
+                                                        <span class="text-xs text-slate-400" x-show="tr.status !== 'Submitted'" x-text="tr.approval_remarks || 'Decided'"></span>
+                                                    </td>
+                                                </tr>
+                                            </template>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 7. SPORTS & GYM TAB -->
+                    <div x-show="facilitySubTab === 'sports'" class="space-y-6">
+                        <!-- Sports Equipment & Issuance -->
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            <!-- Equipment Inventory -->
+                            <div class="space-y-4">
+                                <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                                    <div>
+                                        <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Athletic Equipment Stock</h4>
+                                        <p class="text-[11px] text-slate-500">Cricket, badminton, football and gym weights inventory tracking.</p>
+                                    </div>
+                                    <button @click="sportsEquipmentModalOpen = true" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm">
+                                        <i class="fa-solid fa-plus mr-1"></i>Add Gear
+                                    </button>
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-3">
+                                    <template x-for="eq in sportsEquipmentList" :key="eq.id">
+                                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+                                            <div class="flex items-center justify-between">
+                                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950 text-amber-700" x-text="eq.sport_category"></span>
+                                                <span class="font-mono text-[10px] text-slate-400" x-text="eq.equipment_code"></span>
+                                            </div>
+                                            <h5 class="font-bold text-slate-900 dark:text-white text-xs" x-text="eq.name"></h5>
+                                            <div class="flex items-baseline justify-between text-xs pt-1">
+                                                <span class="text-slate-500">Available:</span>
+                                                <span class="font-black text-emerald-600" x-text="eq.available_quantity + ' / ' + eq.total_quantity"></span>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <!-- Active Equipment Issuances -->
+                            <div class="space-y-4">
+                                <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                                    <div>
+                                        <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Active Gear Checkouts</h4>
+                                        <p class="text-[11px] text-slate-500">Equipment currently borrowed by residents with return deadline.</p>
+                                    </div>
+                                    <button @click="sportsIssuanceModalOpen = true" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm">
+                                        <i class="fa-solid fa-hand-holding-hand mr-1"></i>Issue Gear
+                                    </button>
+                                </div>
+
+                                <div class="space-y-3">
+                                    <template x-for="si in sportsIssuancesList" :key="si.id">
+                                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between">
+                                            <div class="space-y-1">
+                                                <div class="flex items-center space-x-2">
+                                                    <span class="font-bold text-xs text-slate-900 dark:text-white" x-text="si.equipment_name"></span>
+                                                    <span class="font-mono text-[10px] text-slate-400" x-text="'Qty: ' + si.quantity"></span>
+                                                </div>
+                                                <div class="text-[11px] text-slate-500" x-text="'Student: ' + (si.student_name || ('#' + si.student_id))"></div>
+                                                <div class="text-[10px] text-slate-400" x-text="'Return Due: ' + si.expected_return_at.substring(0, 16)"></div>
+                                            </div>
+                                            <div>
+                                                <button @click="openSportsReturnModal(si)" x-show="si.status === 'Issued'" class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs">
+                                                    Process Return
+                                                </button>
+                                                <span class="text-xs font-bold text-slate-400" x-show="si.status !== 'Issued'" x-text="si.status"></span>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Facility Slot Bookings -->
+                        <div class="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+                            <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800">
+                                <div>
+                                    <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Badminton Courts, TT Room & Gymnasium Reservations</h4>
+                                    <p class="text-[11px] text-slate-500">Automated conflict-free slot booking with capacity limits for athletic facilities.</p>
+                                </div>
+                                <button @click="sportsBookingModalOpen = true" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all">
+                                    <i class="fa-solid fa-calendar-plus"></i>
+                                    <span>Reserve Slot</span>
+                                </button>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                <template x-for="sb in sportsBookingsList" :key="sb.id">
+                                    <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-xs">
+                                        <div class="flex items-center justify-between">
+                                            <span class="font-mono text-xs font-bold text-amber-600" x-text="sb.booking_code"></span>
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800" x-text="sb.status"></span>
+                                        </div>
+                                        <h4 class="font-bold text-slate-900 dark:text-white text-sm" x-text="sb.facility_name.replace(/_/g, ' ')"></h4>
+                                        <div class="text-xs text-slate-500" x-text="'Booked for: ' + (sb.student_name || ('Student #' + sb.student_id)) + ' (' + sb.player_count + ' players)'"></div>
+                                        <div class="text-xs font-mono font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 p-2 rounded-xl flex items-center justify-between">
+                                            <span x-text="sb.booking_date"></span>
+                                            <span x-text="sb.start_slot + ' - ' + sb.end_slot"></span>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
 
                 <!-- ========================================== -->
                 <!-- ANNOUNCEMENTS SECTION -->
