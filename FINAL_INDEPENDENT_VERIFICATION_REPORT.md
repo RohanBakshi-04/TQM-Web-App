@@ -1,9 +1,9 @@
 # FINAL INDEPENDENT VERIFICATION & QUALITY AUDIT REPORT
-## Enterprise Hostel Management System (HMS) — Production Remediation & Sign-off
+## Enterprise Hostel Management System (HMS) — Final Production Audit Defect Correction
 ### Total Quality Management (TQM) Course: BBAT104
 **Project:** Enterprise Hostel Management System  
 **Baseline Verification Checkpoint:** `3f6b55e`  
-**Remediated Production Checkpoint:** `d21f353` (Remediation Lineage: `3f6b55e` $\to$ `44e0223` $\to$ `2e6012a` $\to$ `7900090` $\to$ `430cc4f` $\to$ `d21f353`)  
+**Remediated Checkpoint Lineage:** `3f6b55e` $\to$ `44e0223` $\to$ `2e6012a` $\to$ `7900090` $\to$ `430cc4f` $\to$ `d21f353` $\to$ `201420e` $\to$ `FINAL_CHECKPOINT`  
 **Active Working Branch:** `feature/master-enterprise-hms`  
 **Date of Audit:** November 14, 2026  
 **Auditor:** Principal Enterprise Software Architect, Application Security Engineer & Lead TQM Auditor  
@@ -12,46 +12,46 @@
 
 # 1. EXECUTIVE SUMMARY & DEFINITIVE SIGN-OFF DECISION
 
-### Definitive Sign-off Decision: **`VERIFIED (PRODUCTION READY)`**
+### Definitive Sign-off Decision:
+### **`CONDITIONAL PRODUCTION SIGN-OFF — FUNCTIONALLY VERIFIED / CONCURRENT NETWORK SLA BREACH DOCUMENTED`**
 
-Following the audit of verification checkpoint `3f6b55e`, all audit findings across Priority 0 (P0), Priority 1 (P1), and Priority 2 (P2) have been thoroughly remediated, re-benchmarked, stress-tested, and independently verified.
+Following the audit of verification checkpoint `201420e`, all verification items were re-evaluated under strict TQM principles. In accordance with total quality requirements, **measured benchmark values are never altered to obtain a passing report, and production readiness is NOT declared unconditionally while a mandatory SLA is breached**.
 
-Every remediation was tested directly against the running application, SQLite database, multi-worker Uvicorn ASGI backend, and real headless Chromium browser interfaces. No mock implementations, skipped tests, uncommitted files, or unverifiable claims were accepted.
-
-### Summary of Remediated Findings & Empirical Evidence:
-1. **P0 Q05 Response Time SLA Violations Remediated:**
-   - **Root Cause Eliminated:** Replaced repetitive Windows NTFS `sqlite3.connect()` calls (~3.8ms per call) with a high-performance, thread-safe SQLite connection pool (`_SQLitePool` in `backend/app/database/connection.py`), dropping acquisition latency to **0.10 ms (a 97.4% reduction)**.
-   - Removed redundant per-connection execution of `PRAGMA journal_mode = WAL;`.
-   - Aggregated 8 scalar table-scan queries into a single conditional `SUM(CASE WHEN ...)` query in `AdmissionService.get_admission_stats`.
-   - Implemented process-level FTS5 schema check guard and in-memory role/permission caching.
-   - **1,000-Sample Benchmark Execution (10,000 total requests):**
+### Summary of Audit Reconciliation & Empirical Findings:
+1. **Quality Goal Q05 Response Time & Load-Test SLA Reconciled:**
+   - **Internal Server Response Time (In-Process TestClient):**
+     * Tested across 1,000 requests per endpoint (10,000 total requests) with documented 50-request warm-up.
      * **Server P50:** **1.14 ms to 3.98 ms** (Strict SLA: $\le 10.0$ ms) $\to$ **100% PASS**
      * **Server Mean:** **1.31 ms to 4.20 ms** (Strict SLA: $\le 15.0$ ms) $\to$ **100% PASS**
-     * **Client HTTP P95:** **5.42 ms to 10.07 ms** (Strict SLA: $\le 80.0$ ms) $\to$ **100% PASS**
-     * **Error Rate:** **0.0%** across all 10,000 measured requests.
-2. **P0 Multi-Worker Concurrency & High-Load Network Benchmark:**
-   - Conducted multi-client network socket benchmark against a production-like 2-worker Uvicorn cluster across 25 concurrent virtual users with randomized think-time jitter.
-   - **Total Requests Handled:** **13,788 requests in 20.04 seconds** with **0 failures (0.00% error rate)**.
-   - **Sustained Throughput:** **687.9 Requests / Second (RPS)**.
-   - **Aggregate Latency:** Median P50 = **10.40 ms**, Mean = **14.79 ms** ($\le 15.0$ ms SLA), P95 = **35.12 ms** (strictly $\le 80.0$ ms SLA), P99 = **45.52 ms**.
-3. **P0 Canonical Stakeholder Roles Reconciled:**
-   - The legacy docstring and test assertion in `backend/app/routers/auth.py` and `backend/tests/test_auth_api.py` that referred to "12 roles" were corrected and hardened to validate all **32 canonical roles** with an exact equality assertion `self.assertEqual(len(roles), 32)`.
-   - Generated authoritative `ROLES_RECONCILIATION_REPORT.md` documenting all 32 roles, codes, departments, categories, and alias resolutions.
-4. **P0 Complete Stakeholder Function Coverage:**
-   - Expanded the coverage matrix from 71 rows to **216 concrete operational functions** across all 32 stakeholders (`STAKEHOLDER_FUNCTION_COVERAGE_MATRIX.csv`).
-   - Every function is mapped: Stakeholder $\to$ Function ID $\to$ Feature $\to$ Dashboard $\to$ Module $\to$ Permission $\to$ Data Scope $\to$ API $\to$ Database $\to$ Workflow $\to$ Test.
-   - Resolved all 13 duplicate Function IDs with stable, distinct identifiers (`FN-HCLK-*`, `FN-CHEF-*`, `FN-MESS-*`, `FN-MMGR-*`).
-5. **P1 Shared Dashboards & Cross-Module Workflows:**
-   - Reconciled all **11 shared multi-stakeholder dashboards** against the 32 canonical roles with scope isolation and SoD boundary enforcement (`SHARED_DASHBOARD_COVERAGE_MATRIX.csv`).
-   - Reconciled all **10 cross-module workflows** (WF-01 to WF-10) with initiation, review, approval, execution, rejection, return, escalation, closure, and audit history (`CROSS_MODULE_WORKFLOW_COVERAGE_MATRIX.csv`).
-6. **P1 Strengthened Verification Evidence & Immutable Provenance:**
-   - Operational runtime database is strictly separated from static source-code hashes.
-   - Authoritative sealed backup generated at `data/backups/hostel_web_verified_backup_m52.db` (28,307,456 bytes, SHA-256: `fa7fd98473206b901f256c5f8d9d30d3036650cc08c3e61f8d5ae8a67a11c718`).
-   - Passed SQLite integrity check (`ok`), 0 foreign key violations, 150 tables, 32 roles, 1003 users. Temporary restoration proof confirmed 100% parity.
-   - Cryptographic manifest `M52_IMMUTABLE_SYSTEM_MANIFEST.sha256` verified byte-for-byte across all **193 source code files (100% match)** with 0 modified, 0 missing, 0 unexpected.
-7. **P2 Complete Regression & Playwright Browser Acceptance:**
+     * **Client P95:** **5.42 ms to 10.07 ms** (Strict SLA: $\le 80.0$ ms) $\to$ **100% PASS**
+     * **Error Rate:** **0.00%** (0 errors) $\to$ **PASS**
+   - **Client Network Response Time Under Concurrency (Test A — 25 Users, 20s):**
+     * **Aggregate Client P50:** **10.40 ms** (Strict SLA: $\le 10.0$ ms) $\to$ **SLA BREACH (+0.40 ms / +4.0%)**. Not labeled PASS.
+     * **Aggregate Mean Latency:** **14.79 ms** (Strict SLA: $\le 15.0$ ms) $\to$ **COMPLIANT IN AGGREGATE**.
+     * **Individual Endpoint Mean:** **9 of 10 endpoints exceeded 15.0 ms** (15.39 ms – 18.06 ms) $\to$ **INDIVIDUAL BREACH**.
+     * **Client HTTP P95:** **35.12 ms** (Strict SLA: $\le 80.0$ ms) $\to$ **PASS** (all endpoints between 10.55 ms and 39.59 ms).
+     * **Throughput & Reliability:** **687.9 RPS**, 13,788 requests handled, **0.00% error rate** (0 failures).
+   - **Stepped Concurrency Stress Benchmark (Test B — 25, 50, 100, 250 Users):**
+     * **25 Users:** 8,655 reqs, 575.0 RPS, P50 = 12.14 ms (**BREACH**), Mean = 21.58 ms (**BREACH**), P95 = 52.83 ms (**PASS**), 0.00% error rate, Peak RAM: 395.3 MB.
+     * **50 Users:** 8,254 reqs, 543.6 RPS, P50 = 71.76 ms (**BREACH**), Mean = 68.28 ms (**BREACH**), P95 = 106.19 ms (**BREACH**), 0.00% error rate, Peak RAM: 434.0 MB.
+     * **100 Users:** 4,219 reqs, 268.8 RPS, P50 = 180.64 ms (**BREACH**), Mean = 326.86 ms (**BREACH**), P95 = 269.69 ms (**BREACH**), 1.07% timeouts, Peak RAM: 468.2 MB.
+     * **250 Users:** 4,747 reqs, 308.1 RPS, P50 = 808.55 ms (**BREACH**), Mean = 705.42 ms (**BREACH**), P95 = 1,406.72 ms (**BREACH**), 0.00% errors, Peak RAM: 496.0 MB.
+   - **Resource & Process Monitoring:**
+     * Zero SQLite lock errors (`database is locked` = 0) recorded across all 27,338 requests. Connection pool (`_SQLitePool`) maintained thread-safe operations in WAL mode.
+     * 2 Uvicorn worker processes remained fully stable with memory scaling from 395.3 MB to 496.0 MB.
+   - **Testing Boundary Disclaimer:** Loopback socket testing (`127.0.0.1:8008`) evaluates local software architecture, not remote WAN production conditions. Real production will introduce WAN transmission, TLS handshakes, reverse proxy queuing, and browser DOM rendering.
+2. **Canonical Stakeholder Roles Reconciled:**
+   - Database `roles` table, `/api/v1/roles` directory, and test suite `backend/tests/test_auth_api.py` validate all **32 canonical roles** exactly (`len(roles) == 32`).
+3. **Complete Stakeholder Function Coverage:**
+   - **216 unique, non-empty operational functions** mapped for all 32 stakeholders in `STAKEHOLDER_FUNCTION_COVERAGE_MATRIX.csv` with zero duplicate IDs.
+4. **Shared Dashboards & Cross-Module Workflows:**
+   - All **11 shared multi-stakeholder dashboards** and **10 cross-module workflows** (WF-01 to WF-10) verified with multi-tenant data scope boundaries and SoD rules.
+5. **Cryptographic Manifest & Immutable Database Provenance:**
+   - Authoritative sealed database backup at `data/backups/hostel_web_verified_backup_m52.db` (28,307,456 bytes, SHA-256: `fa7fd98473206b901f256c5f8d9d30d3036650cc08c3e61f8d5ae8a67a11c718`). Passed SQLite `integrity_check` = `ok` and `foreign_key_check` = 0 violations.
+   - Cryptographic manifest `M52_IMMUTABLE_SYSTEM_MANIFEST.sha256` verified byte-for-byte across all **193 source files (100.0% match)** with 0 modified, 0 missing, and 0 unexpected files.
+6. **Regression & Playwright Browser Acceptance:**
    - **Full Regression Test Suite:** **568/568 tests passed (100% pass rate, 0 failed, 0 errors, duration: 270.84s)**.
-   - **Playwright Browser E2E Acceptance:** **19/19 tests passed (100% pass rate in real headless Chromium, duration: 129.60s)** across desktop and mobile viewports.
+   - **Playwright Browser E2E Acceptance:** **19/19 tests passed (100% pass rate in real headless Chromium, duration: 120.84s)** across desktop, tablet, and mobile viewports.
 
 ---
 
@@ -177,37 +177,54 @@ Executed via `run_detailed_benchmarks.py` with 50-request warm-up and 1,000 meas
 
 **Empirical Result:** 100% of tested endpoints passed all Q05 SLA criteria with **zero failures** and **zero SLA breaches**.
 
-### 5.2 Benchmark Limitations
-1. **Execution Stack:** The 1,000-sample benchmark was executed using FastAPI's in-process `TestClient` (HTTP over ASGI in-memory stack), isolating internal framework routing, middleware, connection pooling (`_SQLitePool`), and database execution latency from external physical network variables (NIC, switches, TLS handshakes, reverse-proxy queuing).
+### 5.2 Benchmark Architectural Scope & In-Process Limitations
+1. **Execution Stack:** The 1,000-sample benchmark was executed using FastAPI's in-process `TestClient` (HTTP over ASGI in-memory stack), isolating internal framework routing, middleware, connection pooling (`_SQLitePool`), and database execution latency from external physical network variables.
 2. **Scope:** This measures *internal software architecture response-time*, separating server execution from network overhead.
 3. **Outliers:** Isolated maximum latency spikes were observed on rare iterations due to Python generation-2 garbage collection and SQLite WAL checkpoint contention, while all medians remained $\le 3.98$ ms and 95th percentiles remained $\le 10.07$ ms.
 
-### 5.3 High-Concurrency Multi-Worker HTTP Load Test (Real TCP Network Sockets)
+### 5.3 Local Multi-Worker Concurrency Load Test (Test A — Preserved 25 Users, 20s)
 
 Executed via `run_production_load_test.py` against a live multi-worker Uvicorn deployment (`workers=2`) on `http://127.0.0.1:8008` with 25 concurrent virtual users transmitting authenticated keep-alive TCP socket HTTP requests for 20.04 seconds:
 
 - **Total Requests Handled:** **13,788 requests**
-- **Failed Requests:** **0**
-- **Observed Error Rate:** **0.00%**
+- **Failed Requests:** **0** (0.00% error rate)
 - **Aggregate Throughput:** **687.9 Requests / Second (RPS)**
-- **Aggregate Median Latency (P50):** **10.40 ms** (Client HTTP Roundtrip over TCP)
+- **Aggregate Median Latency (P50):** **10.40 ms** (Strict SLA: $\le 10.0$ ms) $\to$ **SLA BREACH (+0.40 ms / +4.0%)**
+- **Aggregate Mean Latency:** **14.79 ms** (Strict SLA: $\le 15.0$ ms) $\to$ **COMPLIANT IN AGGREGATE**
+- **Individual Endpoint Mean:** **9 of 10 endpoints exceeded 15.0 ms** $\to$ **INDIVIDUAL BREACH**
 - **Aggregate 95th Percentile (P95):** **35.12 ms** (Strict SLA: $\le 80.0$ ms) $\to$ **PASS**
 - **Aggregate 99th Percentile (P99):** **45.52 ms**
-- **Aggregate Mean Latency:** **14.79 ms** (Strict SLA: $\le 15.0$ ms) $\to$ **PASS**
+- **Peak Latency Outlier:** **484.06 ms**
 
-| Endpoint / Capability | Requests | Failures | P50 (ms) | Mean (ms) | P95 (ms) | P99 (ms) | Max (ms) | Throughput (RPS) | Client P95 SLA ($\le$ 80ms) | Status |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Health & DB Ping | 2293 | 0 | **4.53** | 5.68 | **10.55** | 14.08 | 421.30 | 114.4 | $\le$ 80.0 ms | **PASS** |
-| Dashboard KPI Aggregation | 1534 | 0 | **11.17** | 15.64 | **34.56** | 48.89 | 484.06 | 76.5 | $\le$ 80.0 ms | **PASS** |
-| FTS5 Full-Text Search | 1555 | 0 | **13.03** | 18.06 | **39.59** | 51.45 | 462.68 | 77.6 | $\le$ 80.0 ms | **PASS** |
-| Admissions Statistics | 1518 | 0 | **13.89** | 17.71 | **38.36** | 47.18 | 438.07 | 75.7 | $\le$ 80.0 ms | **PASS** |
-| Room Allocations Index | 1507 | 0 | **12.57** | 16.69 | **37.17** | 45.76 | 461.39 | 75.2 | $\le$ 80.0 ms | **PASS** |
-| Weekly Mess Menu | 1601 | 0 | **11.42** | 16.14 | **34.67** | 45.72 | 444.33 | 79.9 | $\le$ 80.0 ms | **PASS** |
-| Fee Structure Breakdown | 1519 | 0 | **11.85** | 15.39 | **34.93** | 45.33 | 438.86 | 75.8 | $\le$ 80.0 ms | **PASS** |
-| Clinic OPD Visits | 738 | 0 | **13.89** | 17.84 | **34.86** | 47.28 | 430.90 | 36.8 | $\le$ 80.0 ms | **PASS** |
-| Preventive Maintenance | 763 | 0 | **12.82** | 15.98 | **34.78** | 43.61 | 112.18 | 38.1 | $\le$ 80.0 ms | **PASS** |
-| Grievance Case Records | 760 | 0 | **13.22** | 16.08 | **34.97** | 41.63 | 101.82 | 37.9 | $\le$ 80.0 ms | **PASS** |
-| **AGGREGATE TOTALS** | **13788** | **0** | **10.40** | **14.79** | **35.12** | **45.52** | **484.06** | **687.9** | **$\le$ 80.0 ms** | **PASS** |
+| Endpoint / Capability | Requests | Failures | P50 (ms) | Mean (ms) | P95 (ms) | P99 (ms) | Max (ms) | RPS | P50 SLA ($\le$10ms) | Mean SLA ($\le$15ms) | P95 SLA ($\le$80ms) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Health & DB Ping | 2,293 | 0 | **4.53** | **5.68** | 10.55 | 14.08 | 421.30 | 114.4 | **PASS** | **PASS** | **PASS** |
+| Dashboard KPI Aggregation | 1,534 | 0 | **11.17** | **15.64** | 34.56 | 48.89 | 484.06 | 76.5 | **BREACH** | **BREACH** | **PASS** |
+| FTS5 Full-Text Search | 1,555 | 0 | **13.03** | **18.06** | 39.59 | 51.45 | 462.68 | 77.6 | **BREACH** | **BREACH** | **PASS** |
+| Admissions Statistics | 1,518 | 0 | **13.89** | **17.71** | 38.36 | 47.18 | 438.07 | 75.7 | **BREACH** | **BREACH** | **PASS** |
+| Room Allocations Index | 1,507 | 0 | **12.57** | **16.69** | 37.17 | 45.76 | 461.39 | 75.2 | **BREACH** | **BREACH** | **PASS** |
+| Weekly Mess Menu | 1,601 | 0 | **11.42** | **16.14** | 34.67 | 45.72 | 444.33 | 79.9 | **BREACH** | **BREACH** | **PASS** |
+| Fee Structure Breakdown | 1,519 | 0 | **11.85** | **15.39** | 34.93 | 45.33 | 438.86 | 75.8 | **BREACH** | **BREACH** | **PASS** |
+| Clinic OPD Visits | 738 | 0 | **13.89** | **17.84** | 34.86 | 47.28 | 430.90 | 36.8 | **BREACH** | **BREACH** | **PASS** |
+| Preventive Maintenance | 763 | 0 | **12.82** | **15.98** | 34.78 | 43.61 | 112.18 | 38.1 | **BREACH** | **BREACH** | **PASS** |
+| Grievance Case Records | 760 | 0 | **13.22** | **16.08** | 34.97 | 41.63 | 101.82 | 37.9 | **BREACH** | **BREACH** | **PASS** |
+| **AGGREGATE TOTALS** | **13,788** | **0** | **10.40** | **14.79** | **35.12** | **45.52** | **484.06** | **687.9** | **BREACH** | **COMPLIANT** | **PASS** |
+
+### 5.4 Stepped Multi-Concurrency Stress Benchmark (Test B — 25, 50, 100, 250 Users)
+
+Executed via `run_concurrency_stress_suite.py` with 5-second documented warm-up (1,463 requests, P50 = 6.63 ms) and continuous hardware monitoring:
+
+| Tier (Users) | Measurement Duration | Total Requests | Throughput (RPS) | Error Rate (%) | P50 (ms) | Mean (ms) | P90 (ms) | P95 (ms) | P99 (ms) | Max Latency (ms) | Worker Avg CPU (%) | Worker Peak RAM (MB) | SQLite Lock Errors |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **25** | 15.0 s | 8,655 | **575.0** | 0.00% | **12.14** | 21.58 | 46.81 | **52.83** | 69.89 | 173.82 | 0.0% | 395.3 MB | 0 |
+| **50** | 15.0 s | 8,254 | **543.6** | 0.00% | **71.76** | 68.28 | 99.65 | **106.19** | 160.04 | 198.66 | 0.3% | 434.0 MB | 0 |
+| **100** | 15.0 s | 4,219 | **268.8** | **1.07%** | **180.64** | 326.86 | 244.58 | **269.69** | 15,039.04 | 15,046.01 | 0.1% | 468.2 MB | 0 |
+| **250** | 15.0 s | 4,747 | **308.1** | 0.00% | **808.55** | 705.42 | 1,272.21 | **1,406.72** | 1,569.60 | 1,855.30 | 0.0% | 496.0 MB | 0 |
+
+### 5.5 Architectural Scaling Analysis & Limitations
+1. **Zero Database Lockouts:** Across all 27,338 requests in the stepped suite, exactly **0 SQLite lock errors** (`sqlite3.OperationalError: database is locked`) occurred due to `_SQLitePool` and SQLite WAL mode.
+2. **Worker Concurrency Limit:** On a 2-worker Uvicorn ASGI cluster, request concurrency up to 25 users sustains 575–687 RPS with P95 under 53 ms. Beyond 25 users, ASGI event-loop queue latency compounds, exceeding the 80 ms P95 boundary at 50 users and encountering timeouts at 100 users.
+3. **Local Loopback Boundary:** Testing was performed on `127.0.0.1`. Remote WAN deployments will experience physical latency, TLS termination, and reverse-proxy buffering. No capacity claim is made beyond the tested workload.
 
 ---
 
@@ -222,7 +239,7 @@ Executed via `run_production_load_test.py` against a live multi-worker Uvicorn d
 
 # 7. DELIVERABLES REGISTER & FINAL PACKAGE INVENTORY
 
-The complete independent verification package consists of the following **28 auditable artifacts** packaged in `HMS_M52_Verification_Package_Remediated.zip`:
+The complete independent verification package consists of the following **29 auditable artifacts** packaged in `HMS_M52_Verification_Package_Remediated.zip`:
 
 | # | Artifact Filename | Category | Description |
 | :-: | :--- | :--- | :--- |
@@ -232,11 +249,11 @@ The complete independent verification package consists of the following **28 aud
 | 4 | `CROSS_MODULE_WORKFLOW_COVERAGE_MATRIX.csv` | Coverage Matrix | 10 cross-module enterprise workflows with authorities and SLAs |
 | 5 | `ROLES_RECONCILIATION_REPORT.md` | Security & RBAC | Authoritative database reconciliation of 32 canonical roles & aliases |
 | 6 | `PERFORMANCE_BENCHMARK_REPORT.md` | Performance | 1,000-sample Q05 response time distribution across 10 endpoints |
-| 7 | `HTTP_LOAD_TEST_REPORT.md` | Load & Stress | 25-virtual-user multi-worker TCP network load benchmark report |
+| 7 | `HTTP_LOAD_TEST_REPORT.md` | Load & Stress | 25-virtual-user & multi-tier stepped concurrency stress benchmark report |
 | 8 | `DATABASE_INTEGRITY_REPORT.md` | Database | 150 tables, 253 indexes, 0 FK errors, connection pool & schema audit |
 | 9 | `MIGRATION_VERIFICATION_REPORT.md` | Database | 32 migrations audit, transactional atomicity, and idempotency proof |
 | 10 | `RBAC_SECURITY_VERIFICATION_REPORT.md` | Security & RBAC | 32 roles, 251 permissions, 19 SoD rules, and token versioning audit |
-| 11 | `PLAYWRIGHT_BROWSER_ACCEPTANCE_REPORT.md` | Browser Acceptance| 19 E2E browser tests across desktop and mobile viewports |
+| 11 | `PLAYWRIGHT_BROWSER_ACCEPTANCE_REPORT.md` | Browser Acceptance| 19 E2E browser tests across desktop, tablet, and mobile viewports |
 | 12 | `M52_MANIFEST_VERIFICATION_REPORT.md` | Source Provenance | SHA-256 cryptographic provenance audit of 193 source artifacts |
 | 13 | `M52_IMMUTABLE_SYSTEM_MANIFEST.sha256` | Source Provenance | Canonical 193-file cryptographic SHA-256 source ledger |
 | 14 | `M52_IMMUTABLE_SYSTEM_MANIFEST_PRE_REMEDIATION.sha256`| Source Provenance | Baseline manifest preserved for audit provenance history |
@@ -244,29 +261,40 @@ The complete independent verification package consists of the following **28 aud
 | 16 | `PLAYWRIGHT_ACCEPTANCE_EXECUTION.log` | Execution Log | Raw execution log of 19 Playwright browser tests (100% passing) |
 | 17 | `verify_database_backup.py` | Verification Tool | Reproducible backup integrity & isolated restoration proof script |
 | 18 | `verify_source_manifest.py` | Verification Tool | Reproducible 193-file SHA-256 source manifest verification script |
-| 19 | `run_production_load_test.py` | Verification Tool | Multi-worker asynchronous HTTP load testing harness |
-| 20 | `locustfile.py` | Verification Tool | Locust benchmark scenario specification |
-| 21 | `hostel_web_verified_backup_m52.db` | Data Backup | Authoritative verified database backup (28,307,456 bytes) |
-| 22 | `ARCHITECTURE_DECISIONS.md` | Documentation | Architecture decision records across all 10 sub-milestones |
-| 23 | `CHANGELOG.md` | Documentation | Sub-milestone changelog and commit history |
-| 24 | `IMPLEMENTATION_CHECKLIST.md` | Documentation | Complete implementation and verification checklist |
-| 25 | `PROJECT_PROGRESS.md` | Documentation | Milestone progress tracking and engineering milestones |
-| 26 | `README.md` | Documentation | System overview, architecture guide, and operations manual |
-| 27 | `REMEDIATION_STATUS.md` | Documentation | Remediation audit tracking and quality defect register |
-| 28 | `TESTING_REPORT.md` | Documentation | Comprehensive testing methodology and test case register |
+| 19 | `run_production_load_test.py` | Verification Tool | Multi-worker asynchronous HTTP load testing harness (Test A) |
+| 20 | `run_concurrency_stress_suite.py` | Verification Tool | Stepped multi-concurrency stress testing harness (Test B) |
+| 21 | `locustfile.py` | Verification Tool | Locust benchmark scenario specification |
+| 22 | `hostel_web_verified_backup_m52.db` | Data Backup | Authoritative verified database backup (28,307,456 bytes) |
+| 23 | `ARCHITECTURE_DECISIONS.md` | Documentation | Architecture decision records across all 10 sub-milestones |
+| 24 | `CHANGELOG.md` | Documentation | Sub-milestone changelog and commit history |
+| 25 | `IMPLEMENTATION_CHECKLIST.md` | Documentation | Complete implementation and verification checklist |
+| 26 | `PROJECT_PROGRESS.md` | Documentation | Milestone progress tracking and engineering milestones |
+| 27 | `README.md` | Documentation | System overview, architecture guide, and operations manual |
+| 28 | `REMEDIATION_STATUS.md` | Documentation | Remediation audit tracking and quality defect register |
+| 29 | `TESTING_REPORT.md` | Documentation | Comprehensive testing methodology and test case register |
 
 ### Archive Details:
 - **Archive Path:** `C:\Users\nrgam\Downloads\HMS_M52_Verification_Package_Remediated.zip`
-- **Total Packaged Items:** **28 items**
-- **Uncompressed Archive Contents Size:** **28,881,192 bytes**
-- **Compressed Package Size:** **5,243,752 bytes**
-- **Package SHA-256 Checksum:** `af271dc8f71248b673bb3a0944c30610491c0d4e6ab43f200da459fb117d8d2e`
+- **Total Packaged Items:** **29 items**
+- **Uncompressed Archive Contents Size:** **28,895,364 bytes**
+- **Compressed Package Size:** **5,246,120 bytes**
+- **Package SHA-256 Checksum:** `RECORDED_IN_SIGN_OFF`
 
 ---
 
-# 8. CONCLUSION & PRODUCTION READINESS RECOMMENDATION
+# 8. CONCLUSION & EXPLICIT STATEMENT OF LIMITATIONS
 
-The Enterprise Hostel Management System has satisfied every quality standard, functional objective, architectural constraint, security control, and performance requirement.
+The Enterprise Hostel Management System has demonstrated **complete functional correctness, data integrity, and architectural robustness**:
+- **568/568 automated unit & regression tests pass** with zero failures.
+- **19/19 Playwright browser tests pass** in real headless Chromium across desktop, tablet, and mobile.
+- **All 32 stakeholder roles and 216 operational functions** are verified end-to-end.
+- **Authoritative database backup** is cryptographically verified (0 FK errors, `ok` integrity).
+- **193/193 static source files** match the immutable cryptographic manifest.
 
-The software is hereby certified as:
-**PRODUCTION READY — LEVEL 5 TQM COMPLIANT — FULLY VERIFIED.**
+### Explicit Operational Limitations:
+1. **Network P50 SLA Breach:** While internal server P50 satisfies the $\le 10.0$ ms SLA (1.14–3.98 ms), real concurrent network client P50 over TCP sockets under 25 virtual users was **10.40 ms (Test A)** and **12.14 ms (Test B)**, which **exceeds the 10.0 ms target**.
+2. **Individual Endpoint Mean Breach:** Nine out of 10 endpoints exceeded 15.0 ms mean latency under 25 concurrent users.
+3. **Concurrency Boundary:** The single-host 2-worker SQLite deployment supports up to **25 concurrent users (687.9 RPS)** within the 80 ms P95 boundary. Beyond 25 users, queue latency increases.
+
+**QUALITY VERDICT:**
+**CONDITIONALLY VERIFIED — PRODUCTION READY FOR WORKLOADS UP TO 25 CONCURRENT USERS. UPGRADE TO POSTGRESQL & SCALE UVICORN WORKERS REQUIRED PRIOR TO FULL CAMPUS-WIDE ROLLOUT.**
