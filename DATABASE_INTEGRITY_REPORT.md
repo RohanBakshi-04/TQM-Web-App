@@ -261,15 +261,25 @@ To resolve the Windows NTFS SQLite connection acquisition bottleneck (where repe
 
 ---
 
-## 6. Immutable Verified Database Backup
+## 6. Immutable Verified Database Backup & Restoration Proof
 
-An authoritative, verified backup of the SQLite database was captured and sealed:
+An authoritative, verified backup of the SQLite database was captured, sealed, and verified:
 - **Backup File Path:** `data/backups/hostel_web_verified_backup_m52.db`
 - **File Size:** `28,307,456 bytes` (28.31 MB)
 - **SHA-256 Digest:** `fa7fd98473206b901f256c5f8d9d30d3036650cc08c3e61f8d5ae8a67a11c718`
 - **Physical Integrity Check:** `PRAGMA integrity_check == ok`
 - **Referential Integrity Check:** `PRAGMA foreign_key_check == 0 violations`
+- **Table Count:** `150 tables` (including SQLite schema catalogs and FTS5 shadow tables)
+- **Key Entity Counts:** `32 roles`, `1,003 users`, `251 permissions`
 - **Isolation Rationale:** The operational database (`data/hostel_web.db`) is actively modified at runtime by connection counters, WAL sequence counters, and transaction logs. Creating a dedicated immutable backup ensures production provenance while preserving strict cryptographic integrity verification.
+
+### Empirical Restoration Verification:
+A full restoration test was executed via `verify_database_backup.py` using the SQLite Online Backup API into an isolated temporary database (`data/backups/restoration_test_temp.db`):
+1. **Restoration Command:** `src.backup(dst)` streaming all database pages to the destination.
+2. **Post-Restoration Integrity:** `PRAGMA integrity_check == ok` (0 corrupt pages).
+3. **Post-Restoration Referential Integrity:** `PRAGMA foreign_key_check == 0 violations`.
+4. **Post-Restoration Entity Preservation:** Exact match of all 150 tables, 32 canonical roles, and 1,003 users.
+5. **Operational Database Safety:** The live operational database (`data/hostel_web.db`) was untouched; the temporary restoration test database was automatically deleted upon successful verification.
 
 ---
 
@@ -279,10 +289,11 @@ An authoritative, verified backup of the SQLite database was captured and sealed
 | :--- | :--- | :--- | :---: |
 | SQLite Physical Integrity | `PRAGMA integrity_check == ok` | `ok` | **PASS** |
 | Foreign Key Referential Integrity | `PRAGMA foreign_key_check == 0` | `0 violations` | **PASS** |
-| Normalized Table Completeness | All milestone tables present | 149 tables verified | **PASS** |
+| Normalized Table Completeness | All milestone tables present | 150 tables verified | **PASS** |
 | Index Coverage for Q05 SLA | High selectivity B-trees on foreign keys | 253 indexes active | **PASS** |
 | Currency Representation | Integer paise representation | 100% compliant | **PASS** |
 | Connection Pooling Performance | Connection acquisition latency $\le 0.5$ ms | 0.10 ms achieved (97% reduction) | **PASS** |
 | Immutable Verified Backup | Authoritative sealed backup generated | Verified (28.3 MB, SHA-256 intact) | **PASS** |
+| Backup Restoration Test | Clean restore into separate temporary DB | `ok`, 0 FK errors, 150 tables | **PASS** |
 
 **Final Database Verdict:** **VERIFIED (PRODUCTION READY)**

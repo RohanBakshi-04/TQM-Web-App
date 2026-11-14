@@ -1,6 +1,5 @@
 # Enterprise Hostel Management System (HMS) - Final M5.2 Immutable Source Code Ledger
 # Total Source Artifacts Indexed: 193
-
 ccf7e754923291eb9a43d57fc32820f843bed1106286632a5cf318cb237059eb  backend/app/__init__.py
 7e34f5c1d6d26cf13ad71909b699cd2be22fffe1508c05731e0c66f195b75739  backend/app/config.py
 1efd2bdc14f4f6947409e53373b47a8e2646fd70334244c59c665926120f3abd  backend/app/database/__init__.py
@@ -81,7 +80,7 @@ f2ad0012d33a246b6655a510d35158a51e1edc8ab025befb9ea4cb08d37afae9  backend/app/se
 4accd83d83ad0cbcd63c0939aaad99ed9b03f60acdab693fef3a5fc169d6e062  backend/app/services/announcement_service.py
 318a9be615c65fa9c7ca45bb56b3a0ab3306cf2fd6b642f4904957b8a4e2a431  backend/app/services/attendance_service.py
 46524ffa32caf632817b22e3121505db999eb15c356cadde5ee1c2a5945196a5  backend/app/services/auth_dependencies.py
-8f2701f4fe303258e6b8df22b4d50fa8f3cd593428c5b4f36cdad68a7a11cf6c  backend/app/services/auth_service.py
+b8c3dd763b6d0f4102ec6c7eceb40ceef6a7126672d107262520ed37179529d0  backend/app/services/auth_service.py
 c2b80d7f3c1bda558bc1874bfcad499129ed8bf44cb2fb9d3defa084eb03d30a  backend/app/services/backup_service.py
 fadb4cc89c49bee90217edd90b9f58a8f74358120a55e3dabf58a72c179e1247  backend/app/services/cache_invalidation.py
 1b0ea12a3de1be6223b595014dbd8624f5d884d81a930e2399c8dd76397c5efd  backend/app/services/cache_service.py

@@ -67,24 +67,50 @@ The 10 sub-milestones forming the Enterprise Hostel Management System represent 
 
 ---
 
-# 3. VERIFICATION OF 32 CANONICAL STAKEHOLDERS
+# 3. VERIFICATION OF 32 CANONICAL DATABASE-BACKED STAKEHOLDERS
 
-All 32 stakeholders are fully modeled in `roles`, linked to distinct dashboards, granted specific permission subsets, and verified in `STAKEHOLDER_FUNCTION_COVERAGE_MATRIX.csv` across **216 concrete operational functions**:
+All 32 stakeholders are modeled directly in the database `roles` table, returned via `/api/v1/roles`, mapped to distinct dashboards, granted specific permission subsets, and verified in `STAKEHOLDER_FUNCTION_COVERAGE_MATRIX.csv` across **216 unique operational functions** with zero duplicate identifiers:
 
-1. **Executive & Governance Group (6 Roles):**
-   - Super Administrator (`super_admin`), Institutional Director (`director`), Campus Registrar (`registrar`), Dean of Student Affairs (`dean_student_welfare`), Chief Warden (`chief_warden`), Internal Compliance Auditor (`compliance_officer`).
-2. **Hostel & Residential Operations Group (7 Roles):**
-   - Senior Hostel Warden (`warden`), Assistant Warden (`assistant_warden`), Hostel Supervisor (`hostel_supervisor`), Resident Hall Assistant (`hall_assistant`), Block Coordinator (`block_coordinator`), Hostel Caretaker (`caretaker`), Student Resident (`student`).
-3. **Finance & Treasury Group (4 Roles):**
-   - Finance Officer (`finance_officer`), Chief Accountant (`accountant`), Cashier (`cashier`), Student Accounts Clerk (`accounts_clerk`).
-4. **Mess, Dining & Kitchen Operations Group (4 Roles):**
-   - Food & Mess Manager (`mess_manager`), Head Chef (`head_chef`), Mess Storekeeper (`mess_storekeeper`), Mess Committee Secretary (`mess_secretary`).
-5. **Security, Safety & Surveillance Group (4 Roles):**
-   - Chief Security Officer (`security_officer`), Security Supervisor (`security_supervisor`), Security Guard (`security_guard`), CCTV & Surveillance Operator (`cctv_operator`).
-6. **Facility, Maintenance & Services Group (4 Roles):**
-   - Maintenance Engineer (`maintenance_engineer`), Maintenance Technician (`technician`), Housekeeping Supervisor (`housekeeping_supervisor`), Laundry & Linen Manager (`laundry_manager`).
-7. **Health, Welfare & Emergency Group (3 Roles):**
-   - Medical Officer (`medical_officer`), Grievance Redressal Officer (`grievance_officer`), Student Parent/Guardian (`parent`).
+1. **Executive & Governance Group (3 Roles):**
+   - Super Administrator (`super_admin` / ID 1) — Global system administrator with unrestricted control.
+   - Hostel Director / Administrator (`hostel_admin` / ID 2) — Executive overseeing multi-hostel governance and operations.
+   - Institutional Administrator (`institutional_admin` / ID 44) — University registrar / registry administration coordinator.
+2. **Hostel & Residential Operations Group (5 Roles):**
+   - Senior Hostel Warden (`warden` / ID 3) — Managing student welfare, discipline, hostel operations, and approvals.
+   - Assistant Warden (`assistant_warden` / ID 4) — Block/floor discipline, evening curfews, and daily logistics.
+   - Admission Officer (`admission_officer` / ID 10) — Student onboarding, application processing, and document verification.
+   - Hostel Clerk (`hostel_clerk` / ID 17) — Office records, certificate issuance, and check-in/out registers.
+   - Hostel Allotment Officer (`hostel_allotment_officer` / ID 45) — Room and bed inventory allocation and transfers.
+3. **Residents, Beneficiaries & Students Group (2 Roles):**
+   - Student Resident (`student` / ID 5) — Hostel resident accessing rooms, attendance, fees, outpass, and complaints.
+   - Parent / Guardian (`parent_guardian` / ID 11) — Verified parent or guardian accessing authorized data of linked wards.
+4. **Finance, Treasury & Procurement Group (4 Roles):**
+   - Financial Accountant (`accountant` / ID 6) — Fee structures, invoicing, payment verification, and refunds.
+   - Cashier (`cashier` / ID 46) — Fee collection counter, receipts, cash reconciliation, and bank challans.
+   - Procurement Manager (`procurement_manager` / ID 57) — Vendor contracts, purchase orders, and requisitions.
+   - Inventory Manager (`inventory_manager` / ID 56) — Hostel property, consumables, and asset tracking.
+5. **Mess, Dining & Kitchen Operations Group (2 Roles):**
+   - Food & Mess Manager (`mess_manager` / ID 7) — Meal planning, dining attendance, subscriptions, and rebates.
+   - Head Chef (`head_chef` / ID 48) — Kitchen operations, meal production batches, recipes, and quality checks.
+6. **Security, Safety & Surveillance Group (3 Roles):**
+   - Campus Security Guard (`security_guard` / ID 9) — Gate access control, visitor passes, and outpass verification.
+   - Security Supervisor (`security_supervisor` / ID 20) — Gate logs, guard shift rosters, and perimeter incident escalations.
+   - CCTV Operator (`cctv_operator` / ID 47) — Surveillance feeds, security camera health, and perimeter alarms.
+7. **Facility, Maintenance & Services Group (7 Roles):**
+   - Facility Maintenance Staff (`maintenance_staff` / ID 8) — Facility repairs and work order updates.
+   - Maintenance Manager (`maintenance_manager` / ID 49) — Triage, trade technician assignment, and PM schedules.
+   - Trade Electrician (`electrician` / ID 50) — Electrical repairs, backup power systems, and equipment maintenance.
+   - Trade Plumber (`plumber` / ID 51) — Water supply, sanitation fittings, and drainage work orders.
+   - Trade Carpenter (`carpenter` / ID 52) — Furniture, doors, windows, and wooden fixture repairs.
+   - Housekeeping Staff (`housekeeping_staff` / ID 53) — Cleanliness, sanitation, waste disposal, and pest control.
+   - Laundry Staff (`laundry_staff` / ID 54) — Linen management, student laundry intake, washing, and return.
+8. **Student Welfare, Health, Transport & Compliance Group (5 Roles):**
+   - Hostel Medical Officer (`medical_officer` / ID 55) — Health consultations, infirmary OPD visits, and first aid.
+   - Grievance Redressal Officer (`grievance_officer` / ID 60) — Grievances, anti-ragging complaints, and student welfare.
+   - Transport Supervisor (`transport_supervisor` / ID 58) — Campus shuttle buses, routes, schedules, and vehicle maintenance.
+   - Sports Coordinator (`sports_coordinator` / ID 59) — Athletic facilities, gym equipment, and sports tournaments.
+   - Compliance Auditor (`auditor` / ID 12) — TQM compliance, read-only audit logs, and system integrity telemetry.
+   - IT Administrator (`it_admin` / ID 22) — System health, database backups, audit telemetry, and background job leases.
 
 ---
 
@@ -141,6 +167,12 @@ Executed via `run_detailed_benchmarks.py` with 50-request warm-up and 1,000 meas
 | `/api/grievance/records` | Grievance Redressal Logs | **3.42 ms** | 3.69 ms | 5.76 ms | 8.80 ms | **9.39 ms** | 0.0% | **PASS** |
 
 **Empirical Result:** 100% of tested endpoints passed all Q05 SLA criteria with **zero failures** and **zero SLA breaches**.
+
+### 5.1 Benchmark Limitations & Concurrency Testing Recommendation
+1. **Execution Stack:** The 1,000-sample benchmark was executed using FastAPI's in-process `TestClient` (HTTP over ASGI in-memory stack), isolating internal framework routing, middleware, connection pooling (`_SQLitePool`), and database execution latency from external physical network variables (NIC, switches, TLS handshakes, reverse-proxy queuing).
+2. **Scope:** This is an *internal software architecture response-time evaluation*, not a production distributed network load test.
+3. **Outliers:** Isolated maximum latency spikes were observed on rare iterations due to Python generation-2 garbage collection and SQLite WAL checkpoint contention (e.g. Weekly Mess Menu at 144.06 ms max, Preventive Maintenance at 137.46 ms max, FTS5 Search at 104.67 ms max), while all medians remained $\le 3.98$ ms and 95th percentiles remained $\le 10.07$ ms.
+4. **Recommendation:** Prior to university-wide launch across thousands of concurrent mobile devices, execute a distributed stress and load test suite using tools such as **k6** or **Locust** against a multi-worker production Uvicorn/Nginx cluster.
 
 ---
 

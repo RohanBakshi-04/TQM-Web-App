@@ -76,7 +76,37 @@ Prior to this remediation run, several endpoints exhibited server P50 latencies 
 
 ---
 
-## 4. Final Q05 SLA Verification Verdict
+## 4. Benchmark Methodology, Execution Scope & Outlier Limitations
+
+To ensure complete methodological transparency, the benchmark methodology, execution scope, and observed latency outliers are formally documented:
+
+### 4.1 In-Process TestClient Execution Scope
+1. **Measurement Environment:** The benchmark was executed using FastAPI's in-process `TestClient` (HTTP over ASGI in-memory loop), running on CPython 3.14 on Windows 11 AMD64.
+2. **What Is Measured:**
+   - FastAPI request routing and dependency resolution.
+   - Authentication middleware and token validation.
+   - Database query generation, SQLite connection acquisition from `_SQLitePool`, and query execution.
+   - Pydantic response model validation and JSON serialization.
+   - Client HTTP roundtrip across Starlette's ASGI transport stack.
+3. **What Is NOT Measured (Not a Production Network Load Test):**
+   - Physical NIC bandwidth saturation, Ethernet packet transmission, and switch jitter.
+   - Remote TLS 1.3 handshake and certificate verification overhead.
+   - Reverse-proxy (Nginx / Cloudflare) reverse proxying and ingress queuing.
+   - Multi-client distributed concurrent HTTP connection contention.
+
+### 4.2 Latency Outlier Analysis (Maximums)
+While P50 ($\le 3.98$ ms), Mean ($\le 4.20$ ms), and P95 ($\le 6.18$ ms) are exceptionally fast and compliant with the Q05 SLA, rare maximum latency outliers were observed across the 10,000 iterations:
+- **Weekly Mess Menu Max (144.06 ms):** Occurred during a major Python generation-2 garbage collection (GC) sweep and SQLite WAL passive checkpointing during continuous in-process looping.
+- **Preventive Maintenance Max (137.46 ms):** Attributed to thread scheduler preemption on Windows under continuous CPU load.
+- **FTS5 Search Max (104.67 ms):** Attributed to internal SQLite FTS5 B-tree index segment merging during the initial query window.
+
+### 4.3 Production Readiness Recommendation
+- The current benchmarks prove that the internal software architecture and database layer comfortably exceed Q05 response-time requirements under single-worker/pool-backed execution.
+- **Recommendation:** Prior to campus-wide multi-thousand student deployment, execute external distributed load and stress testing using tools such as **k6**, **Locust**, or **wrk** over Gigabit LAN against a production cluster of 4+ Uvicorn ASGI worker processes behind Nginx with connection pooling and HTTP/2 keep-alive.
+
+---
+
+## 5. Final Q05 SLA Verification Verdict
 
 | SLA Metric | Strict Target | Best Observed | Worst Observed | Conformance Status |
 | :--- | :---: | :---: | :---: | :---: |

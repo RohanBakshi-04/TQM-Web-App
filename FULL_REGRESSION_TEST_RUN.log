@@ -2,9 +2,9 @@
 ======================================================================
 FULL REGRESSION TEST EXECUTION SUMMARY
 ======================================================================
-Start Time      : 2026-11-14 18:56:32
-End Time        : 2026-11-14 19:00:57
-Duration        : 264.931 seconds
+Start Time      : 2026-11-14 19:40:33
+End Time        : 2026-11-14 19:45:04
+Duration        : 270.844 seconds
 Total Discovered: 568
 Passed          : 568
 Failed          : 0
@@ -1047,6 +1047,6 @@ test_unique_indexes_exist_in_db_schema (test_unique_ids_and_dashboards.TestUniqu
 Verify SQLite unique indexes are established for staff_id on users and student_id on students. ... ok
 
 ----------------------------------------------------------------------
-Ran 568 tests in 263.654s
+Ran 568 tests in 269.496s
 
 OK
