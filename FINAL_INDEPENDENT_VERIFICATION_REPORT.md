@@ -277,8 +277,8 @@ The complete independent verification package consists of the following **29 aud
 - **Archive Path:** `C:\Users\nrgam\Downloads\HMS_M52_Verification_Package_Remediated.zip`
 - **Total Packaged Items:** **29 items**
 - **Uncompressed Archive Contents Size:** **28,841,103 bytes**
-- **Compressed Package Size:** **5,251,409 bytes**
-- **Package SHA-256 Checksum:** c292b9f8c96f3a65557b445aa78ae87496630e7159b4988ef9c26c448e5ea06
+- **Compressed Package Size:** **5,251,439 bytes**
+- **Package SHA-256 Checksum:** cf6a52ef2e1d56588bef637a99ade8346c71819972badc9d1035d833439557ac
 
 ---
 
