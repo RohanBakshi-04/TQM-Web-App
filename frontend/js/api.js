@@ -4419,6 +4419,147 @@ const API = {
         const body = await res.json();
         if (!res.ok) throw new Error(body.detail || "Failed to book sports facility.");
         return body;
+    },
+
+    // ========================================================================
+    // M5.1 UNIFIED WORKFLOW, GRIEVANCE & NO-DUES CLEARANCE API
+    // ========================================================================
+    async createGrievance(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/workflow/grievances`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to submit grievance.");
+        return body;
+    },
+
+    async getGrievances(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/workflow/grievances${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch grievances.");
+        return body;
+    },
+
+    async scheduleGrievanceHearing(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/workflow/grievances/hearings`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to schedule hearing.");
+        return body;
+    },
+
+    async recordWitnessStatement(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/workflow/grievances/witnesses`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to record witness statement.");
+        return body;
+    },
+
+    async submitGrievanceATR(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/workflow/grievances/atr`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to submit Action Taken Report.");
+        return body;
+    },
+
+    async appealGrievanceVerdict(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/workflow/grievances/appeals`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to submit grievance appeal.");
+        return body;
+    },
+
+    async reviewGrievanceAppeal(appealId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/workflow/grievances/appeals/${appealId}/review`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to adjudicate grievance appeal.");
+        return body;
+    },
+
+    async createNoDuesRequest(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/workflow/no-dues`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create No-Dues clearance request.");
+        return body;
+    },
+
+    async getNoDuesRequest(requestId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/workflow/no-dues/${requestId}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch No-Dues request.");
+        return body;
+    },
+
+    async getNoDuesRequests(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/workflow/no-dues${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list No-Dues requests.");
+        return body;
+    },
+
+    async signOffNoDuesClearance(requestId, departmentName, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/workflow/no-dues/${requestId}/clearances/${encodeURIComponent(departmentName)}`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to sign off clearance.");
+        return body;
+    },
+
+    async triggerSLAEscalation(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/workflow/sla/escalations`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to trigger SLA escalation.");
+        return body;
+    },
+
+    async getSLAEscalations(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/workflow/sla/escalations${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch SLA escalations.");
+        return body;
     }
 };
 

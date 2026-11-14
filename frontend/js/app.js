@@ -227,6 +227,7 @@ document.addEventListener("alpine:init", () => {
             super_admin: [
                 { id: "dashboard", label: "System Overview", icon: "fa-gauge-high" },
                 { id: "facility", label: "Facility Ops & Sports", icon: "fa-screwdriver-wrench" },
+                { id: "workflow", label: "Grievances & Clearances", icon: "fa-scale-balanced" },
                 { id: "registrations", label: "Registration Approvals", icon: "fa-user-check" },
                 { id: "allocations", label: "Room Allocations", icon: "fa-bed" },
                 { id: "attendance", label: "Attendance Control", icon: "fa-clipboard-user" },
@@ -299,6 +300,7 @@ document.addEventListener("alpine:init", () => {
                 { id: "leaves", label: "My Leaves & Outpasses", icon: "fa-id-badge" },
                 { id: "finance", label: "My Fees & Receipts", icon: "fa-file-invoice-dollar" },
                 { id: "mess", label: "Mess Menu", icon: "fa-utensils" },
+                { id: "workflow", label: "Grievance & No-Dues", icon: "fa-scale-balanced" },
                 { id: "announcements", label: "Announcements", icon: "fa-bullhorn" }
             ],
             parent_guardian: [
@@ -413,6 +415,7 @@ document.addEventListener("alpine:init", () => {
             ],
             grievance_officer: [
                 { id: "dashboard", label: "Grievance Helpline", icon: "fa-gauge-high" },
+                { id: "workflow", label: "Cases & Anti-Ragging", icon: "fa-scale-balanced" },
                 { id: "announcements", label: "Protection Advisories", icon: "fa-bullhorn" }
             ],
             auditor: [
@@ -1471,6 +1474,84 @@ document.addEventListener("alpine:init", () => {
         sportsBookingsList: [],
         sportsBookingModalOpen: false,
         sportsBookingForm: { facility_name: 'Badminton_Court_A', student_id: null, booking_date: new Date().toISOString().split("T")[0], start_slot: '18:00', end_slot: '19:00', player_count: 2 },
+
+        // M5.1 Unified Workflow, Grievance Redressal & No-Dues Clearance State
+        workflowSubTab: 'grievances', // 'grievances' | 'hearings' | 'nodues' | 'escalations'
+        grievancesList: [],
+        grievanceModalOpen: false,
+        grievanceForm: {
+            complainant_type: 'Student',
+            student_id: null,
+            category: 'Ragging_Harassment',
+            subject: '',
+            description: '',
+            priority: 'Medium',
+            is_anonymous: false
+        },
+        hearingModalOpen: false,
+        hearingForm: {
+            grievance_id: null,
+            hearing_date: new Date().toISOString().split("T")[0],
+            hearing_time: '14:00',
+            venue_or_meeting_link: 'Main Committee Room',
+            committee_members_summary: '',
+            hearing_notes: '',
+            complainant_present: true,
+            accused_present: true
+        },
+        witnessModalOpen: false,
+        witnessForm: {
+            grievance_id: null,
+            witness_name: '',
+            witness_role: 'Peer Resident',
+            statement_text: ''
+        },
+        atrModalOpen: false,
+        selectedGrievanceForATR: null,
+        atrForm: {
+            grievance_id: null,
+            investigation_findings: '',
+            disciplinary_verdict: 'Warning',
+            fine_amount_paise: 0,
+            action_summary: ''
+        },
+        appealModalOpen: false,
+        selectedGrievanceForAppeal: null,
+        appealForm: {
+            grievance_id: null,
+            appeal_reason: '',
+            escalated_to_tier: 'Tier_2_Dean_DSW'
+        },
+        appealReviewModalOpen: false,
+        selectedAppeal: null,
+        appealReviewForm: {
+            appeal_id: null,
+            status: 'Upheld',
+            review_verdict: ''
+        },
+        noDuesList: [],
+        noDuesModalOpen: false,
+        noDuesForm: {
+            student_id: null,
+            academic_year: '2026-2027',
+            reason: 'Graduation'
+        },
+        noDuesSignOffModalOpen: false,
+        selectedNoDuesRequest: null,
+        selectedDepartmentForSignOff: 'Library',
+        noDuesSignOffForm: {
+            status: 'Cleared',
+            dues_amount_paise: 0,
+            clearance_remarks: ''
+        },
+        slaEscalationsList: [],
+        slaEscalationModalOpen: false,
+        slaEscalationForm: {
+            entity_type: 'Grievance',
+            entity_id: null,
+            escalated_to_tier: 'Tier_2_Dean_DSW',
+            trigger_reason: 'SLA_Breached_Timer'
+        },
 
         async init() {
             // Load authorized hostels for warden registrations and room allocations
@@ -3266,6 +3347,10 @@ selectPreset(preset) {
                 this.loadSportsEquipment();
                 this.loadSportsIssuances();
                 this.loadSportsBookings();
+            } else if (section === 'workflow' || section === 'grievance') {
+                this.loadGrievances();
+                this.loadNoDuesRequests();
+                this.loadSLAEscalations();
             } else if (section === 'finance') {
                 this.loadFeeStructures();
                 this.loadInvoicesList();
@@ -6774,6 +6859,567 @@ selectPreset(preset) {
                 });
                 this.showToast("Student medical profile updated.", "success");
                 this.medicalProfileModalOpen = false;
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        // =====================================================================
+        // M4.2 FACILITY OPERATIONS & SPORTS METHODS
+        // =====================================================================
+        async loadPMSchedules() {
+            try {
+                this.pmSchedulesList = await window.API.getPMSchedules();
+            } catch (err) {
+                console.error("Failed to load PM schedules:", err);
+            }
+        },
+        async handleCreatePMSchedule() {
+            try {
+                await window.API.createPMSchedule({
+                    title: this.pmScheduleForm.title,
+                    category: this.pmScheduleForm.category,
+                    frequency: this.pmScheduleForm.frequency,
+                    hostel_id: parseInt(this.pmScheduleForm.hostel_id) || 1,
+                    next_due_date: this.pmScheduleForm.next_due_date,
+                    assigned_specialist_id: this.pmScheduleForm.assigned_specialist_id ? parseInt(this.pmScheduleForm.assigned_specialist_id) : null
+                });
+                this.showToast("Preventive maintenance schedule created.", "success");
+                this.pmScheduleModalOpen = false;
+                await this.loadPMSchedules();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async loadRoomAssetAudits() {
+            try {
+                this.roomAssetAuditsList = await window.API.getRoomAssetAudits();
+            } catch (err) {
+                console.error("Failed to load room asset audits:", err);
+            }
+        },
+        async handleCreateRoomAssetAudit() {
+            try {
+                await window.API.createRoomAssetAudit({
+                    room_id: parseInt(this.roomAssetAuditForm.room_id) || 1,
+                    audit_date: this.roomAssetAuditForm.audit_date,
+                    fan_condition: this.roomAssetAuditForm.fan_condition,
+                    lights_condition: this.roomAssetAuditForm.lights_condition,
+                    switches_condition: this.roomAssetAuditForm.switches_condition,
+                    furniture_condition: this.roomAssetAuditForm.furniture_condition,
+                    plumbing_condition: this.roomAssetAuditForm.plumbing_condition,
+                    overall_rating: this.roomAssetAuditForm.overall_rating,
+                    repair_job_created: !!this.roomAssetAuditForm.repair_job_created,
+                    notes: this.roomAssetAuditForm.notes || ""
+                });
+                this.showToast("Room asset audit recorded.", "success");
+                this.roomAssetAuditModalOpen = false;
+                await this.loadRoomAssetAudits();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async loadSpareParts() {
+            try {
+                this.sparePartsList = await window.API.getSpareParts();
+            } catch (err) {
+                console.error("Failed to load spare parts:", err);
+            }
+        },
+        async handleCreateSparePart() {
+            try {
+                await window.API.createSparePart({
+                    part_name: this.sparePartForm.part_name,
+                    trade_category: this.sparePartForm.trade_category,
+                    stock_quantity: parseInt(this.sparePartForm.stock_quantity) || 0,
+                    unit_cost_paise: parseInt(this.sparePartForm.unit_cost_paise) || 0,
+                    reorder_level: parseInt(this.sparePartForm.reorder_level) || 5,
+                    unit_of_measure: this.sparePartForm.unit_of_measure
+                });
+                this.showToast("Spare part inventory cataloged.", "success");
+                this.sparePartModalOpen = false;
+                await this.loadSpareParts();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async handleConsumePart() {
+            try {
+                await window.API.consumeSparePart(this.partConsumptionForm.task_id, {
+                    part_id: parseInt(this.partConsumptionForm.part_id),
+                    quantity: parseInt(this.partConsumptionForm.quantity) || 1
+                });
+                this.showToast("Spare part consumed and stock updated.", "success");
+                this.partConsumptionModalOpen = false;
+                await this.loadSpareParts();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async loadHousekeepingLogs() {
+            try {
+                this.housekeepingLogsList = await window.API.getHousekeepingLogs();
+            } catch (err) {
+                console.error("Failed to load housekeeping logs:", err);
+            }
+        },
+        async handleCreateHousekeepingLog() {
+            try {
+                await window.API.createHousekeepingLog({
+                    hostel_id: parseInt(this.housekeepingLogForm.hostel_id) || 1,
+                    area_type: this.housekeepingLogForm.area_type,
+                    room_id: this.housekeepingLogForm.room_id ? parseInt(this.housekeepingLogForm.room_id) : null,
+                    area_name: this.housekeepingLogForm.area_name,
+                    assigned_cleaner_id: this.housekeepingLogForm.assigned_cleaner_id ? parseInt(this.housekeepingLogForm.assigned_cleaner_id) : null,
+                    cleaning_date: this.housekeepingLogForm.cleaning_date,
+                    cleaning_shift: this.housekeepingLogForm.cleaning_shift
+                });
+                this.showToast("Housekeeping cleaning log created.", "success");
+                this.housekeepingLogModalOpen = false;
+                await this.loadHousekeepingLogs();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async handleInspectHousekeepingLog() {
+            try {
+                await window.API.inspectHousekeepingLog(this.selectedHousekeepingLog.id, {
+                    cleanliness_rating: parseInt(this.housekeepingInspectForm.cleanliness_rating) || 5,
+                    status: this.housekeepingInspectForm.status,
+                    inspection_notes: this.housekeepingInspectForm.inspection_notes
+                });
+                this.showToast("Housekeeping log inspected and scored.", "success");
+                this.housekeepingInspectModalOpen = false;
+                await this.loadHousekeepingLogs();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async loadRoomTurnarounds() {
+            try {
+                this.roomTurnaroundsList = await window.API.getRoomTurnarounds();
+            } catch (err) {
+                console.error("Failed to load room turnarounds:", err);
+            }
+        },
+        async handleCreateRoomTurnaround() {
+            try {
+                await window.API.createRoomTurnaround({
+                    room_id: parseInt(this.roomTurnaroundForm.room_id),
+                    turnaround_stage: this.roomTurnaroundForm.turnaround_stage,
+                    is_sanitized: !!this.roomTurnaroundForm.is_sanitized,
+                    readiness_date: this.roomTurnaroundForm.readiness_date
+                });
+                this.showToast("Room turnaround status updated.", "success");
+                this.roomTurnaroundModalOpen = false;
+                await this.loadRoomTurnarounds();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async loadLaundryBatches() {
+            try {
+                this.laundryBatchesList = await window.API.getLaundryBatches();
+            } catch (err) {
+                console.error("Failed to load laundry batches:", err);
+            }
+        },
+        async handleCreateLaundryBatch() {
+            try {
+                await window.API.createLaundryBatch({
+                    student_id: this.laundryBatchForm.student_id ? parseInt(this.laundryBatchForm.student_id) : null,
+                    hostel_id: parseInt(this.laundryBatchForm.hostel_id) || 1,
+                    piece_count: parseInt(this.laundryBatchForm.piece_count) || 1,
+                    weight_kg: parseFloat(this.laundryBatchForm.weight_kg) || 1.0,
+                    special_care_items: this.laundryBatchForm.special_care_items || ""
+                });
+                this.showToast("Laundry batch logged.", "success");
+                this.laundryBatchModalOpen = false;
+                await this.loadLaundryBatches();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async loadLinenInventory() {
+            try {
+                this.linenInventoryList = await window.API.getLinenInventory();
+            } catch (err) {
+                console.error("Failed to load linen inventory:", err);
+            }
+        },
+        async handleCreateLinenInventory() {
+            try {
+                await window.API.createLinenInventory({
+                    hostel_id: parseInt(this.linenInventoryForm.hostel_id) || 1,
+                    linen_type: this.linenInventoryForm.linen_type,
+                    total_stock: parseInt(this.linenInventoryForm.total_stock) || 0,
+                    issued_to_students: parseInt(this.linenInventoryForm.issued_to_students) || 0,
+                    in_laundry: parseInt(this.linenInventoryForm.in_laundry) || 0,
+                    condemned_damaged: parseInt(this.linenInventoryForm.condemned_damaged) || 0
+                });
+                this.showToast("Linen stock entry recorded.", "success");
+                this.linenInventoryModalOpen = false;
+                await this.loadLinenInventory();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async loadCampusVehicles() {
+            try {
+                this.campusVehiclesList = await window.API.getCampusVehicles();
+            } catch (err) {
+                console.error("Failed to load campus vehicles:", err);
+            }
+        },
+        async handleCreateCampusVehicle() {
+            try {
+                await window.API.createCampusVehicle({
+                    vehicle_number: this.campusVehicleForm.vehicle_number,
+                    vehicle_model: this.campusVehicleForm.vehicle_model,
+                    vehicle_type: this.campusVehicleForm.vehicle_type,
+                    seating_capacity: parseInt(this.campusVehicleForm.seating_capacity) || 10,
+                    fuel_type: this.campusVehicleForm.fuel_type,
+                    assigned_driver_id: this.campusVehicleForm.assigned_driver_id ? parseInt(this.campusVehicleForm.assigned_driver_id) : null,
+                    fitness_expiry_date: this.campusVehicleForm.fitness_expiry_date,
+                    insurance_expiry_date: this.campusVehicleForm.insurance_expiry_date
+                });
+                this.showToast("Campus vehicle added to fleet.", "success");
+                this.campusVehicleModalOpen = false;
+                await this.loadCampusVehicles();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async loadTransportRoutes() {
+            try {
+                this.transportRoutesList = await window.API.getTransportRoutes();
+            } catch (err) {
+                console.error("Failed to load transport routes:", err);
+            }
+        },
+        async handleCreateTransportRoute() {
+            try {
+                await window.API.createTransportRoute({
+                    route_name: this.transportRouteForm.route_name,
+                    origin: this.transportRouteForm.origin,
+                    destination: this.transportRouteForm.destination,
+                    scheduled_departure: this.transportRouteForm.scheduled_departure,
+                    frequency: this.transportRouteForm.frequency,
+                    assigned_vehicle_id: this.transportRouteForm.assigned_vehicle_id ? parseInt(this.transportRouteForm.assigned_vehicle_id) : null
+                });
+                this.showToast("Transport shuttle route configured.", "success");
+                this.transportRouteModalOpen = false;
+                await this.loadTransportRoutes();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async loadTransportRequisitions() {
+            try {
+                this.transportRequisitionsList = await window.API.getTransportRequisitions();
+            } catch (err) {
+                console.error("Failed to load transport requisitions:", err);
+            }
+        },
+        async handleCreateTransportRequisition() {
+            try {
+                await window.API.createTransportRequisition({
+                    purpose_or_event: this.transportRequisitionForm.purpose_or_event,
+                    destination: this.transportRequisitionForm.destination,
+                    travel_date: this.transportRequisitionForm.travel_date,
+                    departure_time: this.transportRequisitionForm.departure_time,
+                    estimated_return_time: this.transportRequisitionForm.estimated_return_time,
+                    passenger_count: parseInt(this.transportRequisitionForm.passenger_count) || 1,
+                    assigned_vehicle_id: this.transportRequisitionForm.assigned_vehicle_id ? parseInt(this.transportRequisitionForm.assigned_vehicle_id) : null
+                });
+                this.showToast("Transport requisition submitted.", "success");
+                this.transportRequisitionModalOpen = false;
+                await this.loadTransportRequisitions();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async handleActionTransportRequisition() {
+            try {
+                await window.API.actionTransportRequisition(this.selectedTransportRequisition.id, {
+                    status: this.transportRequisitionActionForm.status,
+                    assigned_vehicle_id: this.transportRequisitionActionForm.assigned_vehicle_id ? parseInt(this.transportRequisitionActionForm.assigned_vehicle_id) : null,
+                    approval_remarks: this.transportRequisitionActionForm.approval_remarks
+                });
+                this.showToast("Transport requisition action saved.", "success");
+                this.transportRequisitionActionModalOpen = false;
+                await this.loadTransportRequisitions();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async loadSportsEquipment() {
+            try {
+                this.sportsEquipmentList = await window.API.getSportsEquipment();
+            } catch (err) {
+                console.error("Failed to load sports equipment:", err);
+            }
+        },
+        async handleCreateSportsEquipment() {
+            try {
+                await window.API.createSportsEquipment({
+                    name: this.sportsEquipmentForm.name,
+                    sport_category: this.sportsEquipmentForm.sport_category,
+                    total_quantity: parseInt(this.sportsEquipmentForm.total_quantity) || 1,
+                    available_quantity: parseInt(this.sportsEquipmentForm.available_quantity) || 1,
+                    condition_status: this.sportsEquipmentForm.condition_status
+                });
+                this.showToast("Sports equipment cataloged.", "success");
+                this.sportsEquipmentModalOpen = false;
+                await this.loadSportsEquipment();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async loadSportsIssuances() {
+            try {
+                this.sportsIssuancesList = await window.API.getSportsIssuances();
+            } catch (err) {
+                console.error("Failed to load sports issuances:", err);
+            }
+        },
+        async handleIssueSportsEquipment() {
+            try {
+                await window.API.issueSportsEquipment({
+                    equipment_id: parseInt(this.sportsIssuanceForm.equipment_id),
+                    student_id: parseInt(this.sportsIssuanceForm.student_id),
+                    quantity: parseInt(this.sportsIssuanceForm.quantity) || 1,
+                    expected_return_at: this.sportsIssuanceForm.expected_return_at
+                });
+                this.showToast("Sports equipment checked out to student.", "success");
+                this.sportsIssuanceModalOpen = false;
+                await this.loadSportsIssuances();
+                await this.loadSportsEquipment();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async handleReturnSportsEquipment() {
+            try {
+                await window.API.returnSportsEquipment(this.selectedSportsIssuance.id, {
+                    return_condition: this.sportsReturnForm.return_condition,
+                    penalty_fine_paise: parseInt(this.sportsReturnForm.penalty_fine_paise) || 0
+                });
+                this.showToast("Sports equipment returned to inventory.", "success");
+                this.sportsReturnModalOpen = false;
+                await this.loadSportsIssuances();
+                await this.loadSportsEquipment();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async loadSportsBookings() {
+            try {
+                this.sportsBookingsList = await window.API.getSportsBookings();
+            } catch (err) {
+                console.error("Failed to load sports bookings:", err);
+            }
+        },
+        async handleBookSportsFacility() {
+            try {
+                await window.API.bookSportsFacility({
+                    facility_name: this.sportsBookingForm.facility_name,
+                    student_id: parseInt(this.sportsBookingForm.student_id),
+                    booking_date: this.sportsBookingForm.booking_date,
+                    start_slot: this.sportsBookingForm.start_slot,
+                    end_slot: this.sportsBookingForm.end_slot,
+                    player_count: parseInt(this.sportsBookingForm.player_count) || 1
+                });
+                this.showToast("Sports facility booked.", "success");
+                this.sportsBookingModalOpen = false;
+                await this.loadSportsBookings();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        // =====================================================================
+        // M5.1 UNIFIED WORKFLOW, GRIEVANCE & NO-DUES CLEARANCE METHODS
+        // =====================================================================
+        async loadGrievances() {
+            try {
+                this.grievancesList = await window.API.getGrievances();
+            } catch (err) {
+                console.error("Failed to load grievances:", err);
+            }
+        },
+
+        async handleCreateGrievance() {
+            try {
+                const res = await window.API.createGrievance({
+                    complainant_type: this.grievanceForm.complainant_type,
+                    student_id: this.grievanceForm.student_id ? parseInt(this.grievanceForm.student_id) : null,
+                    category: this.grievanceForm.category,
+                    subject: this.grievanceForm.subject,
+                    description: this.grievanceForm.description,
+                    priority: this.grievanceForm.priority,
+                    is_anonymous: !!this.grievanceForm.is_anonymous
+                });
+                this.showToast(`Grievance ${res.grievance_code} registered.`, "success");
+                this.grievanceModalOpen = false;
+                this.grievanceForm = {
+                    complainant_type: 'Student',
+                    student_id: null,
+                    category: 'Ragging_Harassment',
+                    subject: '',
+                    description: '',
+                    priority: 'Medium',
+                    is_anonymous: false
+                };
+                await this.loadGrievances();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async handleScheduleHearing() {
+            try {
+                await window.API.scheduleGrievanceHearing({
+                    grievance_id: parseInt(this.hearingForm.grievance_id),
+                    hearing_date: this.hearingForm.hearing_date,
+                    hearing_time: this.hearingForm.hearing_time,
+                    venue_or_meeting_link: this.hearingForm.venue_or_meeting_link,
+                    committee_members_summary: this.hearingForm.committee_members_summary,
+                    hearing_notes: this.hearingForm.hearing_notes || "",
+                    complainant_present: !!this.hearingForm.complainant_present,
+                    accused_present: !!this.hearingForm.accused_present
+                });
+                this.showToast("Formal hearing scheduled.", "success");
+                this.hearingModalOpen = false;
+                await this.loadGrievances();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async handleRecordWitnessStatement() {
+            try {
+                await window.API.recordWitnessStatement({
+                    grievance_id: parseInt(this.witnessForm.grievance_id),
+                    witness_name: this.witnessForm.witness_name,
+                    witness_role: this.witnessForm.witness_role,
+                    statement_text: this.witnessForm.statement_text
+                });
+                this.showToast("Witness statement recorded.", "success");
+                this.witnessModalOpen = false;
+                this.witnessForm = { grievance_id: null, witness_name: '', witness_role: 'Peer Resident', statement_text: '' };
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async handleSubmitATR() {
+            try {
+                const res = await window.API.submitGrievanceATR({
+                    grievance_id: parseInt(this.atrForm.grievance_id),
+                    investigation_findings: this.atrForm.investigation_findings,
+                    disciplinary_verdict: this.atrForm.disciplinary_verdict,
+                    fine_amount_paise: parseInt(this.atrForm.fine_amount_paise) || 0,
+                    action_summary: this.atrForm.action_summary
+                });
+                this.showToast(`ATR ${res.report_code} recorded. Case resolved.`, "success");
+                this.atrModalOpen = false;
+                await this.loadGrievances();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async handleAppealGrievance() {
+            try {
+                await window.API.appealGrievanceVerdict({
+                    grievance_id: parseInt(this.appealForm.grievance_id),
+                    appeal_reason: this.appealForm.appeal_reason,
+                    escalated_to_tier: this.appealForm.escalated_to_tier
+                });
+                this.showToast("Appeal escalated to higher authority.", "success");
+                this.appealModalOpen = false;
+                await this.loadGrievances();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async handleReviewAppeal() {
+            try {
+                await window.API.reviewGrievanceAppeal(this.appealReviewForm.appeal_id, {
+                    status: this.appealReviewForm.status,
+                    review_verdict: this.appealReviewForm.review_verdict
+                });
+                this.showToast("Appeal adjudicated.", "success");
+                this.appealReviewModalOpen = false;
+                await this.loadGrievances();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadNoDuesRequests() {
+            try {
+                this.noDuesList = await window.API.getNoDuesRequests();
+            } catch (err) {
+                console.error("Failed to load No-Dues requests:", err);
+            }
+        },
+
+        async handleCreateNoDuesRequest() {
+            try {
+                const res = await window.API.createNoDuesRequest({
+                    student_id: parseInt(this.noDuesForm.student_id),
+                    academic_year: this.noDuesForm.academic_year,
+                    reason: this.noDuesForm.reason
+                });
+                this.showToast(`No-Dues request ${res.request_code} initialized.`, "success");
+                this.noDuesModalOpen = false;
+                await this.loadNoDuesRequests();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async handleSignOffClearance() {
+            try {
+                await window.API.signOffNoDuesClearance(
+                    this.selectedNoDuesRequest.id,
+                    this.selectedDepartmentForSignOff,
+                    {
+                        status: this.noDuesSignOffForm.status,
+                        dues_amount_paise: parseInt(this.noDuesSignOffForm.dues_amount_paise) || 0,
+                        clearance_remarks: this.noDuesSignOffForm.clearance_remarks
+                    }
+                );
+                this.showToast(`Clearance for ${this.selectedDepartmentForSignOff} updated.`, "success");
+                this.noDuesSignOffModalOpen = false;
+                await this.loadNoDuesRequests();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadSLAEscalations() {
+            try {
+                this.slaEscalationsList = await window.API.getSLAEscalations();
+            } catch (err) {
+                console.error("Failed to load SLA escalations:", err);
+            }
+        },
+
+        async handleTriggerSLAEscalation() {
+            try {
+                await window.API.triggerSLAEscalation({
+                    entity_type: this.slaEscalationForm.entity_type,
+                    entity_id: parseInt(this.slaEscalationForm.entity_id),
+                    escalated_to_tier: this.slaEscalationForm.escalated_to_tier,
+                    trigger_reason: this.slaEscalationForm.trigger_reason
+                });
+                this.showToast("SLA escalation logged and tier escalated.", "success");
+                this.slaEscalationModalOpen = false;
+                await this.loadSLAEscalations();
             } catch (err) {
                 this.showToast(err.message, "error");
             }

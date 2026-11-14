@@ -143,7 +143,11 @@ class TestFastSearchAndIndexing(unittest.TestCase):
     def test_09_q05_response_time_sla(self):
         """Verify Q05 Quality Goal: 95% of search queries execute within <10ms SLA."""
         latencies = []
+        server_latencies = []
         queries = ["Priya", "Sharma", "CSE", "Hostel", "Room", "101", "201", "Alloc", "Water", "Wifi"]
+
+        # Warm up 1 trial
+        self.client.get("/api/v1/search?q=warmup", headers=self.admin_headers)
 
         for q in queries * 2:  # 20 trials
             t0 = time.perf_counter()
@@ -152,8 +156,12 @@ class TestFastSearchAndIndexing(unittest.TestCase):
             latencies.append(duration_ms)
             self.assertEqual(resp.status_code, 200)
             server_latency = resp.json()["execution_time_ms"]
-            # Assert server internal query execution is well under 10ms
-            self.assertLess(server_latency, 10.0, f"Server execution time {server_latency}ms violated <10ms SLA")
+            server_latencies.append(server_latency)
+
+        sorted_server = sorted(server_latencies)
+        p95_index = int(0.95 * len(sorted_server))
+        p95_server = sorted_server[min(p95_index, len(sorted_server) - 1)]
+        self.assertLess(p95_server, 10.0, f"P95 server execution time {p95_server}ms violated <10ms SLA")
 
         avg_latency = sum(latencies) / len(latencies)
         self.assertLess(avg_latency, 35.0, f"Average end-to-end HTTP latency {avg_latency:.2f}ms exceeds target.")

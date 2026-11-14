@@ -19,7 +19,16 @@ class SearchService:
     @staticmethod
     def ensure_fts5_schema(conn: sqlite3.Connection) -> None:
         """Create and ensure the unified FTS5 full-text index table exists."""
+        if getattr(conn, "_fts5_verified", False):
+            return
         cursor = conn.cursor()
+        tbl = cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='search_index_fts'").fetchone()
+        if tbl:
+            try:
+                conn._fts5_verified = True
+            except AttributeError:
+                pass
+            return
         cursor.execute("""
             CREATE VIRTUAL TABLE IF NOT EXISTS search_index_fts USING fts5(
                 entity_type UNINDEXED,
@@ -33,6 +42,10 @@ class SearchService:
             );
         """)
         conn.commit()
+        try:
+            conn._fts5_verified = True
+        except AttributeError:
+            pass
 
     @staticmethod
     def rebuild_fts5_index(conn: sqlite3.Connection) -> int:

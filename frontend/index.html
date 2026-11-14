@@ -13504,6 +13504,605 @@
 
 
                 <!-- ========================================== -->
+                <!-- M5.1 UNIFIED WORKFLOW, GRIEVANCE & NO-DUES SECTION -->
+                <!-- ========================================== -->
+                <section x-show="activeSection === 'workflow' || activeSection === 'grievance'" class="animate-fade-in space-y-6">
+                    <!-- Header -->
+                    <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                        <div>
+                            <div class="flex items-center space-x-3">
+                                <div class="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-lg">
+                                    <i class="fa-solid fa-scale-balanced"></i>
+                                </div>
+                                <div>
+                                    <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">Grievance Redressal, Anti-Ragging Cell & No-Dues</h2>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400">Multi-tier confidential case tracking, statutory hearings, 8-department clearances & automated SLA escalations</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button @click="grievanceModalOpen = true" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow-sm flex items-center space-x-2">
+                                <i class="fa-solid fa-shield-halved"></i>
+                                <span>File Grievance / Anti-Ragging</span>
+                            </button>
+                            <button @click="noDuesModalOpen = true" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm flex items-center space-x-2">
+                                <i class="fa-solid fa-stamp"></i>
+                                <span>Request No-Dues Clearance</span>
+                            </button>
+                            <button @click="slaEscalationModalOpen = true" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold shadow-sm flex items-center space-x-2">
+                                <i class="fa-solid fa-forward-fast"></i>
+                                <span>Trigger SLA Escalation</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Subtabs Navigation -->
+                    <div class="flex border-b border-slate-200 dark:border-slate-800 space-x-6 overflow-x-auto">
+                        <button @click="workflowSubTab = 'grievances'" :class="workflowSubTab === 'grievances' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300'" class="py-3 px-1 border-b-2 font-semibold text-xs tracking-wide whitespace-nowrap flex items-center space-x-2">
+                            <i class="fa-solid fa-list-check"></i>
+                            <span>Grievance & Anti-Ragging Cases</span>
+                            <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800" x-text="grievancesList.length"></span>
+                        </button>
+                        <button @click="workflowSubTab = 'hearings'" :class="workflowSubTab === 'hearings' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300'" class="py-3 px-1 border-b-2 font-semibold text-xs tracking-wide whitespace-nowrap flex items-center space-x-2">
+                            <i class="fa-solid fa-gavel"></i>
+                            <span>Hearings & Inquiries</span>
+                        </button>
+                        <button @click="workflowSubTab = 'nodues'" :class="workflowSubTab === 'nodues' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300'" class="py-3 px-1 border-b-2 font-semibold text-xs tracking-wide whitespace-nowrap flex items-center space-x-2">
+                            <i class="fa-solid fa-building-columns"></i>
+                            <span>8-Department No-Dues Clearance</span>
+                            <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800" x-text="noDuesList.length"></span>
+                        </button>
+                        <button @click="workflowSubTab = 'escalations'" :class="workflowSubTab === 'escalations' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300'" class="py-3 px-1 border-b-2 font-semibold text-xs tracking-wide whitespace-nowrap flex items-center space-x-2">
+                            <i class="fa-solid fa-clock-rotate-left"></i>
+                            <span>SLA Breach & Escalation Ledger</span>
+                            <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800" x-text="slaEscalationsList.length"></span>
+                        </button>
+                    </div>
+
+                    <!-- 1. GRIEVANCE CASES TAB -->
+                    <div x-show="workflowSubTab === 'grievances'" class="space-y-4">
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                        <tr class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                                            <th class="p-3">Case Code</th>
+                                            <th class="p-3">Complainant</th>
+                                            <th class="p-3">Category</th>
+                                            <th class="p-3">Subject</th>
+                                            <th class="p-3">Priority</th>
+                                            <th class="p-3">Current Tier</th>
+                                            <th class="p-3">Status</th>
+                                            <th class="p-3">SLA Deadline</th>
+                                            <th class="p-3 text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                                        <template x-for="g in grievancesList" :key="g.id">
+                                            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                                                <td class="p-3 font-mono font-bold text-slate-900 dark:text-white" x-text="g.grievance_code"></td>
+                                                <td class="p-3">
+                                                    <span x-show="g.is_anonymous" class="px-2 py-0.5 bg-purple-500/10 text-purple-600 rounded-full text-[10px] font-semibold">Anonymous Whistleblower</span>
+                                                    <span x-show="!g.is_anonymous" x-text="g.student_name || 'Resident'"></span>
+                                                </td>
+                                                <td class="p-3">
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                                                          :class="g.category === 'Ragging_Harassment' ? 'bg-red-500/10 text-red-600' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'"
+                                                          x-text="g.category"></span>
+                                                </td>
+                                                <td class="p-3 max-w-xs truncate" x-text="g.subject"></td>
+                                                <td class="p-3">
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                                                          :class="{'bg-red-500/10 text-red-600': g.priority === 'Critical', 'bg-orange-500/10 text-orange-600': g.priority === 'Urgent', 'bg-amber-500/10 text-amber-600': g.priority === 'High', 'bg-slate-100 dark:bg-slate-800 text-slate-600': g.priority === 'Medium' || g.priority === 'Low'}"
+                                                          x-text="g.priority"></span>
+                                                </td>
+                                                <td class="p-3 font-semibold text-[11px]" x-text="g.current_tier"></td>
+                                                <td class="p-3">
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                                                          :class="{'bg-blue-500/10 text-blue-600': g.status === 'Open', 'bg-purple-500/10 text-purple-600': g.status === 'Hearing_Scheduled', 'bg-emerald-500/10 text-emerald-600': g.status === 'Resolved', 'bg-rose-500/10 text-rose-600': g.status === 'Escalated', 'bg-amber-500/10 text-amber-600': g.status === 'Appealed'}"
+                                                          x-text="g.status"></span>
+                                                </td>
+                                                <td class="p-3 font-mono text-[11px] text-slate-500" x-text="g.sla_deadline ? g.sla_deadline.replace('T', ' ').substring(0, 16) : '-'"></td>
+                                                <td class="p-3 text-right space-x-1 whitespace-nowrap">
+                                                    <button @click="hearingForm.grievance_id = g.id; hearingModalOpen = true" class="px-2 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded text-[10px] font-semibold" title="Schedule Hearing">
+                                                        <i class="fa-solid fa-calendar-plus"></i> Hearing
+                                                    </button>
+                                                    <button @click="witnessForm.grievance_id = g.id; witnessModalOpen = true" class="px-2 py-1 bg-slate-700 hover:bg-slate-800 text-white rounded text-[10px] font-semibold" title="Record Witness Statement">
+                                                        <i class="fa-solid fa-microphone"></i> Witness
+                                                    </button>
+                                                    <button @click="atrForm.grievance_id = g.id; selectedGrievanceForATR = g; atrModalOpen = true" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-semibold" title="File Action Taken Report">
+                                                        <i class="fa-solid fa-file-signature"></i> ATR
+                                                    </button>
+                                                    <button @click="appealForm.grievance_id = g.id; selectedGrievanceForAppeal = g; appealModalOpen = true" class="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-[10px] font-semibold" title="Submit Appeal">
+                                                        <i class="fa-solid fa-gavel"></i> Appeal
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                        <tr x-show="grievancesList.length === 0">
+                                            <td colspan="9" class="p-6 text-center text-slate-500">No grievance cases recorded.</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. HEARINGS & INQUIRIES TAB -->
+                    <div x-show="workflowSubTab === 'hearings'" class="space-y-4">
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
+                            <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-2">Statutory Anti-Ragging & Disciplinary Inquiries</h3>
+                            <p class="text-xs text-slate-500 mb-4">Official committee hearings with recorded statements, evidence exhibits, and complainant/accused attendance verification.</p>
+                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                <template x-for="g in grievancesList.filter(item => item.status === 'Hearing_Scheduled')" :key="g.id">
+                                    <div class="p-4 rounded-xl border border-purple-200 dark:border-purple-900/50 bg-purple-50/50 dark:bg-purple-950/20 space-y-2">
+                                        <div class="flex items-center justify-between">
+                                            <span class="font-mono font-bold text-xs text-purple-700 dark:text-purple-300" x-text="g.grievance_code"></span>
+                                            <span class="px-2 py-0.5 bg-purple-500/20 text-purple-700 dark:text-purple-300 rounded text-[10px] font-bold">Hearing Slated</span>
+                                        </div>
+                                        <p class="font-bold text-xs text-slate-900 dark:text-white" x-text="g.subject"></p>
+                                        <p class="text-xs text-slate-600 dark:text-slate-400 line-clamp-2" x-text="g.description"></p>
+                                        <div class="flex gap-2 pt-2">
+                                            <button @click="witnessForm.grievance_id = g.id; witnessModalOpen = true" class="w-full py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-semibold">
+                                                Record Witness
+                                            </button>
+                                            <button @click="atrForm.grievance_id = g.id; selectedGrievanceForATR = g; atrModalOpen = true" class="w-full py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold">
+                                                Conclude ATR
+                                            </button>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. NO-DUES CLEARANCES TAB -->
+                    <div x-show="workflowSubTab === 'nodues'" class="space-y-4">
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                        <tr class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                                            <th class="p-3">Clearance Code</th>
+                                            <th class="p-3">Student Name</th>
+                                            <th class="p-3">Roll No</th>
+                                            <th class="p-3">Academic Year</th>
+                                            <th class="p-3">Reason</th>
+                                            <th class="p-3">Overall Status</th>
+                                            <th class="p-3">8-Department Clearances</th>
+                                            <th class="p-3 text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                                        <template x-for="r in noDuesList" :key="r.id">
+                                            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                                                <td class="p-3 font-mono font-bold text-slate-900 dark:text-white" x-text="r.request_code"></td>
+                                                <td class="p-3 font-semibold" x-text="r.student_name"></td>
+                                                <td class="p-3 font-mono text-[11px]" x-text="r.student_roll_no"></td>
+                                                <td class="p-3" x-text="r.academic_year"></td>
+                                                <td class="p-3" x-text="r.reason"></td>
+                                                <td class="p-3">
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                                                          :class="r.overall_status === 'Approved' ? 'bg-emerald-500/10 text-emerald-600' : (r.overall_status === 'Rejected' ? 'bg-rose-500/10 text-rose-600' : 'bg-amber-500/10 text-amber-600')"
+                                                          x-text="r.overall_status"></span>
+                                                </td>
+                                                <td class="p-3">
+                                                    <div class="flex flex-wrap gap-1 max-w-sm">
+                                                        <template x-for="c in r.clearances" :key="c.id">
+                                                            <button @click="selectedNoDuesRequest = r; selectedDepartmentForSignOff = c.department_name; noDuesSignOffForm.status = c.status; noDuesSignOffForm.dues_amount_paise = c.dues_amount_paise; noDuesSignOffModalOpen = true"
+                                                                    class="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold border flex items-center space-x-1"
+                                                                    :class="c.status === 'Cleared' ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400' : (c.status === 'Dues_Pending' ? 'border-rose-300 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400' : 'border-slate-300 bg-slate-50 text-slate-700 dark:bg-slate-800 dark:text-slate-400')">
+                                                                <span x-text="c.department_name"></span>
+                                                                <i class="fa-solid" :class="c.status === 'Cleared' ? 'fa-check text-[8px]' : (c.status === 'Dues_Pending' ? 'fa-exclamation text-[8px]' : 'fa-clock text-[8px]')"></i>
+                                                            </button>
+                                                        </template>
+                                                    </div>
+                                                </td>
+                                                <td class="p-3 text-right">
+                                                    <span x-show="r.overall_status === 'Approved'" class="text-emerald-600 font-bold text-xs"><i class="fa-solid fa-circle-check"></i> Certified</span>
+                                                    <span x-show="r.overall_status !== 'Approved'" class="text-amber-600 text-xs font-semibold">In Sign-off</span>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                        <tr x-show="noDuesList.length === 0">
+                                            <td colspan="8" class="p-6 text-center text-slate-500">No clearance requests initiated.</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4. SLA ESCALATIONS TAB -->
+                    <div x-show="workflowSubTab === 'escalations'" class="space-y-4">
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                        <tr class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                                            <th class="p-3">Escalation ID</th>
+                                            <th class="p-3">Entity Type</th>
+                                            <th class="p-3">Entity ID</th>
+                                            <th class="p-3">Previous Tier</th>
+                                            <th class="p-3">Escalated To</th>
+                                            <th class="p-3">Trigger Reason</th>
+                                            <th class="p-3">Escalated At</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                                        <template x-for="e in slaEscalationsList" :key="e.id">
+                                            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                                                <td class="p-3 font-mono font-bold text-slate-900 dark:text-white" x-text="'#ESC-' + e.id"></td>
+                                                <td class="p-3 font-semibold" x-text="e.entity_type"></td>
+                                                <td class="p-3 font-mono" x-text="e.entity_id"></td>
+                                                <td class="p-3 text-slate-500" x-text="e.previous_tier"></td>
+                                                <td class="p-3 font-bold text-rose-600 dark:text-rose-400" x-text="e.escalated_to_tier"></td>
+                                                <td class="p-3" x-text="e.trigger_reason"></td>
+                                                <td class="p-3 font-mono text-[11px] text-slate-500" x-text="e.escalated_at ? e.escalated_at.replace('T', ' ').substring(0, 16) : '-'"></td>
+                                            </tr>
+                                        </template>
+                                        <tr x-show="slaEscalationsList.length === 0">
+                                            <td colspan="7" class="p-6 text-center text-slate-500">No SLA escalation triggers logged.</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                
+                    <!-- ==================================================== -->
+                    <!-- M5.1 MODALS -->
+                    <!-- ==================================================== -->
+
+                    <!-- 1. FILE GRIEVANCE MODAL -->
+                    <div x-show="grievanceModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" style="display: none;">
+                        <div @click.away="grievanceModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                                <h3 class="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                                    <i class="fa-solid fa-shield-halved text-rose-600"></i>
+                                    <span>File Confidential Grievance / Anti-Ragging</span>
+                                </h3>
+                                <button @click="grievanceModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                            <form @submit.prevent="handleCreateGrievance()" class="space-y-3 text-xs">
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Complainant Type</label>
+                                        <select x-model="grievanceForm.complainant_type" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                            <option value="Student">Student</option>
+                                            <option value="Staff">Staff</option>
+                                            <option value="Parent">Parent</option>
+                                            <option value="Anonymous">Anonymous (Confidential)</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Category</label>
+                                        <select x-model="grievanceForm.category" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                            <option value="Ragging_Harassment">Ragging / Harassment</option>
+                                            <option value="Academic_Hostel">Academic / Hostel</option>
+                                            <option value="Mess_Food">Mess & Food Quality</option>
+                                            <option value="Discipline_Unfairness">Discipline / Unfairness</option>
+                                            <option value="Fee_Dispute">Fee Dispute</option>
+                                            <option value="Facility_Neglect">Facility Neglect</option>
+                                            <option value="Staff_Misconduct">Staff Misconduct</option>
+                                            <option value="Security_Safety">Security & Safety</option>
+                                            <option value="General">General</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Priority</label>
+                                        <select x-model="grievanceForm.priority" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                            <option value="Low">Low (7 Days SLA)</option>
+                                            <option value="Medium">Medium (7 Days SLA)</option>
+                                            <option value="High">High (72h SLA)</option>
+                                            <option value="Urgent">Urgent (48h SLA)</option>
+                                            <option value="Critical">Critical (Statutory 48h SLA)</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Whistleblower Protection</label>
+                                        <label class="flex items-center space-x-2 mt-2 cursor-pointer">
+                                            <input type="checkbox" x-model="grievanceForm.is_anonymous" class="rounded text-rose-600 focus:ring-rose-500">
+                                            <span class="text-slate-700 dark:text-slate-300 font-semibold">Keep Identity Completely Anonymous</span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Subject</label>
+                                    <input type="text" x-model="grievanceForm.subject" required minlength="5" maxlength="150" placeholder="e.g. Hostile intimidation in corridor" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Incident Description & Location</label>
+                                    <textarea x-model="grievanceForm.description" required minlength="10" maxlength="2000" rows="3" placeholder="Provide factual description, names of accused if known, room numbers, exact timestamps..." class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></textarea>
+                                </div>
+                                <div class="flex justify-end gap-2 pt-2">
+                                    <button type="button" @click="grievanceModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 font-semibold">Cancel</button>
+                                    <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold">Submit Grievance</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- 2. SCHEDULE HEARING MODAL -->
+                    <div x-show="hearingModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" style="display: none;">
+                        <div @click.away="hearingModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                                <h3 class="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                                    <i class="fa-solid fa-calendar-check text-purple-600"></i>
+                                    <span>Schedule Statutory Hearing / Inquiry</span>
+                                </h3>
+                                <button @click="hearingModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                            <form @submit.prevent="handleScheduleHearing()" class="space-y-3 text-xs">
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Hearing Date</label>
+                                        <input type="date" x-model="hearingForm.hearing_date" required class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                    </div>
+                                    <div>
+                                        <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Hearing Time</label>
+                                        <input type="time" x-model="hearingForm.hearing_time" required class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Venue / Secure Conference Room</label>
+                                    <input type="text" x-model="hearingForm.venue_or_meeting_link" required placeholder="e.g. Chief Warden Office, Room 102" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Inquiry Committee Members</label>
+                                    <input type="text" x-model="hearingForm.committee_members_summary" required placeholder="e.g. Chief Warden, DSW Representative, Student Rep" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Preliminary Inquiry Agenda</label>
+                                    <textarea x-model="hearingForm.hearing_notes" rows="2" placeholder="Summons, examination of CCTV logs, witness confrontation..." class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></textarea>
+                                </div>
+                                <div class="flex justify-end gap-2 pt-2">
+                                    <button type="button" @click="hearingModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 font-semibold">Cancel</button>
+                                    <button type="submit" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold">Summon Hearing</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- 3. RECORD WITNESS STATEMENT MODAL -->
+                    <div x-show="witnessModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" style="display: none;">
+                        <div @click.away="witnessModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                                <h3 class="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                                    <i class="fa-solid fa-microphone text-slate-700"></i>
+                                    <span>Record Confidential Witness Deposition</span>
+                                </h3>
+                                <button @click="witnessModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                            <form @submit.prevent="handleRecordWitnessStatement()" class="space-y-3 text-xs">
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Witness Name / Alias</label>
+                                        <input type="text" x-model="witnessForm.witness_name" required placeholder="e.g. Resident Witness A" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                    </div>
+                                    <div>
+                                        <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Witness Role</label>
+                                        <input type="text" x-model="witnessForm.witness_role" required placeholder="e.g. Floor Neighbor / Floor Attendant" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Testimony / Statement Transcript</label>
+                                    <textarea x-model="witnessForm.statement_text" required minlength="10" maxlength="2000" rows="4" placeholder="Direct witness observations, timeline of events, corroborating exhibits..." class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></textarea>
+                                </div>
+                                <div class="flex justify-end gap-2 pt-2">
+                                    <button type="button" @click="witnessModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 font-semibold">Cancel</button>
+                                    <button type="submit" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold">Record Deposition</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- 4. ACTION TAKEN REPORT (ATR) MODAL -->
+                    <div x-show="atrModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" style="display: none;">
+                        <div @click.away="atrModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                                <h3 class="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                                    <i class="fa-solid fa-file-signature text-emerald-600"></i>
+                                    <span>Submit Official Action Taken Report (ATR)</span>
+                                </h3>
+                                <button @click="atrModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                            <form @submit.prevent="handleSubmitATR()" class="space-y-3 text-xs">
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Disciplinary Verdict</label>
+                                        <select x-model="atrForm.disciplinary_verdict" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold">
+                                            <option value="Warning">Warning Issued</option>
+                                            <option value="Fine">Financial Penalty Fine</option>
+                                            <option value="Hostel_Suspension">Hostel Suspension</option>
+                                            <option value="Expulsion">Permanent Expulsion</option>
+                                            <option value="Exonerated">Exonerated (No Fault Found)</option>
+                                            <option value="Mutual_Resolution">Mutual Resolution Reached</option>
+                                            <option value="Apology_Recorded">Formal Written Apology Recorded</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Fine Amount (Paise)</label>
+                                        <input type="number" x-model="atrForm.fine_amount_paise" min="0" placeholder="0" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Investigation Findings & Evidence Summary</label>
+                                    <textarea x-model="atrForm.investigation_findings" required minlength="10" maxlength="2000" rows="3" placeholder="Summary of committee inquiry, findings of fact, evidence review..." class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></textarea>
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Action Summary / Directives Imposed</label>
+                                    <textarea x-model="atrForm.action_summary" required minlength="5" maxlength="1000" rows="2" placeholder="Specific disciplinary mandates, counseling orders, campus restrictions..." class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></textarea>
+                                </div>
+                                <div class="flex justify-end gap-2 pt-2">
+                                    <button type="button" @click="atrModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 font-semibold">Cancel</button>
+                                    <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Promulgate ATR</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- 5. APPEAL VERDICT MODAL -->
+                    <div x-show="appealModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" style="display: none;">
+                        <div @click.away="appealModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                                <h3 class="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                                    <i class="fa-solid fa-gavel text-amber-600"></i>
+                                    <span>Escalate Appeal to Appellate Authority</span>
+                                </h3>
+                                <button @click="appealModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                            <form @submit.prevent="handleAppealGrievance()" class="space-y-3 text-xs">
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Escalate To Tier</label>
+                                    <select x-model="appealForm.escalated_to_tier" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold">
+                                        <option value="Tier_2_Dean_DSW">Tier 2: Dean of Student Welfare (DSW)</option>
+                                        <option value="Tier_3_Disciplinary_Ombudsman">Tier 3: Institutional Disciplinary Ombudsman</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Grounds of Appeal & Mitigating Circumstances</label>
+                                    <textarea x-model="appealForm.appeal_reason" required minlength="10" maxlength="1000" rows="4" placeholder="Detail procedural irregularities, disproportionate verdict, or new evidence..." class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></textarea>
+                                </div>
+                                <div class="flex justify-end gap-2 pt-2">
+                                    <button type="button" @click="appealModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 font-semibold">Cancel</button>
+                                    <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">File Formal Appeal</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- 6. NO-DUES REQUEST MODAL -->
+                    <div x-show="noDuesModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" style="display: none;">
+                        <div @click.away="noDuesModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                                <h3 class="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                                    <i class="fa-solid fa-stamp text-emerald-600"></i>
+                                    <span>Request 8-Department No-Dues Clearance</span>
+                                </h3>
+                                <button @click="noDuesModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                            <form @submit.prevent="handleCreateNoDuesRequest()" class="space-y-3 text-xs">
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Student Resident ID</label>
+                                    <input type="number" x-model="noDuesForm.student_id" required placeholder="Enter student record ID (e.g. 1)" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Academic Year</label>
+                                        <input type="text" x-model="noDuesForm.academic_year" required placeholder="2026-2027" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                    </div>
+                                    <div>
+                                        <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Clearance Reason</label>
+                                        <select x-model="noDuesForm.reason" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold">
+                                            <option value="Graduation">Course Graduation</option>
+                                            <option value="Semester_Break">Semester Break</option>
+                                            <option value="Hostel_Vacation">Hostel Vacation</option>
+                                            <option value="Program_Withdrawal">Program Withdrawal</option>
+                                            <option value="Room_Transfer">Room Transfer</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <p class="text-[11px] text-slate-500 italic">This will automatically seed clearances across 8 departments: Library, Mess, Hostel, Sports, Finance, Laboratory, Transport, and Warden.</p>
+                                <div class="flex justify-end gap-2 pt-2">
+                                    <button type="button" @click="noDuesModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 font-semibold">Cancel</button>
+                                    <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Initiate Clearance</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- 7. SIGN-OFF DEPARTMENTAL CLEARANCE MODAL -->
+                    <div x-show="noDuesSignOffModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" style="display: none;">
+                        <div @click.away="noDuesSignOffModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                                <h3 class="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                                    <i class="fa-solid fa-pen-nib text-indigo-600"></i>
+                                    <span x-text="'Sign Off: ' + selectedDepartmentForSignOff + ' Clearance'"></span>
+                                </h3>
+                                <button @click="noDuesSignOffModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                            <form @submit.prevent="handleSignOffClearance()" class="space-y-3 text-xs">
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Clearance Decision</label>
+                                    <select x-model="noDuesSignOffForm.status" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold">
+                                        <option value="Cleared">Cleared (Zero Dues & Assets Returned)</option>
+                                        <option value="Dues_Pending">Dues Pending / Outstanding Fine</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Outstanding Dues (Paise)</label>
+                                    <input type="number" x-model="noDuesSignOffForm.dues_amount_paise" min="0" placeholder="0" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Verification Remarks</label>
+                                    <input type="text" x-model="noDuesSignOffForm.clearance_remarks" placeholder="e.g. All textbooks returned in good condition" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                </div>
+                                <div class="flex justify-end gap-2 pt-2">
+                                    <button type="button" @click="noDuesSignOffModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 font-semibold">Cancel</button>
+                                    <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Confirm Sign-Off</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- 8. TRIGGER SLA ESCALATION MODAL -->
+                    <div x-show="slaEscalationModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" style="display: none;">
+                        <div @click.away="slaEscalationModalOpen = false" class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                                <h3 class="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                                    <i class="fa-solid fa-forward-fast text-amber-600"></i>
+                                    <span>Trigger Automated SLA Escalation</span>
+                                </h3>
+                                <button @click="slaEscalationModalOpen = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                            <form @submit.prevent="handleTriggerSLAEscalation()" class="space-y-3 text-xs">
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Entity Type</label>
+                                        <select x-model="slaEscalationForm.entity_type" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                            <option value="Grievance">Grievance</option>
+                                            <option value="Complaint">Complaint</option>
+                                            <option value="Maintenance_Task">Maintenance Task</option>
+                                            <option value="Anti_Ragging">Anti-Ragging Incident</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Entity ID</label>
+                                        <input type="number" x-model="slaEscalationForm.entity_id" required placeholder="e.g. 1" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Escalate To Tier</label>
+                                    <select x-model="slaEscalationForm.escalated_to_tier" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold">
+                                        <option value="Tier_2_Dean_DSW">Tier 2: Dean of Student Welfare (DSW)</option>
+                                        <option value="Tier_3_Disciplinary_Ombudsman">Tier 3: Institutional Disciplinary Ombudsman</option>
+                                        <option value="Executive_Director">Executive Director / Board</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Trigger Reason</label>
+                                    <select x-model="slaEscalationForm.trigger_reason" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold">
+                                        <option value="SLA_Breached_Timer">SLA Timer Breached Without Resolution</option>
+                                        <option value="Manual_Warden_Escalation">Manual Warden Escalation</option>
+                                        <option value="Emergency_Trigger">Emergency Safety Trigger</option>
+                                        <option value="Appellant_Escalation">Appellant Formal Escalation</option>
+                                    </select>
+                                </div>
+                                <div class="flex justify-end gap-2 pt-2">
+                                    <button type="button" @click="slaEscalationModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 font-semibold">Cancel</button>
+                                    <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Execute Escalation</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+</section>
+
+
+
+                <!-- ========================================== -->
                 <!-- ANNOUNCEMENTS SECTION -->
                 <!-- ========================================== -->
                 <section x-show="activeSection === 'announcements'" class="animate-fade-in space-y-6">

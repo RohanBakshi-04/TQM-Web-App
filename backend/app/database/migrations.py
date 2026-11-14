@@ -6134,6 +6134,190 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             logger.info("Migration 031_m42_facility_operations_maintenance_housekeeping_laundry_transport_sports applied successfully.")
 
 
+        # =========================================================================
+        # MIGRATION 032: M5.1 Unified Workflow Engine, Multi-Tier Grievances, Anti-Ragging & SLA Escalations
+        # =========================================================================
+        if "032_m51_unified_workflow_engine_grievance_anti_ragging_and_sla_escalations" not in applied:
+            logger.info("Applying Migration 032_m51_unified_workflow_engine_grievance_anti_ragging_and_sla_escalations...")
+
+            # 1. Grievance Cases
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS grievance_cases (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                grievance_code TEXT NOT NULL UNIQUE,
+                complainant_type TEXT NOT NULL CHECK(complainant_type IN ('Student', 'Staff', 'Parent', 'Anonymous')),
+                student_id INTEGER NULL REFERENCES students(id) ON DELETE SET NULL,
+                category TEXT NOT NULL CHECK(category IN ('Academic_Hostel', 'Mess_Food', 'Ragging_Harassment', 'Discipline_Unfairness', 'Fee_Dispute', 'Facility_Neglect', 'Staff_Misconduct', 'Security_Safety', 'General')),
+                subject TEXT NOT NULL,
+                description TEXT NOT NULL,
+                priority TEXT NOT NULL DEFAULT 'Medium' CHECK(priority IN ('Low', 'Medium', 'High', 'Urgent', 'Critical')),
+                current_tier TEXT NOT NULL DEFAULT 'Tier_1_Warden' CHECK(current_tier IN ('Tier_1_Warden', 'Tier_2_Dean_DSW', 'Tier_3_Disciplinary_Ombudsman')),
+                status TEXT NOT NULL DEFAULT 'Open' CHECK(status IN ('Open', 'Under_Investigation', 'Hearing_Scheduled', 'ATR_Filed', 'Resolved', 'Escalated', 'Appealed', 'Closed')),
+                assigned_officer_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                sla_deadline TEXT NOT NULL,
+                is_anonymous INTEGER NOT NULL DEFAULT 0,
+                anonymous_token TEXT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                resolved_at TIMESTAMP NULL
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_grievance_status_tier ON grievance_cases(status, current_tier);")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_grievance_student ON grievance_cases(student_id);")
+
+            # 2. Grievance Hearings
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS grievance_hearings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                grievance_id INTEGER NOT NULL REFERENCES grievance_cases(id) ON DELETE CASCADE,
+                hearing_date TEXT NOT NULL,
+                hearing_time TEXT NOT NULL,
+                venue_or_meeting_link TEXT NOT NULL,
+                committee_members_summary TEXT NOT NULL,
+                hearing_notes TEXT DEFAULT '',
+                complainant_present INTEGER NOT NULL DEFAULT 1,
+                accused_present INTEGER NOT NULL DEFAULT 1,
+                conducted_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_grievance_hearings_gid ON grievance_hearings(grievance_id);")
+
+            # 3. Grievance Witness Statements
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS grievance_witness_statements (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                grievance_id INTEGER NOT NULL REFERENCES grievance_cases(id) ON DELETE CASCADE,
+                witness_name TEXT NOT NULL,
+                witness_role TEXT NOT NULL,
+                statement_text TEXT NOT NULL,
+                recorded_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 4. Action Taken Reports (ATR)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS grievance_action_taken_reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                report_code TEXT NOT NULL UNIQUE,
+                grievance_id INTEGER NOT NULL REFERENCES grievance_cases(id) ON DELETE CASCADE,
+                investigation_findings TEXT NOT NULL,
+                disciplinary_verdict TEXT NOT NULL CHECK(disciplinary_verdict IN ('Warning', 'Fine', 'Hostel_Suspension', 'Expulsion', 'Exonerated', 'Mutual_Resolution', 'Apology_Recorded')),
+                fine_amount_paise INTEGER NOT NULL DEFAULT 0 CHECK(fine_amount_paise >= 0),
+                action_summary TEXT NOT NULL,
+                approved_by_authority INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_grievance_atr_gid ON grievance_action_taken_reports(grievance_id);")
+
+            # 5. Grievance Appeals
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS grievance_appeals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                grievance_id INTEGER NOT NULL REFERENCES grievance_cases(id) ON DELETE CASCADE,
+                appellant_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                appeal_reason TEXT NOT NULL,
+                escalated_to_tier TEXT NOT NULL CHECK(escalated_to_tier IN ('Tier_2_Dean_DSW', 'Tier_3_Disciplinary_Ombudsman')),
+                status TEXT NOT NULL DEFAULT 'Submitted' CHECK(status IN ('Submitted', 'Under_Review', 'Upheld', 'Overturned', 'Modified')),
+                review_verdict TEXT DEFAULT '',
+                reviewed_by INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                appealed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                decided_at TIMESTAMP NULL
+            );
+            """)
+
+            # 6. Multi-Department Clearance / No Dues Requests
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS no_dues_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                request_code TEXT NOT NULL UNIQUE,
+                student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+                academic_year TEXT NOT NULL,
+                reason TEXT NOT NULL CHECK(reason IN ('Graduation', 'Semester_Break', 'Hostel_Vacation', 'Program_Withdrawal', 'Room_Transfer')),
+                overall_status TEXT NOT NULL DEFAULT 'Pending_Approvals' CHECK(overall_status IN ('Pending_Approvals', 'Approved', 'Rejected')),
+                requested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                completed_at TIMESTAMP NULL
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_no_dues_student ON no_dues_requests(student_id, overall_status);")
+
+            # 7. No Dues Clearances (8 Departments)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS no_dues_clearances (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                request_id INTEGER NOT NULL REFERENCES no_dues_requests(id) ON DELETE CASCADE,
+                department_name TEXT NOT NULL CHECK(department_name IN ('Library', 'Mess', 'Hostel', 'Sports', 'Finance', 'Laboratory', 'Transport', 'Warden')),
+                status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Cleared', 'Dues_Pending')),
+                dues_amount_paise INTEGER NOT NULL DEFAULT 0 CHECK(dues_amount_paise >= 0),
+                clearance_remarks TEXT DEFAULT '',
+                cleared_by_user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                cleared_at TIMESTAMP NULL,
+                UNIQUE(request_id, department_name)
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_no_dues_clearance_dept ON no_dues_clearances(department_name, status);")
+
+            # 8. Automated SLA Escalation Logs
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS sla_escalation_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                entity_type TEXT NOT NULL CHECK(entity_type IN ('Complaint', 'Grievance', 'Maintenance_Task', 'Anti_Ragging')),
+                entity_id INTEGER NOT NULL,
+                previous_tier TEXT NOT NULL,
+                escalated_to_tier TEXT NOT NULL,
+                trigger_reason TEXT NOT NULL CHECK(trigger_reason IN ('SLA_Breached_Timer', 'Manual_Warden_Escalation', 'Emergency_Trigger', 'Appellant_Escalation')),
+                escalated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                acknowledged_by_user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                acknowledged_at TIMESTAMP NULL
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_sla_escalation_entity ON sla_escalation_logs(entity_type, entity_id);")
+
+            # 9. SoD Rules
+            cursor.execute("""
+                INSERT INTO separation_of_duties_rules (rule_code, rule_name, description, module, conflicting_action_a, conflicting_action_b, enforcement_level, is_active)
+                VALUES (
+                    'SOD_GRIEVANCE_INVESTIGATION_VERDICT',
+                    'Grievance Redressal Committee SoD Rule',
+                    'The complainant or accused individual cannot act as committee officer, sign off on hearings, or file Action Taken Reports for their own case',
+                    'grievance',
+                    'grievance:complain',
+                    'grievance:verdict',
+                    'Strict',
+                    1
+                )
+                ON CONFLICT(rule_code) DO NOTHING;
+            """)
+
+            cursor.execute("""
+                INSERT INTO separation_of_duties_rules (rule_code, rule_name, description, module, conflicting_action_a, conflicting_action_b, enforcement_level, is_active)
+                VALUES (
+                    'SOD_NO_DUES_SELF_CLEARANCE',
+                    'Multi-Department Clearance No-Dues SoD Rule',
+                    'A student or staff member requesting clearance cannot approve their own departmental clearance sign-off',
+                    'clearance',
+                    'clearance:request',
+                    'clearance:approve',
+                    'Strict',
+                    1
+                )
+                ON CONFLICT(rule_code) DO NOTHING;
+            """)
+
+            # 10. Foreign key validation
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 032 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            record_migration(conn, "032_m51_unified_workflow_engine_grievance_anti_ragging_and_sla_escalations", "M5.1 Unified Workflow Engine, Multi-Tier Grievances & SLA Escalations", commit=False)
+            applied_now.append("032_m51_unified_workflow_engine_grievance_anti_ragging_and_sla_escalations")
+            logger.info("Migration 032_m51_unified_workflow_engine_grievance_anti_ragging_and_sla_escalations applied successfully.")
+
+
         conn.commit()
         conn.execute("PRAGMA foreign_keys = ON;")
         return applied_now
