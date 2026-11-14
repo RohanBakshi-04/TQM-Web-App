@@ -3,7 +3,7 @@
 ### Total Quality Management (TQM) Course: BBAT104
 **Project:** Enterprise Hostel Management System  
 **Baseline Verification Checkpoint:** `3f6b55e`  
-**Remediated Checkpoint Lineage:** `3f6b55e` $\to$ `44e0223` $\to$ `2e6012a` $\to$ `7900090` $\to$ `430cc4f` $\to$ `d21f353` $\to$ `201420e` $\to$ `FINAL_CHECKPOINT`  
+**Remediated Checkpoint Lineage:** `3f6b55e` $\to$ `44e0223` $\to$ `2e6012a` $\to$ `7900090` $\to$ `430cc4f` $\to$ `d21f353` $\to$ `201420e` $\to$ `cd69bfa`  
 **Active Working Branch:** `feature/master-enterprise-hms`  
 **Date of Audit:** November 14, 2026  
 **Auditor:** Principal Enterprise Software Architect, Application Security Engineer & Lead TQM Auditor  
