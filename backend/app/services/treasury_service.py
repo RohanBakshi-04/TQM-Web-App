@@ -12,6 +12,8 @@ from typing import Optional, List, Dict, Any
 from fastapi import HTTPException, status
 
 from backend.app.database.connection import get_db_connection
+from backend.app.services.auth_dependencies import get_parent_authorized_ward_ids, verify_student_isolation
+from backend.app.services.rbac_data import normalize_role_name
 from backend.app.models.finance_dto import (
     BankChallanGenerateRequest,
     BankChallanVerifyRequest,
@@ -53,6 +55,11 @@ class TreasuryService:
 
             if not inv:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not found.")
+
+            active_role = (current_user.get("active_role") or current_user.get("role") or "").strip().lower()
+            norm_role = normalize_role_name(active_role)
+            if norm_role in ("student", "parent_guardian", "parent"):
+                verify_student_isolation(inv["student_id"], current_user)
 
             if inv["status"] in ("Paid", "Cancelled"):
                 raise HTTPException(
@@ -109,6 +116,11 @@ class TreasuryService:
             if not row:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bank challan not found.")
 
+            active_role = (current_user.get("active_role") or current_user.get("role") or "").strip().lower()
+            norm_role = normalize_role_name(active_role)
+            if norm_role in ("student", "parent_guardian", "parent"):
+                verify_student_isolation(row["student_id"], current_user)
+
             res = dict(row)
             res["amount"] = round(row["amount_paise"] / 100.0, 2)
 
@@ -155,14 +167,25 @@ class TreasuryService:
             params = []
 
             # RBAC Scoping
-            roles = current_user.get("roles", [])
-            if "student" in roles and not any(r in roles for r in ["super_admin", "hostel_admin", "accountant", "cashier"]):
-                student_id = current_user.get("student_id")
-                if student_id:
-                    query += " AND c.student_id = ?"
-                    params.append(student_id)
-
-            if filters.get("student_id"):
+            active_role = (current_user.get("active_role") or current_user.get("role") or "").strip().lower()
+            norm_role = normalize_role_name(active_role)
+            if norm_role == "student":
+                linked_s_id = current_user.get("linked_student_id")
+                if not linked_s_id:
+                    st_row = cursor.execute("SELECT id FROM students WHERE user_id = ?", (current_user.get("id") or current_user.get("user_id"),)).fetchone()
+                    if st_row:
+                        linked_s_id = st_row[0]
+                query += " AND c.student_id = ?"
+                params.append(linked_s_id or -1)
+            elif norm_role in ("parent_guardian", "parent"):
+                wards = get_parent_authorized_ward_ids(conn, current_user)
+                if not wards:
+                    query += " AND 1=0"
+                else:
+                    placeholders = ",".join("?" for _ in wards)
+                    query += f" AND c.student_id IN ({placeholders})"
+                    params.extend(wards)
+            elif filters.get("student_id"):
                 query += " AND c.student_id = ?"
                 params.append(filters["student_id"])
 
@@ -455,6 +478,11 @@ class TreasuryService:
             if not inv:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not found.")
 
+            active_role = (current_user.get("active_role") or current_user.get("role") or "").strip().lower()
+            norm_role = normalize_role_name(active_role)
+            if norm_role in ("student", "parent_guardian", "parent"):
+                verify_student_isolation(inv["student_id"], current_user)
+
             if inv["status"] in ("Paid", "Cancelled"):
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot request waiver on invoice in '{inv['status']}' state.")
 
@@ -499,6 +527,11 @@ class TreasuryService:
             if not row:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fee waiver request not found.")
 
+            active_role = (current_user.get("active_role") or current_user.get("role") or "").strip().lower()
+            norm_role = normalize_role_name(active_role)
+            if norm_role in ("student", "parent_guardian", "parent"):
+                verify_student_isolation(row["student_id"], current_user)
+
             d = dict(row)
             d["requested_by_id"] = row["requested_by"]
             d["approved_by_id"] = row["approved_by"]
@@ -521,7 +554,27 @@ class TreasuryService:
                 WHERE 1=1
             """
             params = []
-            if filters.get("student_id"):
+
+            # RBAC Scoping
+            active_role = (current_user.get("active_role") or current_user.get("role") or "").strip().lower()
+            norm_role = normalize_role_name(active_role)
+            if norm_role == "student":
+                linked_s_id = current_user.get("linked_student_id")
+                if not linked_s_id:
+                    st_row = cursor.execute("SELECT id FROM students WHERE user_id = ?", (current_user.get("id") or current_user.get("user_id"),)).fetchone()
+                    if st_row:
+                        linked_s_id = st_row[0]
+                query += " AND w.student_id = ?"
+                params.append(linked_s_id or -1)
+            elif norm_role in ("parent_guardian", "parent"):
+                wards = get_parent_authorized_ward_ids(conn, current_user)
+                if not wards:
+                    query += " AND 1=0"
+                else:
+                    placeholders = ",".join("?" for _ in wards)
+                    query += f" AND w.student_id IN ({placeholders})"
+                    params.extend(wards)
+            elif filters.get("student_id"):
                 query += " AND w.student_id = ?"
                 params.append(filters["student_id"])
 
@@ -614,6 +667,11 @@ class TreasuryService:
 
             if not inv:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not found.")
+
+            active_role = (current_user.get("active_role") or current_user.get("role") or "").strip().lower()
+            norm_role = normalize_role_name(active_role)
+            if norm_role in ("student", "parent_guardian", "parent"):
+                verify_student_isolation(inv["student_id"], current_user)
 
             if inv["status"] in ("Paid", "Cancelled"):
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invoice is already '{inv['status']}'.")

@@ -428,7 +428,7 @@ def export_financial_report_csv(
 @fees_router.post("/challans", response_model=BankChallanResponse, status_code=status.HTTP_201_CREATED, summary="Generate 3-part bank challan")
 def generate_bank_challan(
     payload: BankChallanGenerateRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "accountant", "cashier", "student"))
 ):
     return TreasuryService.generate_bank_challan(payload, current_user)
 
@@ -440,7 +440,7 @@ def list_bank_challans(
     status: Optional[str] = Query(None),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "accountant", "cashier", "auditor", "student", "parent_guardian"))
 ):
     filters = {"student_id": student_id, "invoice_id": invoice_id, "status": status, "limit": limit, "offset": offset}
     return TreasuryService.list_bank_challans(filters, current_user)
@@ -449,7 +449,7 @@ def list_bank_challans(
 @fees_router.get("/challans/{challan_id}", response_model=BankChallanResponse, summary="Get bank challan details with 3 copies")
 def get_bank_challan(
     challan_id: int,
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "accountant", "cashier", "auditor", "student", "parent_guardian"))
 ):
     return TreasuryService.get_challan_details(challan_id, current_user)
 
@@ -458,7 +458,7 @@ def get_bank_challan(
 def verify_bank_challan(
     challan_id: int,
     payload: BankChallanVerifyRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "accountant", "cashier"))
 ):
     return TreasuryService.verify_bank_challan(challan_id, payload, current_user)
 
@@ -470,7 +470,7 @@ def verify_bank_challan(
 @fees_router.post("/cashier/shifts/open", response_model=CashierShiftResponse, status_code=status.HTTP_201_CREATED, summary="Open cashier daily shift")
 def open_cashier_shift(
     payload: CashierShiftOpenRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "accountant", "cashier"))
 ):
     return TreasuryService.open_cashier_shift(payload, current_user)
 
@@ -482,7 +482,7 @@ def list_cashier_shifts(
     status: Optional[str] = Query(None),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "accountant", "cashier", "auditor"))
 ):
     filters = {"cashier_id": cashier_id, "shift_date": shift_date, "status": status, "limit": limit, "offset": offset}
     return TreasuryService.list_cashier_shifts(filters, current_user)
@@ -491,7 +491,7 @@ def list_cashier_shifts(
 @fees_router.get("/cashier/shifts/{shift_id}", response_model=CashierShiftResponse, summary="Get shift details")
 def get_cashier_shift(
     shift_id: int,
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "accountant", "cashier", "auditor"))
 ):
     return TreasuryService.get_shift_details(shift_id, current_user)
 
@@ -500,7 +500,7 @@ def get_cashier_shift(
 def close_cashier_shift(
     shift_id: int,
     payload: CashierShiftCloseRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "accountant", "cashier"))
 ):
     return TreasuryService.close_cashier_shift(shift_id, payload, current_user)
 
@@ -509,7 +509,7 @@ def close_cashier_shift(
 def reconcile_cashier_shift(
     shift_id: int,
     payload: CashierShiftReconcileRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "accountant", "cashier"))
 ):
     return TreasuryService.reconcile_cashier_shift(shift_id, payload, current_user)
 
@@ -521,7 +521,7 @@ def reconcile_cashier_shift(
 @fees_router.post("/waivers", response_model=FeeWaiverResponse, status_code=status.HTTP_201_CREATED, summary="Submit fee waiver request")
 def request_fee_waiver(
     payload: FeeWaiverRequestCreate,
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "accountant", "cashier", "student"))
 ):
     return TreasuryService.request_fee_waiver(payload, current_user)
 
@@ -533,7 +533,7 @@ def list_fee_waivers(
     status: Optional[str] = Query(None),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "accountant", "cashier", "auditor", "student", "parent_guardian"))
 ):
     filters = {"student_id": student_id, "invoice_id": invoice_id, "status": status, "limit": limit, "offset": offset}
     return TreasuryService.list_fee_waivers(filters, current_user)
@@ -542,7 +542,7 @@ def list_fee_waivers(
 @fees_router.get("/waivers/{waiver_id}", response_model=FeeWaiverResponse, summary="Get waiver request details")
 def get_fee_waiver(
     waiver_id: int,
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "accountant", "cashier", "auditor", "student", "parent_guardian"))
 ):
     return TreasuryService.get_waiver_details(waiver_id, current_user)
 
@@ -551,7 +551,7 @@ def get_fee_waiver(
 def decide_fee_waiver(
     waiver_id: int,
     payload: FeeWaiverDecisionRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "accountant"))
 ):
     return TreasuryService.decide_fee_waiver(waiver_id, payload, current_user)
 

@@ -263,8 +263,9 @@ class TestRemediationSecurityHardening(unittest.TestCase):
 
     def test_07_reset_db_safety_flag_required(self):
         """Executing reset_db.py without --confirm-destructive-reset is blocked."""
+        reset_db_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "reset_db.py"))
         result = subprocess.run(
-            [sys.executable, "reset_db.py"],
+            [sys.executable, reset_db_path],
             capture_output=True,
             text=True
         )

@@ -164,7 +164,24 @@ def seed_database(conn: Optional[sqlite3.Connection] = None) -> bool:
             ("evaluator", "evaluator@univ.edu", hashed_pw, "", "TQM Faculty", "Auditor", "9800000012", "auditor", None, None),
             ("clerk", "clerk@univ.edu", hashed_pw, "", "Amit", "Patel", "9800000013", "hostel_clerk", None, 1),
             ("secsupervisor", "secsupervisor@univ.edu", hashed_pw, "", "Gurpreet", "Singh", "9800000014", "security_supervisor", None, 1),
-            ("itadmin", "itadmin@univ.edu", hashed_pw, "", "Neha", "Verma", "9800000015", "it_admin", None, None)
+            ("itadmin", "itadmin@univ.edu", hashed_pw, "", "Neha", "Verma", "9800000015", "it_admin", None, None),
+            ("institutional_admin", "institutional_admin@univ.edu", hashed_pw, "", "Dr. Meenakshi", "Sundaram", "9800000044", "institutional_admin", None, None),
+            ("hostel_allotment_officer", "hostel_allotment_officer@univ.edu", hashed_pw, "", "Pradeep", "Joshi", "9800000045", "hostel_allotment_officer", None, 1),
+            ("cashier", "cashier@univ.edu", hashed_pw, "", "Vikas", "Gupta", "9800000046", "cashier", None, 1),
+            ("cctv_operator", "cctv_operator@univ.edu", hashed_pw, "", "Harpreet", "Singh", "9800000047", "cctv_operator", None, 1),
+            ("head_chef", "head_chef@univ.edu", hashed_pw, "", "Sanjeev", "Kapoor", "9800000048", "head_chef", None, 1),
+            ("maintenance_manager", "maintenance_manager@univ.edu", hashed_pw, "", "Anil", "Tripathi", "9800000049", "maintenance_manager", None, 1),
+            ("electrician", "electrician@univ.edu", hashed_pw, "", "Mohan", "Lal", "9800000050", "electrician", None, 1),
+            ("plumber", "plumber@univ.edu", hashed_pw, "", "Ram", "Prasad", "9800000051", "plumber", None, 1),
+            ("carpenter", "carpenter@univ.edu", hashed_pw, "", "Jagdish", "Panchal", "9800000052", "carpenter", None, 1),
+            ("housekeeping_staff", "housekeeping_staff@univ.edu", hashed_pw, "", "Shanti", "Devi", "9800000053", "housekeeping_staff", None, 1),
+            ("laundry_staff", "laundry_staff@univ.edu", hashed_pw, "", "Kishore", "Kumar", "9800000054", "laundry_staff", None, 1),
+            ("medical_officer", "medical_officer@univ.edu", hashed_pw, "", "Dr. Shalini", "Bose", "9800000055", "medical_officer", None, 1),
+            ("inventory_manager", "inventory_manager@univ.edu", hashed_pw, "", "Deepak", "Chopra", "9800000056", "inventory_manager", None, 1),
+            ("procurement_manager", "procurement_manager@univ.edu", hashed_pw, "", "Sunita", "Mishra", "9800000057", "procurement_manager", None, 1),
+            ("transport_supervisor", "transport_supervisor@univ.edu", hashed_pw, "", "Ravinder", "Yadav", "9800000058", "transport_supervisor", None, 1),
+            ("sports_coordinator", "sports_coordinator@univ.edu", hashed_pw, "", "Arjun", "Rana", "9800000059", "sports_coordinator", None, 1),
+            ("grievance_officer", "grievance_officer@univ.edu", hashed_pw, "", "Justice", "Kothari", "9800000060", "grievance_officer", None, 1)
         ]
 
         user_id_map = {}
@@ -182,7 +199,12 @@ def seed_database(conn: Optional[sqlite3.Connection] = None) -> bool:
                 'super_admin', 'hostel_admin', 'warden', 'assistant_warden',
                 'hostel_clerk', 'accountant', 'mess_manager', 'maintenance_staff',
                 'security_supervisor', 'security_guard', 'admission_officer',
-                'it_admin', 'auditor'
+                'it_admin', 'auditor', 'institutional_admin', 'hostel_allotment_officer',
+                'cashier', 'cctv_operator', 'head_chef', 'maintenance_manager',
+                'electrician', 'plumber', 'carpenter', 'housekeeping_staff',
+                'laundry_staff', 'medical_officer', 'inventory_manager',
+                'procurement_manager', 'transport_supervisor', 'sports_coordinator',
+                'grievance_officer'
             }
             if role_name in staff_roles:
                 s_id = f"STF-{u_id:04d}"
@@ -551,7 +573,7 @@ def seed_database(conn: Optional[sqlite3.Connection] = None) -> bool:
         """)
 
         conn.commit()
-        logger.info(f"Database seeded with {len(demo_users)} demo users across all 12 roles.")
+        logger.info(f"Database seeded with {len(demo_users)} demo users across all 32 roles.")
         return True
     except Exception as e:
         logger.error(f"Seeding failed: {e}")

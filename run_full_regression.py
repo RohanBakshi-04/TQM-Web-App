@@ -1,53 +1,57 @@
-import io
+"""Full Regression Test Suite Runner for Enterprise HMS Final Remediation.
+
+Discovers all test cases in backend/tests and executes them, streaming results to
+both stdout and ../FINAL_REMEDIATION_EVIDENCE/RAW_TEST_EXECUTION.log.
+"""
+
 import os
 import sys
 import time
 import unittest
-from datetime import datetime
 
-def run_regression():
-    start_time = datetime.now()
-    start_perf = time.perf_counter()
+app_dir = os.path.dirname(os.path.abspath(__file__))
+log_path = os.path.abspath(os.path.join(app_dir, "..", "FINAL_REMEDIATION_EVIDENCE", "RAW_TEST_EXECUTION.log"))
 
-    print(f"=== FULL REGRESSION TEST RUN INITIATED ===")
-    print(f"Start Timestamp: {start_time.isoformat()}")
+os.environ["PYTHONPATH"] = app_dir + os.pathsep + os.environ.get("PYTHONPATH", "")
+sys.path.insert(0, app_dir)
+os.chdir(app_dir)
 
-    loader = unittest.TestLoader()
-    suite = loader.discover("backend/tests", pattern="test_*.py")
+class TeeStream:
+    def __init__(self, *streams):
+        self.streams = streams
 
-    stream = io.StringIO()
-    runner = unittest.TextTestRunner(stream=stream, verbosity=2)
-    result = runner.run(suite)
+    def write(self, data):
+        for s in self.streams:
+            s.write(data)
+            s.flush()
 
-    end_perf = time.perf_counter()
-    end_time = datetime.now()
-    duration_s = end_perf - start_perf
+    def flush(self):
+        for s in self.streams:
+            s.flush()
 
-    output = stream.getvalue()
+def main():
+    with open(log_path, "w", encoding="utf-8") as f:
+        tee = TeeStream(sys.stderr, f)
+        f.write(f"=== HMS FULL REGRESSION EXECUTION LOG ===\n")
+        f.write(f"Timestamp: {time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime())}\n")
+        f.write(f"Target Directory: {app_dir}/backend/tests\n\n")
 
-    summary = f"""
-======================================================================
-FULL REGRESSION TEST EXECUTION SUMMARY
-======================================================================
-Start Time      : {start_time.strftime('%Y-%m-%d %H:%M:%S')}
-End Time        : {end_time.strftime('%Y-%m-%d %H:%M:%S')}
-Duration        : {duration_s:.3f} seconds
-Total Discovered: {result.testsRun}
-Passed          : {result.testsRun - len(result.failures) - len(result.errors) - len(result.skipped)}
-Failed          : {len(result.failures)}
-Errors          : {len(result.errors)}
-Skipped         : {len(result.skipped)}
-Exit Code       : {0 if result.wasSuccessful() else 1}
-Status          : {"SUCCESS (100% PASS RATE)" if result.wasSuccessful() else "FAILED"}
-======================================================================
-"""
-    print(summary)
+        loader = unittest.TestLoader()
+        suite = loader.discover("backend/tests")
+        f.write(f"Discovered Tests: {suite.countTestCases()}\n")
+        f.write("-" * 70 + "\n")
 
-    with open("FULL_REGRESSION_TEST_RUN.log", "w", encoding="utf-8") as f:
-        f.write(summary + "\n\n" + output)
+        runner = unittest.TextTestRunner(stream=tee, verbosity=2)
+        start_time = time.time()
+        result = runner.run(suite)
+        elapsed = time.time() - start_time
 
-    return 0 if result.wasSuccessful() else 1
+        f.write("\n" + "=" * 70 + "\n")
+        f.write(f"Ran {result.testsRun} tests in {elapsed:.3f}s\n")
+        f.write(f"Errors: {len(result.errors)}, Failures: {len(result.failures)}, Skipped: {len(result.skipped)}\n")
+        f.write(f"Overall Status: {'PASSED' if result.wasSuccessful() else 'FAILED'}\n")
+
+    sys.exit(0 if result.wasSuccessful() else 1)
 
 if __name__ == "__main__":
-    code = run_regression()
-    sys.exit(code)
+    main()
