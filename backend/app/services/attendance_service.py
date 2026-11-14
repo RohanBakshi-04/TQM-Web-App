@@ -112,10 +112,15 @@ class AttendanceService:
                 )
 
             # Insert attendance
+            sess = getattr(payload, "session", None) or "Night Roll-Call"
+            v_meth = getattr(payload, "verification_method", None) or "manual"
+            g_lat = getattr(payload, "geo_lat", None)
+            g_lng = getattr(payload, "geo_lng", None)
+
             cursor.execute("""
-                INSERT INTO attendance (student_id, date, status, marked_by, remarks, marked_at)
-                VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP);
-            """, (payload.student_id, payload.date, normalized_status, current_user.get("user_id"), payload.remarks or ""))
+                INSERT INTO attendance (student_id, date, status, marked_by, remarks, marked_at, session, verification_method, geo_lat, geo_lng)
+                VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?, ?, ?);
+            """, (payload.student_id, payload.date, normalized_status, current_user.get("user_id"), payload.remarks or "", sess, v_meth, g_lat, g_lng))
             att_id = cursor.lastrowid
 
             # If marked Absent, notify student
@@ -151,6 +156,8 @@ class AttendanceService:
                 "student_roll_no": student_info["roll_no"],
                 "date": payload.date,
                 "status": "On Leave" if normalized_status == "On_Leave" else normalized_status,
+                "session": sess,
+                "verification_method": v_meth,
                 "remarks": payload.remarks or "",
                 "marked_by": current_user.get("user_id"),
                 "marked_by_name": current_user.get("username")

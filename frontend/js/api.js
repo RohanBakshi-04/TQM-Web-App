@@ -3212,6 +3212,266 @@ const API = {
         const res = await this.request(url, { headers: this.getHeaders() });
         if (!res.ok) throw new Error((await res.json()).detail || "Failed to load inspections.");
         return await res.json();
+    },
+
+    // ==================== M2.2: WARDEN OPERATIONS & COMMAND CENTER APIS ====================
+    async getWardenDashboard(hostelId = null) {
+        let url = `${this.baseUrl}/api/v1/wardens/dashboard`;
+        if (hostelId) url += `?hostel_id=${hostelId}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to load warden dashboard.");
+        return await res.json();
+    },
+
+    async createShiftHandover(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/wardens/shift-handovers`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create shift handover.");
+        return body;
+    },
+
+    async ackShiftHandover(handoverId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/wardens/shift-handovers/${handoverId}/ack`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to acknowledge shift handover.");
+        return body;
+    },
+
+    async listShiftHandovers(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const url = `${this.baseUrl}/api/v1/wardens/shift-handovers${qs ? '?' + qs : ''}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to list shift handovers.");
+        return await res.json();
+    },
+
+    async recordRoomInspection(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/wardens/room-inspections`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to record room inspection.");
+        return body;
+    },
+
+    async listRoomInspections(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const url = `${this.baseUrl}/api/v1/wardens/room-inspections${qs ? '?' + qs : ''}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to list room inspections.");
+        return await res.json();
+    },
+
+    async triggerParentAlerts(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/wardens/trigger-parent-alerts`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to trigger parent alerts.");
+        return body;
+    },
+
+    async triggerAttendanceParentAlerts(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/attendance/parent-alerts`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to trigger attendance alerts.");
+        return body;
+    },
+
+    async submitLeaveParentConsent(leaveId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/leaves/${leaveId}/parent-consent`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to record parent consent.");
+        return body;
+    },
+
+    // ==================== M2.2: DISCIPLINE & STUDENT CONDUCT APIS ====================
+    async reportDisciplinaryIncident(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/discipline/incidents`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to report incident.");
+        return body;
+    },
+
+    async listDisciplinaryIncidents(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const url = `${this.baseUrl}/api/v1/discipline/incidents${qs ? '?' + qs : ''}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to list disciplinary incidents.");
+        return await res.json();
+    },
+
+    async getDisciplinaryIncident(incidentId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/discipline/incidents/${incidentId}`, {
+            headers: this.getHeaders()
+        });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to fetch incident details.");
+        return await res.json();
+    },
+
+    async updateDisciplinaryIncident(incidentId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/discipline/incidents/${incidentId}`, {
+            method: "PUT",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update incident.");
+        return body;
+    },
+
+    async issueDisciplinaryAction(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/discipline/actions`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to issue disciplinary action.");
+        return body;
+    },
+
+    async listDisciplinaryActions(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const url = `${this.baseUrl}/api/v1/discipline/actions${qs ? '?' + qs : ''}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to list disciplinary actions.");
+        return await res.json();
+    },
+
+    async getDisciplinaryAction(actionId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/discipline/actions/${actionId}`, {
+            headers: this.getHeaders()
+        });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to fetch disciplinary action.");
+        return await res.json();
+    },
+
+    async submitDisciplinaryAppeal(actionId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/discipline/actions/${actionId}/appeal`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to submit appeal.");
+        return body;
+    },
+
+    async decideDisciplinaryAppeal(actionId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/discipline/actions/${actionId}/appeal-decision`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to decide appeal.");
+        return body;
+    },
+
+    // ==================== M2.2: STUDENT WELFARE & ANTI-RAGGING APIS ====================
+    async createWelfareRecord(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/welfare/records`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create welfare record.");
+        return body;
+    },
+
+    async listWelfareRecords(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const url = `${this.baseUrl}/api/v1/welfare/records${qs ? '?' + qs : ''}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to list welfare records.");
+        return await res.json();
+    },
+
+    async getWelfareRecord(recordId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/welfare/records/${recordId}`, {
+            headers: this.getHeaders()
+        });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to fetch welfare record.");
+        return await res.json();
+    },
+
+    async updateWelfareRecord(recordId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/welfare/records/${recordId}`, {
+            method: "PUT",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update welfare record.");
+        return body;
+    },
+
+    async submitAntiRaggingComplaint(data) {
+        const headers = { "Content-Type": "application/json" };
+        if (this.token) {
+            headers["Authorization"] = `Bearer ${this.token}`;
+        }
+        const res = await this.request(`${this.baseUrl}/api/v1/welfare/anti-ragging`, {
+            method: "POST",
+            headers: headers,
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to lodge anti-ragging complaint.");
+        return body;
+    },
+
+    async listAntiRaggingComplaints(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const url = `${this.baseUrl}/api/v1/welfare/anti-ragging${qs ? '?' + qs : ''}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to list anti-ragging complaints.");
+        return await res.json();
+    },
+
+    async getAntiRaggingComplaint(complaintId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/welfare/anti-ragging/${complaintId}`, {
+            headers: this.getHeaders()
+        });
+        if (!res.ok) throw new Error((await res.json()).detail || "Failed to fetch anti-ragging complaint.");
+        return await res.json();
+    },
+
+    async updateAntiRaggingInvestigation(complaintId, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/welfare/anti-ragging/${complaintId}/investigate`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update investigation.");
+        return body;
     }
 };
 

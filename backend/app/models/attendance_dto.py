@@ -13,6 +13,10 @@ class AttendanceRecordCreate(BaseModel):
     student_id: int = Field(..., gt=0, description="Unique ID of the student")
     date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$", description="Attendance date (YYYY-MM-DD)")
     status: str = Field("Present", description="Attendance status: Present, Absent, On Leave, Late, Not Marked")
+    session: Optional[str] = Field("Night Roll-Call", description="Morning, Evening, or Night Roll-Call")
+    verification_method: Optional[str] = Field("manual", description="manual, qr, face, geo")
+    geo_lat: Optional[float] = None
+    geo_lng: Optional[float] = None
     remarks: Optional[str] = Field("", max_length=255)
 
 
@@ -20,6 +24,10 @@ class AttendanceBulkItem(BaseModel):
     """Single student item in a bulk attendance marking payload."""
     student_id: int = Field(..., gt=0)
     status: str = Field("Present", description="Present, Absent, On Leave, Late, Not Marked")
+    session: Optional[str] = Field("Night Roll-Call")
+    verification_method: Optional[str] = Field("manual")
+    geo_lat: Optional[float] = None
+    geo_lng: Optional[float] = None
     remarks: Optional[str] = Field("", max_length=255)
 
 
@@ -63,6 +71,10 @@ class AttendanceResponse(BaseModel):
     hostel_id: Optional[int] = None
     date: str
     status: str
+    session: Optional[str] = "Night Roll-Call"
+    verification_method: Optional[str] = "manual"
+    parent_alert_sent: Optional[bool] = False
+    parent_alert_at: Optional[str] = None
     marked_by: Optional[int] = None
     marked_by_name: Optional[str] = None
     remarks: Optional[str] = ""

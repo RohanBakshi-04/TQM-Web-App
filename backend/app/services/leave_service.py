@@ -459,6 +459,33 @@ class LeaveService:
             conn.close()
 
     @classmethod
+    def process_parent_consent(cls, leave_id: int, consent_decision: str, remarks: Optional[str], current_user: Dict[str, Any]) -> Dict[str, Any]:
+        """Parent/Guardian approves or rejects a student's leave application."""
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute("SELECT id, student_id, status FROM leave_requests WHERE id = ?;", (leave_id,))
+            record = cursor.fetchone()
+            if not record:
+                raise HTTPException(status_code=404, detail="Leave application not found.")
+
+            status_val = "Parent_Approved" if consent_decision.lower() == "approved" else "Parent_Rejected"
+            cursor.execute("""
+                UPDATE leave_requests
+                SET parent_consent_status = ?, parent_consent_by = ?, parent_consent_at = CURRENT_TIMESTAMP,
+                    parent_remarks = ?
+                WHERE id = ?;
+            """, (status_val, current_user.get("user_id"), remarks or "", leave_id))
+
+            conn.commit()
+            cache_service.invalidate_by_tag("leave")
+            logger.info(f"Parent consent ({status_val}) recorded for leave #{leave_id} by user {current_user.get('user_id')}")
+
+            return cls.get_leave_application(leave_id, current_user)
+        finally:
+            conn.close()
+
+    @classmethod
     def verify_outpass_exit(cls, outpass_ref: str, payload: OutpassVerificationRequest, current_user: Dict[str, Any]) -> Dict[str, Any]:
         """Record student physical exit at the campus security gate."""
         role = current_user.get("role") or current_user.get("active_role")
@@ -572,11 +599,31 @@ class LeaveService:
 
             now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+            # Curfew / Overdue Check
+            is_curfew_violation = False
+            expected_ret = outpass["expected_return_time"]
+            if expected_ret and now_str > expected_ret:
+                is_curfew_violation = True
+
             cursor.execute("""
                 UPDATE outpasses
-                SET status = 'Returned', actual_return_time = ?, return_verified_by = ?, return_remarks = ?
+                SET status = 'Returned', actual_return_time = ?, return_verified_by = ?, return_remarks = ?,
+                    is_curfew_violation = ?
                 WHERE id = ?;
-            """, (now_str, current_user.get("user_id"), payload.remarks or "", outpass["id"]))
+            """, (now_str, current_user.get("user_id"), payload.remarks or "", 1 if is_curfew_violation else 0, outpass["id"]))
+
+            # If curfew violation, automatically log disciplinary incident
+            if is_curfew_violation:
+                from backend.app.services.discipline_service import DisciplineService
+                DisciplineService.log_curfew_breach(
+                    student_id=outpass["student_id"],
+                    outpass_id=outpass["id"],
+                    outpass_number=outpass["outpass_number"],
+                    expected_return=expected_ret,
+                    actual_return=now_str,
+                    guard_id=current_user.get("user_id") or 1,
+                    conn=cursor.connection
+                )
 
             # Notification to student
             if outpass["student_user_id"]:

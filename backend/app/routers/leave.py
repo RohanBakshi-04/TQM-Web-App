@@ -12,6 +12,7 @@ from backend.app.models.leave_dto import (
     LeaveApplicationUpdate,
     LeaveApprovalRequest,
     LeaveRejectionRequest,
+    ParentConsentRequest,
     OutpassVerificationRequest
 )
 from backend.app.services.leave_service import LeaveService
@@ -93,6 +94,16 @@ def reject_leave_application(
 ):
     """Reject a leave request with mandatory audit justification."""
     return LeaveService.reject_leave_application(leave_id, payload, current_user)
+
+
+@router.post("/{leave_id}/parent-consent", status_code=status.HTTP_200_OK)
+def process_parent_consent(
+    leave_id: int,
+    payload: ParentConsentRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    """Parent/Guardian records approval or rejection for student leave application."""
+    return LeaveService.process_parent_consent(leave_id, payload.consent_decision, payload.remarks, current_user)
 
 
 # ==================== GATE OUTPASS ENDPOINTS ====================

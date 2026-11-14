@@ -48,6 +48,12 @@ class LeaveRejectionRequest(BaseModel):
     reason: str = Field(..., min_length=5, max_length=500, description="Mandatory justification for leave denial")
 
 
+class ParentConsentRequest(BaseModel):
+    """Payload for parent/guardian approving or rejecting a leave request."""
+    consent_decision: str = Field(..., description="Approved or Rejected")
+    remarks: Optional[str] = Field("", max_length=255)
+
+
 class OutpassVerificationRequest(BaseModel):
     """Payload for security gate exit or return recording."""
     remarks: Optional[str] = Field("", max_length=255)
@@ -74,6 +80,9 @@ class OutpassResponse(BaseModel):
     return_verified_by_name: Optional[str] = None
     exit_remarks: Optional[str] = ""
     return_remarks: Optional[str] = ""
+    curfew_time: Optional[str] = None
+    is_curfew_violation: bool = False
+    infraction_id: Optional[int] = None
     is_overdue: bool = False
     created_at: str
 
@@ -102,6 +111,15 @@ class LeaveResponse(BaseModel):
     approved_by_name: Optional[str] = None
     rejection_reason: Optional[str] = None
     reviewed_at: Optional[str] = None
+    parent_consent_status: Optional[str] = "Not_Required"
+    parent_consent_by: Optional[int] = None
+    parent_consent_by_name: Optional[str] = None
+    parent_consent_at: Optional[str] = None
+    parent_remarks: Optional[str] = ""
+    chief_warden_approval_required: bool = False
+    chief_warden_approved_by: Optional[int] = None
+    chief_warden_approved_by_name: Optional[str] = None
+    chief_warden_approved_at: Optional[str] = None
     remarks: Optional[str] = ""
     outpass: Optional[OutpassResponse] = None
     created_at: str

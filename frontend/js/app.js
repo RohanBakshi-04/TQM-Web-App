@@ -587,6 +587,125 @@ document.addEventListener("alpine:init", () => {
             remarks: ""
         },
 
+        // ==================== M2.2: WARDENS, ATTENDANCE, DISCIPLINE & WELFARE ====================
+        wardenDashboardData: null,
+        shiftHandoversList: [],
+        shiftHandoverModalOpen: false,
+        shiftHandoverForm: {
+            hostel_id: null,
+            shift_type: "Evening",
+            shift_date: new Date().toISOString().split("T")[0],
+            key_events: "",
+            pending_issues: "",
+            security_observations: "",
+            cleanliness_observations: "",
+            keys_handed_over: true,
+            cash_in_hand: 0.0
+        },
+        shiftHandoverAckModalOpen: false,
+        shiftHandoverAckForm: {
+            handover_id: null,
+            acknowledged_notes: ""
+        },
+        roomInspectionsList: [],
+        roomInspectionModalOpen: false,
+        roomInspectionForm: {
+            hostel_id: null,
+            room_id: null,
+            inspection_date: new Date().toISOString().split("T")[0],
+            cleanliness_rating: 4,
+            maintenance_issues_found: "",
+            contraband_found: false,
+            contraband_description: "",
+            disciplinary_action_recommended: false,
+            student_present: true,
+            remarks: ""
+        },
+        parentAlertModalOpen: false,
+        parentAlertForm: {
+            hostel_id: null,
+            attendance_date: new Date().toISOString().split("T")[0],
+            session: "Night Roll-Call",
+            message_custom: ""
+        },
+        disciplinaryIncidentsList: [],
+        disciplinaryIncidentModalOpen: false,
+        disciplinaryIncidentForm: {
+            student_id: null,
+            hostel_id: null,
+            category: "Curfew Violation",
+            severity: "Medium",
+            title: "",
+            description: "",
+            incident_date: new Date().toISOString().split("T")[0],
+            location: "",
+            witnesses: "",
+            evidence_summary: ""
+        },
+        disciplinaryActionsList: [],
+        disciplinaryActionModalOpen: false,
+        disciplinaryActionForm: {
+            incident_id: null,
+            student_id: null,
+            action_type: "Official Warning",
+            description: "",
+            fine_amount: 0.0,
+            community_service_hours: 0,
+            suspension_days: 0,
+            effective_until: ""
+        },
+        appealModalOpen: false,
+        appealForm: {
+            action_id: null,
+            appeal_reason: "",
+            grounds_for_appeal: ""
+        },
+        appealDecisionModalOpen: false,
+        appealDecisionForm: {
+            action_id: null,
+            decision: "Approved",
+            decision_notes: ""
+        },
+        welfareRecordsList: [],
+        welfareRecordModalOpen: false,
+        welfareRecordForm: {
+            student_id: null,
+            category: "Counseling",
+            title: "",
+            counseling_notes: "",
+            mental_health_flag: false,
+            medical_flag: false,
+            requires_followup: true,
+            followup_date: "",
+            action_plan: ""
+        },
+        antiRaggingList: [],
+        antiRaggingModalOpen: false,
+        antiRaggingForm: {
+            hostel_id: null,
+            location: "",
+            incident_date: new Date().toISOString().split("T")[0],
+            accused_details: "",
+            description: "",
+            is_anonymous: true,
+            whistleblower_contact: ""
+        },
+        antiRaggingInvestigateModalOpen: false,
+        antiRaggingInvestigateForm: {
+            complaint_id: null,
+            investigation_notes: "",
+            committee_findings: "",
+            action_taken: "",
+            status: "Under_Investigation",
+            escalate_to_director: false
+        },
+        parentConsentModalOpen: false,
+        parentConsentForm: {
+            leave_id: null,
+            consent_status: "Approved",
+            remarks: ""
+        },
+
         allocationModalOpen: false,
         transferModalOpen: false,
         suggestionsModalOpen: false,
@@ -2315,6 +2434,365 @@ selectPreset(preset) {
             }
         },
 
+        // ==================== M2.2: WARDEN OPERATIONS METHODS ====================
+        async loadWardenDashboard(hostelId = null) {
+            try {
+                this.wardenDashboardData = await window.API.getWardenDashboard(hostelId);
+            } catch (err) {
+                console.warn(`Failed to load warden dashboard: ${err.message}`);
+            }
+        },
+
+        async loadShiftHandovers(params = {}) {
+            try {
+                this.shiftHandoversList = await window.API.listShiftHandovers(params);
+            } catch (err) {
+                console.warn(`Failed to list shift handovers: ${err.message}`);
+            }
+        },
+
+        openShiftHandoverModal() {
+            this.shiftHandoverForm = {
+                hostel_id: this.attendanceHostelId || 1,
+                shift_type: "Evening",
+                shift_date: new Date().toISOString().split("T")[0],
+                key_events: "",
+                pending_issues: "",
+                security_observations: "",
+                cleanliness_observations: "",
+                keys_handed_over: true,
+                cash_in_hand: 0.0
+            };
+            this.shiftHandoverModalOpen = true;
+        },
+
+        async submitShiftHandover() {
+            try {
+                const res = await window.API.createShiftHandover(this.shiftHandoverForm);
+                this.showToast(`Shift handover #${res.id} recorded. Awaiting oncoming warden acknowledgement.`, "success");
+                this.shiftHandoverModalOpen = false;
+                this.loadShiftHandovers();
+                this.loadWardenDashboard();
+            } catch (err) {
+                this.showToast(`Handover Failed: ${err.message}`, "error");
+            }
+        },
+
+        openShiftHandoverAckModal(handover) {
+            this.shiftHandoverAckForm = {
+                handover_id: handover.id,
+                acknowledged_notes: ""
+            };
+            this.shiftHandoverAckModalOpen = true;
+        },
+
+        async submitShiftHandoverAck() {
+            try {
+                await window.API.ackShiftHandover(this.shiftHandoverAckForm.handover_id, {
+                    acknowledged_notes: this.shiftHandoverAckForm.acknowledged_notes
+                });
+                this.showToast("Shift responsibility successfully assumed.", "success");
+                this.shiftHandoverAckModalOpen = false;
+                this.loadShiftHandovers();
+                this.loadWardenDashboard();
+            } catch (err) {
+                this.showToast(`Acknowledgement Failed: ${err.message}`, "error");
+            }
+        },
+
+        async loadRoomInspections(params = {}) {
+            try {
+                this.roomInspectionsList = await window.API.listRoomInspections(params);
+            } catch (err) {
+                console.warn(`Failed to list room inspections: ${err.message}`);
+            }
+        },
+
+        openRoomInspectionModal() {
+            this.roomInspectionForm = {
+                hostel_id: this.attendanceHostelId || 1,
+                room_id: null,
+                inspection_date: new Date().toISOString().split("T")[0],
+                cleanliness_rating: 4,
+                maintenance_issues_found: "",
+                contraband_found: false,
+                contraband_description: "",
+                disciplinary_action_recommended: false,
+                student_present: true,
+                remarks: ""
+            };
+            this.roomInspectionModalOpen = true;
+        },
+
+        async submitRoomInspection() {
+            try {
+                const res = await window.API.recordRoomInspection(this.roomInspectionForm);
+                this.showToast(`Room inspection report recorded (Rating: ${res.cleanliness_rating}/5).`, "success");
+                this.roomInspectionModalOpen = false;
+                this.loadRoomInspections();
+                this.loadWardenDashboard();
+            } catch (err) {
+                this.showToast(`Inspection Logging Failed: ${err.message}`, "error");
+            }
+        },
+
+        openParentAlertModal() {
+            this.parentAlertForm = {
+                hostel_id: this.attendanceHostelId || 1,
+                attendance_date: this.attendanceDate || new Date().toISOString().split("T")[0],
+                session: "Night Roll-Call",
+                message_custom: ""
+            };
+            this.parentAlertModalOpen = true;
+        },
+
+        async submitParentAlerts() {
+            try {
+                const res = await window.API.triggerParentAlerts(this.parentAlertForm);
+                this.showToast(`Automated alerts dispatched to ${res.alerts_sent} parents (${res.absentees_flagged} unexcused absentees).`, "success");
+                this.parentAlertModalOpen = false;
+                this.loadAttendanceSummary();
+            } catch (err) {
+                this.showToast(`Parent Alert Failed: ${err.message}`, "error");
+            }
+        },
+
+        // ==================== M2.2: DISCIPLINE & STUDENT CONDUCT METHODS ====================
+        async loadDisciplinaryIncidents(params = {}) {
+            try {
+                this.disciplinaryIncidentsList = await window.API.listDisciplinaryIncidents(params);
+            } catch (err) {
+                console.warn(`Failed to list disciplinary incidents: ${err.message}`);
+            }
+        },
+
+        openDisciplinaryIncidentModal(studentId = null) {
+            this.disciplinaryIncidentForm = {
+                student_id: studentId,
+                hostel_id: this.attendanceHostelId || 1,
+                category: "Curfew Violation",
+                severity: "Medium",
+                title: "",
+                description: "",
+                incident_date: new Date().toISOString().split("T")[0],
+                location: "Hostel Main Gate",
+                witnesses: "",
+                evidence_summary: ""
+            };
+            this.disciplinaryIncidentModalOpen = true;
+        },
+
+        async submitDisciplinaryIncident() {
+            try {
+                const res = await window.API.reportDisciplinaryIncident(this.disciplinaryIncidentForm);
+                this.showToast(`Incident #${res.incident_code} lodged. Show-cause issued.`, "success");
+                this.disciplinaryIncidentModalOpen = false;
+                this.loadDisciplinaryIncidents();
+                this.loadWardenDashboard();
+            } catch (err) {
+                this.showToast(`Incident Report Failed: ${err.message}`, "error");
+            }
+        },
+
+        async loadDisciplinaryActions(params = {}) {
+            try {
+                this.disciplinaryActionsList = await window.API.listDisciplinaryActions(params);
+            } catch (err) {
+                console.warn(`Failed to list disciplinary actions: ${err.message}`);
+            }
+        },
+
+        openDisciplinaryActionModal(incident = null) {
+            this.disciplinaryActionForm = {
+                incident_id: incident ? incident.id : null,
+                student_id: incident ? incident.student_id : null,
+                action_type: "Official Warning",
+                description: "",
+                fine_amount: 0.0,
+                community_service_hours: 0,
+                suspension_days: 0,
+                effective_until: ""
+            };
+            this.disciplinaryActionModalOpen = true;
+        },
+
+        async submitDisciplinaryAction() {
+            try {
+                const res = await window.API.issueDisciplinaryAction(this.disciplinaryActionForm);
+                this.showToast(`Sanction #${res.action_code} imposed successfully.`, "success");
+                this.disciplinaryActionModalOpen = false;
+                this.loadDisciplinaryActions();
+                this.loadDisciplinaryIncidents();
+            } catch (err) {
+                this.showToast(`Sanction Error: ${err.message}`, "error");
+            }
+        },
+
+        openAppealModal(action) {
+            this.appealForm = {
+                action_id: action.id,
+                appeal_reason: "",
+                grounds_for_appeal: ""
+            };
+            this.appealModalOpen = true;
+        },
+
+        async submitAppeal() {
+            try {
+                await window.API.submitDisciplinaryAppeal(this.appealForm.action_id, {
+                    appeal_reason: this.appealForm.appeal_reason,
+                    grounds_for_appeal: this.appealForm.grounds_for_appeal
+                });
+                this.showToast("Disciplinary appeal submitted for independent review.", "success");
+                this.appealModalOpen = false;
+                this.loadDisciplinaryActions();
+            } catch (err) {
+                this.showToast(`Appeal Submission Failed: ${err.message}`, "error");
+            }
+        },
+
+        openAppealDecisionModal(action) {
+            this.appealDecisionForm = {
+                action_id: action.id,
+                decision: "Approved",
+                decision_notes: ""
+            };
+            this.appealDecisionModalOpen = true;
+        },
+
+        async submitAppealDecision() {
+            try {
+                await window.API.decideDisciplinaryAppeal(this.appealDecisionForm.action_id, {
+                    decision: this.appealDecisionForm.decision,
+                    decision_notes: this.appealDecisionForm.decision_notes
+                });
+                this.showToast(`Appeal ruling completed (${this.appealDecisionForm.decision}).`, "success");
+                this.appealDecisionModalOpen = false;
+                this.loadDisciplinaryActions();
+            } catch (err) {
+                this.showToast(`Appeal Decision Error: ${err.message}`, "error");
+            }
+        },
+
+        // ==================== M2.2: STUDENT WELFARE & ANTI-RAGGING METHODS ====================
+        async loadWelfareRecords(params = {}) {
+            try {
+                this.welfareRecordsList = await window.API.listWelfareRecords(params);
+            } catch (err) {
+                console.warn(`Failed to list welfare records: ${err.message}`);
+            }
+        },
+
+        openWelfareRecordModal(studentId = null) {
+            this.welfareRecordForm = {
+                student_id: studentId,
+                category: "Counseling",
+                title: "",
+                counseling_notes: "",
+                mental_health_flag: false,
+                medical_flag: false,
+                requires_followup: true,
+                followup_date: "",
+                action_plan: ""
+            };
+            this.welfareRecordModalOpen = true;
+        },
+
+        async submitWelfareRecord() {
+            try {
+                await window.API.createWelfareRecord(this.welfareRecordForm);
+                this.showToast("Confidential student welfare entry logged.", "success");
+                this.welfareRecordModalOpen = false;
+                this.loadWelfareRecords();
+                this.loadWardenDashboard();
+            } catch (err) {
+                this.showToast(`Welfare Logging Failed: ${err.message}`, "error");
+            }
+        },
+
+        async loadAntiRaggingComplaints(params = {}) {
+            try {
+                this.antiRaggingList = await window.API.listAntiRaggingComplaints(params);
+            } catch (err) {
+                console.warn(`Failed to list anti-ragging complaints: ${err.message}`);
+            }
+        },
+
+        openAntiRaggingModal() {
+            this.antiRaggingForm = {
+                hostel_id: this.attendanceHostelId || 1,
+                location: "",
+                incident_date: new Date().toISOString().split("T")[0],
+                accused_details: "",
+                description: "",
+                is_anonymous: true,
+                whistleblower_contact: ""
+            };
+            this.antiRaggingModalOpen = true;
+        },
+
+        async submitAntiRaggingComplaint() {
+            try {
+                const res = await window.API.submitAntiRaggingComplaint(this.antiRaggingForm);
+                this.showToast(`Anti-ragging incident lodged securely! Tracking Token: ${res.tracking_token}`, "success");
+                this.antiRaggingModalOpen = false;
+                if (this.isAuthenticated) {
+                    this.loadAntiRaggingComplaints();
+                }
+            } catch (err) {
+                this.showToast(`Complaint Error: ${err.message}`, "error");
+            }
+        },
+
+        openAntiRaggingInvestigateModal(complaint) {
+            this.antiRaggingInvestigateForm = {
+                complaint_id: complaint.id,
+                investigation_notes: complaint.investigation_notes || "",
+                committee_findings: "",
+                action_taken: "",
+                status: "Under_Investigation",
+                escalate_to_director: false
+            };
+            this.antiRaggingInvestigateModalOpen = true;
+        },
+
+        async submitAntiRaggingInvestigation() {
+            try {
+                await window.API.updateAntiRaggingInvestigation(
+                    this.antiRaggingInvestigateForm.complaint_id,
+                    this.antiRaggingInvestigateForm
+                );
+                this.showToast("Anti-ragging investigation file updated.", "success");
+                this.antiRaggingInvestigateModalOpen = false;
+                this.loadAntiRaggingComplaints();
+            } catch (err) {
+                this.showToast(`Investigation Update Failed: ${err.message}`, "error");
+            }
+        },
+
+        openParentConsentModal(leave) {
+            this.parentConsentForm = {
+                leave_id: leave.id,
+                consent_status: "Approved",
+                remarks: ""
+            };
+            this.parentConsentModalOpen = true;
+        },
+
+        async submitParentConsent() {
+            try {
+                await window.API.submitLeaveParentConsent(this.parentConsentForm.leave_id, {
+                    consent_status: this.parentConsentForm.consent_status,
+                    remarks: this.parentConsentForm.remarks
+                });
+                this.showToast(`Parent/Guardian consent recorded (${this.parentConsentForm.consent_status}).`, "success");
+                this.parentConsentModalOpen = false;
+                this.loadLeaveApplications();
+            } catch (err) {
+                this.showToast(`Parent Consent Error: ${err.message}`, "error");
+            }
+        },
+
         async performFastSearch() {
             if (!this.searchQuery || !this.searchQuery.trim()) {
                 this.searchResults = [];
@@ -2389,8 +2867,15 @@ selectPreset(preset) {
             this.mobileMenuOpen = false;
 
             // Preserve view-specific state; avoid redundant network requests if already populated
-            if (section === 'dashboard' && !this.dashboardStats) {
-                this.loadDashboardStats();
+            if (section === 'dashboard') {
+                if (!this.dashboardStats) this.loadDashboardStats();
+                if (['warden', 'assistant_warden', 'chief_warden', 'hostel_admin', 'super_admin'].includes(this.activeRoleView)) {
+                    this.loadWardenDashboard();
+                    this.loadShiftHandovers();
+                    this.loadRoomInspections();
+                    this.loadDisciplinaryIncidents();
+                    this.loadDisciplinaryActions();
+                }
             } else if (section === 'allocations') {
                 this.loadAllocations();
                 this.loadAvailableBeds();

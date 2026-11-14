@@ -5056,6 +5056,221 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             applied_now.append("026_m21_admissions_allocations_and_student_records")
             logger.info("Migration 026_m21_admissions_allocations_and_student_records applied successfully.")
 
+        if "027_m22_wardens_attendance_leave_discipline_welfare" not in applied:
+            logger.info("Applying Migration 027_m22_wardens_attendance_leave_discipline_welfare...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. Enhance attendance table with session, verification method and parent alert tracking
+            attendance_cols = [c[1] for c in cursor.execute("PRAGMA table_info(attendance);").fetchall()]
+            new_attendance_cols = [
+                ("session", "TEXT DEFAULT 'Night Roll-Call'"),
+                ("verification_method", "TEXT DEFAULT 'manual'"),
+                ("geo_lat", "REAL NULL"),
+                ("geo_lng", "REAL NULL"),
+                ("qr_token", "TEXT NULL"),
+                ("parent_alert_sent", "INTEGER DEFAULT 0"),
+                ("parent_alert_at", "TIMESTAMP NULL")
+            ]
+            for col_name, col_def in new_attendance_cols:
+                if col_name not in attendance_cols:
+                    cursor.execute(f"ALTER TABLE attendance ADD COLUMN {col_name} {col_def};")
+
+            # 2. Enhance leave_requests with multi-tier parent consent and chief warden escalation
+            leave_cols = [c[1] for c in cursor.execute("PRAGMA table_info(leave_requests);").fetchall()]
+            new_leave_cols = [
+                ("parent_consent_status", "TEXT DEFAULT 'Not_Required'"),
+                ("parent_consent_by", "INTEGER NULL REFERENCES users(id)"),
+                ("parent_consent_at", "TIMESTAMP NULL"),
+                ("parent_remarks", "TEXT NULL"),
+                ("chief_warden_approval_required", "INTEGER DEFAULT 0"),
+                ("chief_warden_approved_by", "INTEGER NULL REFERENCES users(id)"),
+                ("chief_warden_approved_at", "TIMESTAMP NULL")
+            ]
+            for col_name, col_def in new_leave_cols:
+                if col_name not in leave_cols:
+                    cursor.execute(f"ALTER TABLE leave_requests ADD COLUMN {col_name} {col_def};")
+
+            # 3. Enhance outpasses with curfew violation and infraction linkage
+            outpass_cols = [c[1] for c in cursor.execute("PRAGMA table_info(outpasses);").fetchall()]
+            new_outpass_cols = [
+                ("curfew_time", "TEXT NULL"),
+                ("is_curfew_violation", "INTEGER DEFAULT 0"),
+                ("infraction_id", "INTEGER NULL"),
+                ("qr_code", "TEXT NULL")
+            ]
+            for col_name, col_def in new_outpass_cols:
+                if col_name not in outpass_cols:
+                    cursor.execute(f"ALTER TABLE outpasses ADD COLUMN {col_name} {col_def};")
+
+            # 4. Create disciplinary_incidents table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS disciplinary_incidents (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    incident_number TEXT UNIQUE NOT NULL,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    reported_by INTEGER NOT NULL REFERENCES users(id),
+                    category TEXT NOT NULL CHECK(category IN ('Curfew Breach', 'Noise', 'Unauthorized Guest', 'Property Damage', 'Substance Abuse', 'Ragging', 'Violence', 'Academic Dishonesty', 'Other')),
+                    severity TEXT NOT NULL CHECK(severity IN ('Low', 'Medium', 'High', 'Critical')),
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    incident_date TEXT NOT NULL,
+                    incident_time TEXT,
+                    location TEXT,
+                    witness_statements TEXT,
+                    evidence_urls TEXT,
+                    status TEXT NOT NULL DEFAULT 'Reported' CHECK(status IN ('Reported', 'Under_Investigation', 'Hearing_Scheduled', 'Action_Taken', 'Dismissed', 'Appealed', 'Closed')),
+                    investigating_officer_id INTEGER REFERENCES users(id),
+                    findings TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP NULL
+                );
+            """)
+
+            # 5. Create disciplinary_actions table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS disciplinary_actions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    action_number TEXT UNIQUE NOT NULL,
+                    incident_id INTEGER NOT NULL REFERENCES disciplinary_incidents(id) ON DELETE CASCADE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    action_type TEXT NOT NULL CHECK(action_type IN ('Verbal Warning', 'Written Warning', 'Monetary Fine', 'Community Service', 'Hostel Suspension', 'Hostel Expulsion', 'Counseling Referral')),
+                    description TEXT NOT NULL,
+                    fine_amount_paise INTEGER DEFAULT 0,
+                    suspension_start_date TEXT,
+                    suspension_end_date TEXT,
+                    issued_by INTEGER NOT NULL REFERENCES users(id),
+                    issued_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    hearing_date TEXT,
+                    defense_statement TEXT,
+                    appeal_status TEXT DEFAULT 'None' CHECK(appeal_status IN ('None', 'Appealed', 'Under_Review', 'Upheld', 'Overturned', 'Modified')),
+                    appeal_reason TEXT,
+                    appeal_reviewed_by INTEGER REFERENCES users(id),
+                    appeal_decision_at TIMESTAMP,
+                    appeal_remarks TEXT,
+                    status TEXT DEFAULT 'Active' CHECK(status IN ('Active', 'Served', 'Cancelled', 'Overturned'))
+                );
+            """)
+
+            # 6. Create warden_shift_handovers table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS warden_shift_handovers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    handover_number TEXT UNIQUE NOT NULL,
+                    hostel_id INTEGER NOT NULL REFERENCES hostels(id),
+                    outgoing_warden_id INTEGER NOT NULL REFERENCES users(id),
+                    incoming_warden_id INTEGER REFERENCES users(id),
+                    shift_name TEXT NOT NULL CHECK(shift_name IN ('Morning', 'Evening', 'Night')),
+                    shift_date TEXT NOT NULL,
+                    present_students_count INTEGER DEFAULT 0,
+                    absent_students_count INTEGER DEFAULT 0,
+                    on_leave_students_count INTEGER DEFAULT 0,
+                    active_outpasses_count INTEGER DEFAULT 0,
+                    overdue_curfew_count INTEGER DEFAULT 0,
+                    open_incidents_summary TEXT,
+                    notes_and_instructions TEXT,
+                    status TEXT NOT NULL DEFAULT 'Pending_Ack' CHECK(status IN ('Pending_Ack', 'Acknowledged')),
+                    acknowledged_at TIMESTAMP NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 7. Create room_inspections table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS room_inspections (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    inspection_number TEXT UNIQUE NOT NULL,
+                    room_id INTEGER NOT NULL REFERENCES rooms(id),
+                    hostel_id INTEGER NOT NULL REFERENCES hostels(id),
+                    inspected_by INTEGER NOT NULL REFERENCES users(id),
+                    inspection_date TEXT NOT NULL,
+                    cleanliness_score INTEGER CHECK(cleanliness_score BETWEEN 1 AND 5),
+                    safety_compliance_score INTEGER CHECK(safety_compliance_score BETWEEN 1 AND 5),
+                    unauthorized_items_found TEXT,
+                    maintenance_issues_noted TEXT,
+                    action_required TEXT,
+                    status TEXT NOT NULL DEFAULT 'Completed' CHECK(status IN ('Scheduled', 'Completed', 'Follow_Up_Required')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 8. Create student_welfare_records table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS student_welfare_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    record_number TEXT UNIQUE NOT NULL,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    recorded_by INTEGER NOT NULL REFERENCES users(id),
+                    category TEXT NOT NULL CHECK(category IN ('Academic', 'Mental Health', 'Physical Health', 'Adjustment/Homesick', 'Financial Distress', 'Routine Welfare Check', 'Special Needs')),
+                    summary TEXT NOT NULL,
+                    detailed_notes TEXT,
+                    follow_up_date TEXT,
+                    referral_to TEXT CHECK(referral_to IN ('None', 'Counselor', 'Medical Officer', 'Warden', 'Academic Advisor', 'Parents')),
+                    confidentiality_level TEXT NOT NULL DEFAULT 'Confidential' CHECK(confidentiality_level IN ('Standard', 'Confidential', 'Strictly_Confidential')),
+                    status TEXT NOT NULL DEFAULT 'Open' CHECK(status IN ('Open', 'In_Progress', 'Resolved', 'Closed')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP NULL
+                );
+            """)
+
+            # 9. Create anti_ragging_complaints table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS anti_ragging_complaints (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    case_number TEXT UNIQUE NOT NULL,
+                    complainant_student_id INTEGER REFERENCES students(id) ON DELETE SET NULL,
+                    is_anonymous INTEGER NOT NULL DEFAULT 0,
+                    anonymous_token TEXT,
+                    accused_description TEXT NOT NULL,
+                    incident_date TEXT NOT NULL,
+                    incident_location TEXT NOT NULL,
+                    details TEXT NOT NULL,
+                    severity TEXT NOT NULL DEFAULT 'High' CHECK(severity IN ('Medium', 'High', 'Critical')),
+                    evidence_urls TEXT,
+                    status TEXT NOT NULL DEFAULT 'Submitted' CHECK(status IN ('Submitted', 'Investigation_Underway', 'Committee_Formed', 'Action_Enforced', 'Dismissed', 'Closed')),
+                    assigned_committee_head_id INTEGER REFERENCES users(id),
+                    findings_report TEXT,
+                    action_taken_summary TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    escalated_to_director INTEGER DEFAULT 1,
+                    escalated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    closed_at TIMESTAMP NULL
+                );
+            """)
+
+            # 10. Performance Indexes
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_attendance_session_date ON attendance(date, session, student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_disc_incidents_student ON disciplinary_incidents(student_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_disc_actions_student ON disciplinary_actions(student_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_welfare_student ON student_welfare_records(student_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_ragging_status ON anti_ragging_complaints(status, severity);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_inspections_hostel ON room_inspections(hostel_id, inspection_date);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_handovers_hostel ON warden_shift_handovers(hostel_id, shift_date);")
+
+            # 11. Register SoD rules in separation_of_duties_rules
+            cursor.execute("""
+                INSERT INTO separation_of_duties_rules (rule_code, rule_name, description, module, conflicting_action_a, conflicting_action_b, enforcement_level, is_active)
+                VALUES 
+                    ('SOD_DISCIPLINE_HEARING_APPEAL', 'Disciplinary Sanction vs Appeal Decision Rule', 'The officer who issued a disciplinary sanction cannot be the sole deciding authority on an appeal against that sanction.', 'discipline', 'discipline:action', 'discipline:appeal_decision', 'Strict', 1),
+                    ('SOD_WARDEN_LEAVE_APPROVAL', 'Student Self-Approval and Warden Leave Check Rule', 'A student resident cannot self-approve their own leave application.', 'leave', 'leave:create', 'leave:approve', 'Strict', 1)
+                ON CONFLICT(rule_code) DO NOTHING;
+            """)
+
+            # 12. Foreign key validation
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 027 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            record_migration(conn, "027_m22_wardens_attendance_leave_discipline_welfare", "M2.2 Wardens, Attendance, Leave, Discipline & Welfare", commit=False)
+            conn.commit()
+            conn.execute("PRAGMA foreign_keys = ON;")
+            applied_now.append("027_m22_wardens_attendance_leave_discipline_welfare")
+            logger.info("Migration 027_m22_wardens_attendance_leave_discipline_welfare applied successfully.")
+
+        conn.commit()
+        conn.execute("PRAGMA foreign_keys = ON;")
         return applied_now
 
     except Exception as e:

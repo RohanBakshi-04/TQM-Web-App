@@ -140,3 +140,15 @@ def get_students_for_marking(
     return AttendanceService.get_students_for_marking(
         clean_date, hostel_id, building_id, floor_id, room_id, current_user
     )
+
+
+@router.post("/parent-alerts", status_code=status.HTTP_200_OK)
+def trigger_parent_alerts(
+    payload: Dict[str, Any],
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    """Trigger notifications/SMS alerts to parents of unexcused absentees."""
+    from backend.app.models.warden_dto import ParentAlertTriggerRequest
+    from backend.app.services.warden_service import WardenService
+    req = ParentAlertTriggerRequest(**payload)
+    return WardenService.trigger_parent_alerts(req, current_user)
