@@ -151,6 +151,24 @@ def serve_frontend():
     }
 
 
+@app.get("/manifest.json")
+def serve_pwa_manifest():
+    """Serve Progressive Web App manifest."""
+    manifest_path = os.path.join(FRONTEND_DIR, "manifest.json")
+    if os.path.exists(manifest_path):
+        return FileResponse(manifest_path, media_type="application/manifest+json")
+    return JSONResponse(status_code=404, content={"detail": "Manifest not found"})
+
+
+@app.get("/service-worker.js")
+def serve_service_worker():
+    """Serve Progressive Web App service worker with root scope."""
+    sw_path = os.path.join(FRONTEND_DIR, "service-worker.js")
+    if os.path.exists(sw_path):
+        return FileResponse(sw_path, media_type="application/javascript")
+    return Response(status_code=404, content="Service worker not found")
+
+
 _curfew_task: Optional[asyncio.Task] = None
 
 

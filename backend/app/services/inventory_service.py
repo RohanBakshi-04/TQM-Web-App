@@ -174,6 +174,59 @@ class InventoryService:
             cursor.execute("SELECT * FROM suppliers WHERE id = ?", (supplier_id,))
             return SupplierResponse(**dict(cursor.fetchone()))
 
+    # ==================== ROLE-BASED SCOPING ====================
+    @staticmethod
+    def _get_role_filter(current_user: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        if not current_user:
+            return {"scope": "all"}
+        role = current_user.get("active_role") or current_user.get("role") or ""
+        if not role and isinstance(current_user.get("roles"), list) and len(current_user["roles"]) > 0:
+            role = current_user["roles"][0]
+        role = str(role).lower()
+
+        # Leadership / warehouse roles see complete inventory
+        if role in ("super_admin", "hostel_admin", "institutional_admin", "inventory_manager", "store_keeper", "auditor"):
+            return {"scope": "all"}
+
+        if role == "plumber":
+            return {
+                "scope": "trade",
+                "categories": ["Plumbing Supplies", "Maintenance Materials"],
+                "codes": ["PLUMB-%"]
+            }
+        if role == "electrician":
+            return {
+                "scope": "trade",
+                "categories": ["Electrical Supplies"],
+                "codes": ["ELE-%", "SP-ELE-%"]
+            }
+        if role == "carpenter":
+            return {
+                "scope": "trade",
+                "categories": ["Carpentry & Hardware", "Furniture"],
+                "codes": ["CARP-%", "SP-CRP-%"]
+            }
+        if role in ("maintenance_staff", "maintenance_manager"):
+            return {
+                "scope": "trade",
+                "categories": ["Plumbing Supplies", "Electrical Supplies", "Carpentry & Hardware", "Maintenance Materials", "Furniture"],
+                "codes": ["PLUMB-%", "ELE-%", "CARP-%", "SP-%"]
+            }
+        if role in ("housekeeping_staff", "housekeeping_supervisor"):
+            return {
+                "scope": "trade",
+                "categories": ["Cleaning Supplies"],
+                "codes": ["HK-%", "SOAP-%"]
+            }
+        if role in ("mess_manager", "head_chef", "head_cook", "mess_secretary", "mess_committee_member"):
+            return {
+                "scope": "trade",
+                "categories": ["Food Grains", "Provisions & Groceries", "Vegetables", "Fruits", "Dairy Products", "Cooking Oil and Spices", "Kitchen Equipment"],
+                "codes": ["GRO-%", "FG-%", "FR-%", "OIL-%", "DAL-%", "SP-TEA-%"]
+            }
+
+        return {"scope": "all"}
+
     # ==================== INVENTORY ITEMS ====================
     @staticmethod
     def list_items(
@@ -182,7 +235,8 @@ class InventoryService:
         status: Optional[str] = None,
         low_stock_only: bool = False,
         expiring_soon_only: bool = False,
-        search: Optional[str] = None
+        search: Optional[str] = None,
+        current_user: Optional[Dict[str, Any]] = None
     ) -> List[InventoryItemResponse]:
         with get_db_connection() as conn:
             cursor = conn.cursor()
@@ -196,6 +250,21 @@ class InventoryService:
                 WHERE 1=1
             """
             params: List[Any] = []
+
+            role_filter = InventoryService._get_role_filter(current_user)
+            if role_filter.get("scope") == "trade":
+                cat_names = role_filter.get("categories", [])
+                codes = role_filter.get("codes", [])
+                clause_parts = []
+                if cat_names:
+                    clause_parts.append(f"c.name IN ({','.join(['?' for _ in cat_names])})")
+                    params.extend(cat_names)
+                if codes:
+                    code_conditions = " OR ".join(["i.item_code LIKE ?" for _ in codes])
+                    clause_parts.append(f"({code_conditions})")
+                    params.extend(codes)
+                if clause_parts:
+                    query += f" AND ({' OR '.join(clause_parts)})"
 
             if category_id:
                 query += " AND i.category_id = ?"
@@ -633,7 +702,8 @@ class InventoryService:
     def list_transactions(
         item_id: Optional[int] = None,
         transaction_type: Optional[str] = None,
-        limit: int = 50
+        limit: int = 50,
+        current_user: Optional[Dict[str, Any]] = None
     ) -> List[StockTransactionResponse]:
         with get_db_connection() as conn:
             cursor = conn.cursor()
@@ -650,6 +720,22 @@ class InventoryService:
                 WHERE 1=1
             """
             params: List[Any] = []
+
+            role_filter = InventoryService._get_role_filter(current_user)
+            if role_filter.get("scope") == "trade":
+                cat_names = role_filter.get("categories", [])
+                codes = role_filter.get("codes", [])
+                clause_parts = []
+                if cat_names:
+                    clause_parts.append(f"i.category_id IN (SELECT id FROM inventory_categories WHERE name IN ({','.join(['?' for _ in cat_names])}))")
+                    params.extend(cat_names)
+                if codes:
+                    code_conditions = " OR ".join(["i.item_code LIKE ?" for _ in codes])
+                    clause_parts.append(f"({code_conditions})")
+                    params.extend(codes)
+                if clause_parts:
+                    query += f" AND ({' OR '.join(clause_parts)})"
+
             if item_id:
                 query += " AND t.item_id = ?"
                 params.append(item_id)
@@ -666,10 +752,10 @@ class InventoryService:
 
     # ==================== INVENTORY DASHBOARD & ALERTS ====================
     @staticmethod
-    def get_dashboard() -> InventoryDashboardResponse:
-        items = InventoryService.list_items()
+    def get_dashboard(current_user: Optional[Dict[str, Any]] = None) -> InventoryDashboardResponse:
+        items = InventoryService.list_items(current_user=current_user)
         suppliers = InventoryService.list_suppliers(active_only=True)
-        transactions = InventoryService.list_transactions(limit=10)
+        transactions = InventoryService.list_transactions(limit=10, current_user=current_user)
 
         total_valuation = sum(item.total_valuation for item in items)
         low_stock_count = sum(1 for item in items if item.is_low_stock and item.quantity_in_stock > 0)

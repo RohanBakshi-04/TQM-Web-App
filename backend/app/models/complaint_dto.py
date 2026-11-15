@@ -40,6 +40,7 @@ class ComplaintCreate(BaseModel):
     title: str = Field(..., min_length=3, max_length=150, description="Brief summary of the issue")
     description: str = Field(..., min_length=5, max_length=1500, description="Detailed description of the issue")
     severity: str = Field("Medium", description="Low, Medium, High, Critical")
+    target_authority: Optional[str] = Field("Maintenance Desk", description="Target department or operational desk (cannot route directly to executive admin)")
     room_id: Optional[int] = Field(None, description="Affected room ID if applicable")
     bed_id: Optional[int] = Field(None, description="Affected bed ID if applicable")
     attachment_url: Optional[str] = Field(None, description="Optional image/document attachment URL or base64")

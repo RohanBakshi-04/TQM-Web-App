@@ -166,10 +166,11 @@ def list_all_complaints(
     status_filter: Optional[str] = Query(None, description="Filter by status"),
     category: Optional[str] = Query(None, description="Filter by category"),
     severity: Optional[str] = Query(None, description="Filter by severity"),
+    target_authority: Optional[str] = Query(None, description="Filter by target authority/desk"),
     search: Optional[str] = Query(None, description="Search keyword across complaints/students"),
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
-    current_user: Dict[str, Any] = Depends(require_roles(["super_admin", "hostel_admin", "warden", "assistant_warden", "maintenance_staff", "maintenance_manager", "auditor"]))
+    current_user: Dict[str, Any] = Depends(require_roles(["super_admin", "hostel_admin", "institutional_admin", "hostel_director", "warden", "assistant_warden", "maintenance_staff", "maintenance_manager", "auditor"]))
 ) -> Dict[str, Any]:
     """Warden and Admin overview of student grievances with filtering and search."""
     active_role = current_user.get("active_role")
@@ -195,6 +196,7 @@ def list_all_complaints(
             status_filter=status_filter,
             category=category,
             severity=severity,
+            target_authority=target_authority,
             search=search,
             page=page,
             page_size=page_size
@@ -206,7 +208,7 @@ def list_all_complaints(
 @router.get("/analytics", response_model=Dict[str, Any])
 def get_complaint_analytics(
     hostel_id: Optional[int] = Query(None, description="Filter by hostel"),
-    current_user: Dict[str, Any] = Depends(require_roles(["super_admin", "hostel_admin", "warden", "assistant_warden", "maintenance_manager", "auditor"]))
+    current_user: Dict[str, Any] = Depends(require_roles(["super_admin", "hostel_admin", "institutional_admin", "hostel_director", "warden", "assistant_warden", "maintenance_manager", "auditor"]))
 ) -> Dict[str, Any]:
     """Retrieve statistical complaint counts and performance KPIs."""
     conn = get_db_connection()

@@ -84,18 +84,20 @@ class ComplaintService:
         # Generate unique ticket ID: CMP-YYYY-XXXXX
         ticket_seq = cursor.execute("SELECT COUNT(*) + 1 FROM complaints;").fetchone()[0]
         complaint_ticket = f"CMP-{time.strftime('%Y')}-{ticket_seq:04d}"
+        target_auth = getattr(data, "target_authority", None) or "Maintenance Desk"
 
         cursor.execute("""
             INSERT INTO complaints (
-                complaint_id, student_id, room_id, bed_id, category, title, description,
+                complaint_id, student_id, room_id, bed_id, category, target_authority, title, description,
                 severity, status, attachment_url
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Submitted', ?);
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Submitted', ?);
         """, (
             complaint_ticket,
             student_id,
             room_id,
             bed_id,
             data.category,
+            target_auth,
             data.title.strip(),
             data.description.strip(),
             data.severity,
@@ -137,7 +139,7 @@ class ComplaintService:
         cursor = conn.cursor()
         c = cursor.execute("""
             SELECT 
-                c.id, c.complaint_id, c.student_id, c.room_id, c.bed_id, c.category, c.title, c.description,
+                c.id, c.complaint_id, c.student_id, c.room_id, c.bed_id, c.category, c.target_authority, c.title, c.description,
                 c.severity, c.status, c.assigned_to, c.attachment_url, c.internal_remarks, c.rejection_reason,
                 c.escalated, c.escalated_at, c.escalation_reason, c.feedback_rating, c.feedback_comment,
                 c.reopened_count, c.affects_occupancy, c.created_at, c.resolved_at, c.closed_at,
@@ -200,7 +202,7 @@ class ComplaintService:
         cursor = conn.cursor()
         sql = """
             SELECT 
-                c.id, c.complaint_id, c.category, c.title, c.description, c.severity, c.status,
+                c.id, c.complaint_id, c.category, c.target_authority, c.title, c.description, c.severity, c.status,
                 c.attachment_url, c.feedback_rating, c.created_at, c.resolved_at,
                 r.room_number, h.name AS hostel_name
             FROM complaints c
@@ -328,6 +330,7 @@ class ComplaintService:
         status_filter: Optional[str] = None,
         category: Optional[str] = None,
         severity: Optional[str] = None,
+        target_authority: Optional[str] = None,
         search: Optional[str] = None,
         page: int = 1,
         page_size: int = 20
@@ -336,7 +339,7 @@ class ComplaintService:
         cursor = conn.cursor()
         query = """
             SELECT 
-                c.id, c.complaint_id, c.student_id, c.room_id, c.bed_id, c.category, c.title, c.description,
+                c.id, c.complaint_id, c.student_id, c.room_id, c.bed_id, c.category, c.target_authority, c.title, c.description,
                 c.severity, c.status, c.assigned_to, c.attachment_url, c.internal_remarks, c.rejection_reason,
                 c.escalated, c.escalated_at, c.escalation_reason, c.feedback_rating, c.feedback_comment,
                 c.reopened_count, c.affects_occupancy, c.created_at, c.resolved_at, c.closed_at,
@@ -371,6 +374,10 @@ class ComplaintService:
         if severity and severity.lower() != "all":
             query += " AND c.severity = ?"
             params.append(severity)
+
+        if target_authority and target_authority.lower() != "all":
+            query += " AND c.target_authority = ?"
+            params.append(target_authority)
 
         if search and search.strip():
             term = f"%{search.strip()}%"

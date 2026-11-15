@@ -555,6 +555,9 @@ document.addEventListener("alpine:init", () => {
         suggestionsLoading: false,
         selectedAllocationSlip: null,
         studentAllocationHistory: [],
+        allocationSubTab: 'room_directory',
+        roomSearchQuery: '',
+        roomFilterHostel: 'all',
 
         // M2.1 Admissions, Student Records & Handover State
         admissionsList: [],
@@ -752,7 +755,8 @@ document.addEventListener("alpine:init", () => {
         complaintFilterStatus: "all",
         complaintFilterCategory: "all",
         newComplaint: {
-            category: "Electrical",
+            category: "Plumbing",
+            target_authority: "Maintenance Desk - Plumbing",
             title: "",
             description: "",
             severity: "Medium",
@@ -1606,12 +1610,13 @@ document.addEventListener("alpine:init", () => {
                 }
             });
 
-            // Active Queue Auto-Sync: Poll every 3 seconds without refreshing the whole page
+            // Active Queue Auto-Sync: Poll safely every 30 seconds only if tab is visible
             setInterval(() => {
-                if (this.isAuthenticated && (this.activeSection === 'registrations' || this.activeSection === 'dashboard')) {
+                if (typeof document !== 'undefined' && document.hidden) return;
+                if (this.isAuthenticated && this.activeSection === 'registrations') {
                     this.loadPendingRegistrations(true);
                 }
-            }, 3000);
+            }, 30000);
         },
 
         toggleDarkMode() {
@@ -2542,9 +2547,62 @@ selectPreset(preset) {
 
         // ==================== ALLOCATION CONTROLLER METHODS ====================
 
+        get roomOccupancyDirectory() {
+            if (!this.allocationsList || !this.allocationsList.length) return [];
+            const roomsMap = {};
+            this.allocationsList.forEach(a => {
+                const roomKey = `${a.hostel_name || 'Hostel'}-${a.room_number || a.room_id}`;
+                if (!roomsMap[roomKey]) {
+                    roomsMap[roomKey] = {
+                        room_id: a.room_id,
+                        room_number: a.room_number,
+                        hostel_id: a.hostel_id,
+                        hostel_name: a.hostel_name,
+                        building_name: a.building_name,
+                        floor_name: a.floor_name,
+                        room_type: a.room_type,
+                        capacity: a.room_capacity || 2,
+                        occupants: []
+                    };
+                }
+                if (a.allocation_status === 'Active') {
+                    roomsMap[roomKey].occupants.push({
+                        allocation_id: a.id,
+                        student_name: a.student_name,
+                        student_enrollment: a.student_enrollment,
+                        student_gender: a.student_gender,
+                        student_branch: a.student_branch,
+                        student_academic_year: a.student_academic_year,
+                        bed_number: a.bed_number,
+                        start_date: a.start_date,
+                        fee_status: a.fee_status,
+                        status: a.allocation_status
+                    });
+                }
+            });
+            let list = Object.values(roomsMap);
+            if (this.roomFilterHostel && this.roomFilterHostel !== 'all') {
+                list = list.filter(r => String(r.hostel_id) === String(this.roomFilterHostel) || (r.hostel_name && r.hostel_name.toLowerCase().includes(this.roomFilterHostel.toLowerCase())));
+            }
+            if (this.roomSearchQuery && this.roomSearchQuery.trim()) {
+                const q = this.roomSearchQuery.toLowerCase().trim();
+                list = list.filter(r => 
+                    (r.room_number && String(r.room_number).toLowerCase().includes(q)) ||
+                    (r.hostel_name && r.hostel_name.toLowerCase().includes(q)) ||
+                    (r.building_name && r.building_name.toLowerCase().includes(q)) ||
+                    r.occupants.some(o => 
+                        (o.student_name && o.student_name.toLowerCase().includes(q)) ||
+                        (o.student_enrollment && o.student_enrollment.toLowerCase().includes(q)) ||
+                        (o.student_branch && o.student_branch.toLowerCase().includes(q))
+                    )
+                );
+            }
+            return list.sort((a, b) => (String(a.room_number) || '').localeCompare(String(b.room_number) || '', undefined, { numeric: true }));
+        },
+
         async loadAllocations(filterHostel = null) {
             try {
-                const params = {};
+                const params = { limit: 500 };
                 if (filterHostel) params.hostel_id = filterHostel;
                 this.allocationsList = await window.API.getAllocations(params);
             } catch (err) {
@@ -3302,17 +3360,21 @@ selectPreset(preset) {
             if (section === 'dashboard') {
                 if (!this.dashboardStats) this.loadDashboardStats();
                 if (['warden', 'assistant_warden', 'chief_warden', 'hostel_admin', 'super_admin'].includes(this.activeRoleView)) {
-                    this.loadWardenDashboard();
-                    this.loadShiftHandovers();
-                    this.loadRoomInspections();
-                    this.loadDisciplinaryIncidents();
-                    this.loadDisciplinaryActions();
+                    Promise.allSettled([
+                        this.loadWardenDashboard(),
+                        this.loadShiftHandovers(),
+                        this.loadRoomInspections(),
+                        this.loadDisciplinaryIncidents(),
+                        this.loadDisciplinaryActions()
+                    ]);
                 }
             } else if (section === 'allocations') {
-                this.loadAllocations();
-                this.loadAvailableBeds();
-                this.loadTransfers();
-                this.loadUnallocatedStudents();
+                Promise.allSettled([
+                    this.loadAllocations(),
+                    this.loadAvailableBeds(),
+                    this.loadTransfers(),
+                    this.loadUnallocatedStudents()
+                ]);
             } else if (section === 'attendance') {
                 if (this.activeRoleView === 'student' || this.activeRoleView === 'parent_guardian') {
                     this.loadMyAttendance();
@@ -3441,7 +3503,8 @@ selectPreset(preset) {
 
         openComplaintSubmitModal() {
             this.newComplaint = {
-                category: "Electrical",
+                category: "Plumbing",
+                target_authority: "Maintenance Desk - Plumbing",
                 title: "",
                 description: "",
                 severity: "Medium",
@@ -3464,6 +3527,7 @@ selectPreset(preset) {
             try {
                 const res = await window.API.submitComplaint({
                     category: this.newComplaint.category,
+                    target_authority: this.newComplaint.target_authority || "Maintenance Desk - Plumbing",
                     title: this.newComplaint.title.trim(),
                     description: this.newComplaint.description.trim(),
                     severity: this.newComplaint.severity,
@@ -5097,19 +5161,51 @@ selectPreset(preset) {
             }
         },
 
-        async loadInventoryItems() {
+        async loadInventoryItems(overrideParams = {}) {
             this.inventoryLoading = true;
             try {
-                const params = {};
-                if (this.inventoryFilterCategory) params.category_id = this.inventoryFilterCategory;
-                if (this.inventoryFilterStatus) params.status = this.inventoryFilterStatus;
-                if (this.inventorySearchTerm) params.search = this.inventorySearchTerm;
+                const params = { ...overrideParams };
+                if (this.inventoryFilterCategory && !('category_id' in params)) params.category_id = this.inventoryFilterCategory;
+                if (this.inventoryFilterStatus && !('status' in params)) params.status = this.inventoryFilterStatus;
+                if (this.inventorySearchTerm && !('search' in params)) params.search = this.inventorySearchTerm;
                 this.inventoryItemsList = await window.API.getInventoryItems(params);
             } catch (err) {
                 this.showToast(`Failed to load items: ${err.message}`, "error");
             } finally {
                 this.inventoryLoading = false;
             }
+        },
+
+        filterInventoryAll() {
+            this.inventorySubTab = 'items';
+            this.inventoryFilterStatus = '';
+            this.inventorySearchTerm = '';
+            this.loadInventoryItems();
+            this.showToast("Displaying all catalog items in ledger", "info");
+        },
+
+        filterInventoryLowStock() {
+            this.inventorySubTab = 'items';
+            this.inventoryFilterStatus = '';
+            this.inventorySearchTerm = '';
+            this.loadInventoryItems({ low_stock: true });
+            this.showToast("Filtered by: Items below reorder threshold", "warning");
+        },
+
+        filterInventoryOutOfStock() {
+            this.inventorySubTab = 'items';
+            this.inventoryFilterStatus = 'Out_of_Stock';
+            this.inventorySearchTerm = '';
+            this.loadInventoryItems({ status: 'Out_of_Stock' });
+            this.showToast("Filtered by: Zero quantity stock items", "error");
+        },
+
+        filterInventoryExpiringSoon() {
+            this.inventorySubTab = 'items';
+            this.inventoryFilterStatus = '';
+            this.inventorySearchTerm = '';
+            this.loadInventoryItems({ expiring_soon: true });
+            this.showToast("Filtered by: Perishables expiring within 30 days", "info");
         },
 
         async handleCreateInventoryItem() {
@@ -5695,12 +5791,17 @@ selectPreset(preset) {
                 const list = await window.API.getAnnouncements({ limit: 100 });
                 this.announcementsList = list || [];
                 if (!this.dismissedEmergencyIds) this.dismissedEmergencyIds = [];
+                let localDismissed = [];
+                try {
+                    localDismissed = JSON.parse(localStorage.getItem('hms_dismissed_announcements') || '[]');
+                } catch (_) {}
                 // Check for high-priority emergency announcements not yet acknowledged or dismissed
                 this.emergencyAnnouncement = this.announcementsList.find(a => 
                     (a.priority === 'Critical' || a.priority === 'Emergency') && 
                     a.status === 'Published' && 
                     !a.is_acknowledged_by_me && 
-                    !this.dismissedEmergencyIds.includes(a.id)
+                    !this.dismissedEmergencyIds.includes(a.id) &&
+                    !localDismissed.includes(a.id)
                 ) || null;
             } catch (err) {
                 console.error("Failed to load announcements:", err);
@@ -5813,9 +5914,16 @@ selectPreset(preset) {
                 if (id && !this.dismissedEmergencyIds.includes(id)) {
                     this.dismissedEmergencyIds.push(id);
                 }
+                try {
+                    const localDismissed = JSON.parse(localStorage.getItem('hms_dismissed_announcements') || '[]');
+                    if (id && !localDismissed.includes(id)) {
+                        localDismissed.push(id);
+                        localStorage.setItem('hms_dismissed_announcements', JSON.stringify(localDismissed));
+                    }
+                } catch (_) {}
 
                 await window.API.acknowledgeAnnouncement(id);
-                this.showToast("Notice acknowledged.", "success");
+                this.showToast("Notice acknowledged and dismissed.", "success");
 
                 if (this.selectedAnnouncement && this.selectedAnnouncement.id === id) {
                     this.selectedAnnouncement.is_acknowledged_by_me = true;
@@ -5825,7 +5933,8 @@ selectPreset(preset) {
                     target.is_acknowledged_by_me = true;
                 }
             } catch (err) {
-                this.showToast(`Error: ${err.message}`, "error");
+                this.emergencyAnnouncement = null;
+                this.showToast("Notice dismissed.", "info");
             }
         },
 
@@ -5834,7 +5943,15 @@ selectPreset(preset) {
             if (id && !this.dismissedEmergencyIds.includes(id)) {
                 this.dismissedEmergencyIds.push(id);
             }
+            try {
+                const localDismissed = JSON.parse(localStorage.getItem('hms_dismissed_announcements') || '[]');
+                if (id && !localDismissed.includes(id)) {
+                    localDismissed.push(id);
+                    localStorage.setItem('hms_dismissed_announcements', JSON.stringify(localDismissed));
+                }
+            } catch (_) {}
             this.emergencyAnnouncement = null;
+            this.showToast("Notice dismissed.", "info");
         },
 
         async viewAnnouncementAudience(id) {

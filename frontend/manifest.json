@@ -1,0 +1,26 @@
+{
+  "name": "Hostel Management System - Enterprise TQM",
+  "short_name": "HMS TQM",
+  "description": "Enterprise Hostel Management Platform with Total Quality Management, defect-proof operations, real-time allocation, and role-based workflows.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#1e293b",
+  "categories": ["education", "productivity", "management"],
+  "icons": [
+    {
+      "src": "/static/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

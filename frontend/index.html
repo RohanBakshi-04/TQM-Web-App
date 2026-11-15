@@ -2,8 +2,18 @@
 <html lang="en" :class="{ 'dark': darkMode }">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hostel Management System</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Hostel Management System - Enterprise TQM</title>
+
+    <!-- Progressive Web App (PWA) Meta & Manifest -->
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#1e293b">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="HMS TQM">
+    <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
+    <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 
     <!-- Tailwind CSS (via CDN) with Dark Mode Strategy -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -36,6 +46,17 @@
         }
     </script>
 
+    <!-- PWA Service Worker Registration -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/service-worker.js', { scope: '/' })
+                    .then((reg) => console.log('HMS PWA Service Worker registered with scope:', reg.scope))
+                    .catch((err) => console.warn('PWA SW registration notice:', err));
+            });
+        }
+    </script>
+
     <!-- Alpine.js Application Scripts -->
     <script src="/static/js/api.js"></script>
     <script src="/static/js/components.js"></script>
@@ -43,7 +64,7 @@
     <!-- Alpine.js (via CDN) -->
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.13.5/dist/cdn.min.js"></script>
 </head>
-<body x-data="appRoot" class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen flex flex-col font-sans antialiased transition-colors duration-200">
+<body x-data="appRoot" class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-screen overflow-hidden flex flex-col font-sans antialiased transition-colors duration-200">
 
     <!-- GLOBAL TOAST NOTIFICATIONS -->
     <div class="toast-container">
@@ -946,6 +967,22 @@
             <form @submit.prevent="submitNewComplaint()" class="space-y-4 text-xs">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Send Grievance To (Specific Desk) <span class="text-rose-500">*</span></label>
+                        <select x-model="newComplaint.target_authority" required class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:border-brand-600 dark:text-white text-xs">
+                            <option value="Maintenance Desk - Plumbing">🚰 Maintenance Desk - Plumbing</option>
+                            <option value="Maintenance Desk - Electrical">⚡ Maintenance Desk - Electrical</option>
+                            <option value="Maintenance Desk - Carpentry & Furniture">🪚 Maintenance Desk - Carpentry & Furniture</option>
+                            <option value="Housekeeping & Sanitation Desk">🧹 Housekeeping & Sanitation Desk</option>
+                            <option value="Mess & Dining Committee">🍽️ Mess & Food Quality Committee</option>
+                            <option value="Campus Security & Vigilance Desk">🛡️ Campus Security & Vigilance Desk</option>
+                            <option value="Floor Warden & Resident Tutor">🧑‍🏫 Floor Warden & Resident Tutor</option>
+                            <option value="Hostel Medical & Health Clinic">🩺 Hostel Medical & Health Clinic</option>
+                            <option value="Student Welfare & Anti-Ragging Cell">⚖️ Student Welfare & Anti-Ragging Cell</option>
+                        </select>
+                        <p class="text-[10px] text-slate-400 mt-1">Directly routes to the field operational desk (Admins retain complete oversight).</p>
+                    </div>
+
+                    <div>
                         <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Category <span class="text-rose-500">*</span></label>
                         <select x-model="newComplaint.category" class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:border-brand-600 dark:text-white text-xs">
                             <option value="Electrical">⚡ Electrical</option>
@@ -960,17 +997,17 @@
                             <option value="Other">📌 Other</option>
                         </select>
                     </div>
+                </div>
 
-                    <div>
-                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Severity Level <span class="text-rose-500">*</span></label>
-                        <div class="grid grid-cols-4 gap-1 text-[11px]">
-                            <template x-for="sev in ['Low', 'Medium', 'High', 'Critical']" :key="sev">
-                                <button type="button" @click="newComplaint.severity = sev"
-                                        :class="newComplaint.severity === sev ? 'bg-brand-600 text-white font-bold' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'"
-                                        class="py-2 rounded-lg text-center transition"
-                                        x-text="sev"></button>
-                            </template>
-                        </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Severity Level <span class="text-rose-500">*</span></label>
+                    <div class="grid grid-cols-4 gap-1 text-[11px]">
+                        <template x-for="sev in ['Low', 'Medium', 'High', 'Critical']" :key="sev">
+                            <button type="button" @click="newComplaint.severity = sev"
+                                    :class="newComplaint.severity === sev ? 'bg-brand-600 text-white font-bold' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'"
+                                    class="py-2 rounded-lg text-center transition"
+                                    x-text="sev"></button>
+                        </template>
                     </div>
                 </div>
 
@@ -2184,7 +2221,7 @@
                    'md:w-64': !sidebarCollapsed,
                    'md:w-20': sidebarCollapsed
                }"
-               class="fixed md:static inset-y-0 left-0 z-40 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col sidebar-transition select-none shadow-lg md:shadow-none">
+               class="fixed md:static inset-y-0 left-0 z-40 h-full flex-shrink-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col sidebar-transition select-none shadow-lg md:shadow-none overflow-hidden">
 
             <!-- Sidebar Header / Brand -->
             <div class="h-16 flex items-center justify-between px-4 border-b border-slate-200 dark:border-slate-800">
@@ -2246,8 +2283,8 @@
         <!-- 2. MAIN APPLICATION CONTENT AREA -->
         <div class="flex-1 flex flex-col min-w-0 overflow-y-auto">
 
-            <!-- TOP NAVBAR -->
-            <header class="h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 flex items-center justify-between px-4 sm:px-6 lg:px-8 shadow-xs">
+            <!-- TOP NAVBAR (STRICTLY FIXED HEADER) -->
+            <header class="h-16 flex-shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 flex items-center justify-between px-4 sm:px-6 lg:px-8 shadow-xs">
                 
                 <!-- Left: Hamburger & Breadcrumbs -->
                 <div class="flex items-center space-x-3 sm:space-x-4">
@@ -4401,6 +4438,7 @@
                                         <tr>
                                             <th class="py-2.5 px-3">Ticket</th>
                                             <th class="py-2.5 px-3">Resident / Room</th>
+                                            <th class="py-2.5 px-3">Target Desk</th>
                                             <th class="py-2.5 px-3">Issue Summary</th>
                                             <th class="py-2.5 px-3">Severity</th>
                                             <th class="py-2.5 px-3">Status</th>
@@ -4415,6 +4453,10 @@
                                                 <td class="py-3 px-3">
                                                     <div class="font-bold text-slate-800 dark:text-slate-200 truncate" x-text="c.student_name"></div>
                                                     <div class="text-[10px] text-slate-400" x-text="'Room ' + (c.room_number || 'General')"></div>
+                                                </td>
+                                                <td class="py-3 px-3">
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 whitespace-nowrap"
+                                                          x-text="c.target_authority || 'Maintenance Desk'"></span>
                                                 </td>
                                                 <td class="py-3 px-3 max-w-xs">
                                                     <div class="font-semibold text-slate-900 dark:text-white truncate" x-text="c.title"></div>
@@ -5916,32 +5958,169 @@
                         </div>
                     </div>
 
-                    <!-- Metrics Banner -->
+                    <!-- Metrics Banner (All Blocks Clickable & Interactive) -->
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                        <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-                            <div class="text-[10px] font-bold uppercase text-slate-400">Active Allocations</div>
+                        <div @click="allocationSubTab = 'room_directory'"
+                             title="Click to view Room Occupancy Directory"
+                             class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:shadow-md hover:scale-[1.02] hover:border-brand-500/50 cursor-pointer transition-all duration-150 group">
+                            <div class="text-[10px] font-bold uppercase text-slate-400 group-hover:text-brand-600 transition-colors">Active Allocations</div>
                             <div class="text-2xl font-black text-slate-900 dark:text-white mt-1" x-text="allocationsList.filter(a => a.allocation_status === 'Active').length"></div>
-                            <div class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">Enrolled residents</div>
+                            <div class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5 flex items-center justify-between">
+                                <span>Enrolled residents</span>
+                                <span class="text-[10px] text-brand-600 font-bold group-hover:underline">Rooms →</span>
+                            </div>
                         </div>
-                        <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-                            <div class="text-[10px] font-bold uppercase text-slate-400">Available Beds</div>
+                        <div @click="allocationSubTab = 'available'"
+                             title="Click to view Available Beds Inventory"
+                             class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:shadow-md hover:scale-[1.02] hover:border-emerald-500/50 cursor-pointer transition-all duration-150 group">
+                            <div class="text-[10px] font-bold uppercase text-slate-400 group-hover:text-emerald-600 transition-colors">Available Beds</div>
                             <div class="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1" x-text="availableBedsList.length"></div>
-                            <div class="text-[11px] text-slate-400 mt-0.5">Ready for allotment</div>
+                            <div class="text-[11px] text-slate-400 mt-0.5 flex items-center justify-between">
+                                <span>Ready for allotment</span>
+                                <span class="text-[10px] text-emerald-600 font-bold group-hover:underline">Beds →</span>
+                            </div>
                         </div>
-                        <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-                            <div class="text-[10px] font-bold uppercase text-slate-400">Pending Transfers</div>
+                        <div @click="allocationSubTab = 'ledger'"
+                             title="Click to view Allotment Ledger"
+                             class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:shadow-md hover:scale-[1.02] hover:border-amber-500/50 cursor-pointer transition-all duration-150 group">
+                            <div class="text-[10px] font-bold uppercase text-slate-400 group-hover:text-amber-600 transition-colors">Pending Transfers</div>
                             <div class="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1" x-text="transferRequestsList.filter(t => t.status === 'Pending').length"></div>
-                            <div class="text-[11px] text-slate-400 mt-0.5">Awaiting review</div>
+                            <div class="text-[11px] text-slate-400 mt-0.5 flex items-center justify-between">
+                                <span>Awaiting review</span>
+                                <span class="text-[10px] text-amber-600 font-bold group-hover:underline">Ledger →</span>
+                            </div>
                         </div>
-                        <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+                        <div @click="allocationSubTab = 'room_directory'"
+                             title="Click to inspect all room rules"
+                             class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:shadow-md hover:scale-[1.02] hover:border-brand-500/50 cursor-pointer transition-all duration-150 group">
                             <div class="text-[10px] font-bold uppercase text-slate-400">Integrity Checks</div>
                             <div class="text-2xl font-black text-brand-600 dark:text-brand-400 mt-1">10 / 10</div>
                             <div class="text-[11px] text-brand-600 dark:text-brand-400 font-semibold mt-0.5">Active Integrity Rules</div>
                         </div>
                     </div>
 
-                    <!-- Available Beds Quick Grid -->
-                    <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                    <!-- Navigation Sub-tabs for Room & Bed Management -->
+                    <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" @click="allocationSubTab = 'room_directory'"
+                                    :class="allocationSubTab === 'room_directory' ? 'bg-brand-600 text-white font-bold shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'"
+                                    class="px-4 py-2 rounded-xl text-xs transition flex items-center space-x-2">
+                                <i class="fa-solid fa-hotel"></i>
+                                <span>Room Occupancy Directory</span>
+                                <span class="px-1.5 py-0.5 rounded-full text-[10px]" :class="allocationSubTab === 'room_directory' ? 'bg-brand-700 text-white' : 'bg-slate-200 dark:bg-slate-700'" x-text="roomOccupancyDirectory.length"></span>
+                            </button>
+                            <button type="button" @click="allocationSubTab = 'ledger'"
+                                    :class="allocationSubTab === 'ledger' ? 'bg-brand-600 text-white font-bold shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'"
+                                    class="px-4 py-2 rounded-xl text-xs transition flex items-center space-x-2">
+                                <i class="fa-solid fa-list-check"></i>
+                                <span>Individual Allocations Table</span>
+                                <span class="px-1.5 py-0.5 rounded-full text-[10px]" :class="allocationSubTab === 'ledger' ? 'bg-brand-700 text-white' : 'bg-slate-200 dark:bg-slate-700'" x-text="allocationsList.length"></span>
+                            </button>
+                            <button type="button" @click="allocationSubTab = 'available'"
+                                    :class="allocationSubTab === 'available' ? 'bg-brand-600 text-white font-bold shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'"
+                                    class="px-4 py-2 rounded-xl text-xs transition flex items-center space-x-2">
+                                <i class="fa-solid fa-bed"></i>
+                                <span>Available Beds Inventory</span>
+                                <span class="px-1.5 py-0.5 rounded-full text-[10px]" :class="allocationSubTab === 'available' ? 'bg-brand-700 text-white' : 'bg-slate-200 dark:bg-slate-700'" x-text="availableBedsList.length"></span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 1. LEADERSHIP ROOM OCCUPANCY DIRECTORY (Requirement 7) -->
+                    <div x-show="allocationSubTab === 'room_directory'" class="space-y-4">
+                        <!-- Filters Bar -->
+                        <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <div>
+                                    <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Filter by Hostel Facility</label>
+                                    <select x-model="roomFilterHostel" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold outline-none focus:border-brand-600 dark:text-white">
+                                        <option value="all">All Hostels (All Campuses)</option>
+                                        <option value="1">Rabindranath Tagore Hostel (Boys)</option>
+                                        <option value="2">Sarojini Naidu Girls Hostel</option>
+                                        <option value="3">Mother Teresa Girls Hostel</option>
+                                    </select>
+                                </div>
+                                <div class="text-xs text-slate-500 pt-3 hidden sm:block">
+                                    <span class="font-bold text-slate-900 dark:text-white" x-text="roomOccupancyDirectory.length"></span> Rooms displayed
+                                </div>
+                            </div>
+                            <div class="w-full sm:w-72">
+                                <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Instant Search</label>
+                                <div class="relative">
+                                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                                    <input type="text" x-model="roomSearchQuery" placeholder="Search room #, student, roll no, branch..."
+                                           class="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs outline-none focus:border-brand-600 dark:text-white">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Room Cards Grid -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <template x-for="room in roomOccupancyDirectory" :key="room.hostel_name + '-' + room.room_number">
+                                <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 space-y-4 hover:border-brand-400/50 transition">
+                                    <!-- Room Card Header -->
+                                    <div class="flex items-start justify-between">
+                                        <div>
+                                            <div class="flex items-center space-x-2">
+                                                <span class="text-lg font-black text-slate-900 dark:text-white" x-text="'Room ' + room.room_number"></span>
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                                                      :class="room.occupants.length >= room.capacity ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'"
+                                                      x-text="room.occupants.length + ' / ' + room.capacity + ' Occupied'"></span>
+                                            </div>
+                                            <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5" x-text="room.hostel_name"></div>
+                                            <div class="text-[11px] text-slate-400" x-text="(room.building_name || 'Block A') + ' • ' + (room.floor_name || 'Floor 1') + ' • ' + room.room_type"></div>
+                                        </div>
+                                        <div class="w-10 h-10 rounded-2xl bg-brand-50 dark:bg-brand-950 text-brand-600 dark:text-brand-300 flex items-center justify-center font-bold text-sm">
+                                            <i class="fa-solid fa-door-closed"></i>
+                                        </div>
+                                    </div>
+
+                                    <!-- Occupancy Progress Bar -->
+                                    <div>
+                                        <div class="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden">
+                                            <div class="h-2 rounded-full transition-all duration-300"
+                                                 :class="room.occupants.length >= room.capacity ? 'bg-emerald-500' : 'bg-amber-500'"
+                                                 :style="'width: ' + ((room.occupants.length / room.capacity) * 100) + '%'"></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Resident Occupants List -->
+                                    <div class="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                                        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Current Occupants:</div>
+                                        <template x-for="occ in room.occupants" :key="occ.allocation_id">
+                                            <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 flex items-start justify-between gap-2">
+                                                <div class="min-w-0 space-y-0.5">
+                                                    <div class="flex items-center space-x-1.5">
+                                                        <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-300" x-text="occ.bed_number"></span>
+                                                        <span class="font-bold text-xs text-slate-900 dark:text-white truncate" x-text="occ.student_name"></span>
+                                                    </div>
+                                                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-mono" x-text="occ.student_enrollment + ' • ' + (occ.student_branch || 'Engineering')"></div>
+                                                    <div class="text-[10px] text-slate-400" x-text="'Year ' + (occ.student_academic_year || 1) + ' (' + occ.student_gender + ')'"></div>
+                                                </div>
+                                                <div class="flex flex-col items-end space-y-1 flex-shrink-0">
+                                                    <span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" x-text="occ.fee_status || 'Paid'"></span>
+                                                    <button type="button" @click="viewSlip(occ.allocation_id)" class="text-[10px] text-brand-600 hover:text-brand-700 font-semibold" title="View Allotment Slip">
+                                                        <i class="fa-solid fa-receipt mr-0.5"></i> Slip
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </template>
+
+                                        <!-- Vacant Bed Slot -->
+                                        <template x-if="room.occupants.length < room.capacity">
+                                            <div class="p-2.5 rounded-xl border border-dashed border-emerald-300 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/20 text-center text-xs text-emerald-700 dark:text-emerald-400 font-semibold flex items-center justify-center space-x-2">
+                                                <i class="fa-solid fa-bed text-xs"></i>
+                                                <span x-text="(room.capacity - room.occupants.length) + ' Bed(s) Available for Allocation'"></span>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- 2. AVAILABLE BEDS QUICK GRID -->
+                    <div x-show="allocationSubTab === 'available'" class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
                         <div class="flex items-center justify-between">
                             <div>
                                 <h3 class="font-bold text-slate-900 dark:text-white text-base">Assign-Ready Inventory</h3>
@@ -5951,7 +6130,7 @@
                                   x-text="availableBedsList.length + ' Available Beds'"></span>
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 max-h-60 overflow-y-auto p-1">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 max-h-96 overflow-y-auto p-1">
                             <template x-for="bed in availableBedsList" :key="bed.bed_id">
                                 <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 hover:border-emerald-500 transition cursor-pointer"
                                      @click="allocationForm.bed_id = bed.bed_id; allocationModalOpen = true;">
@@ -5973,8 +6152,8 @@
                         </div>
                     </div>
 
-                    <!-- Allocations Data Table -->
-                    <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                    <!-- 3. ALLOCATIONS DATA TABLE -->
+                    <div x-show="allocationSubTab === 'ledger'" class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
                         <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div class="flex items-center space-x-2">
                                 <i class="fa-solid fa-list-check text-brand-600 text-sm"></i>
@@ -11021,8 +11200,20 @@
                                     <i class="fa-solid fa-boxes-stacked"></i>
                                 </div>
                                 <div>
-                                    <h2 class="text-xl font-black text-slate-900 dark:text-white tracking-tight">Inventory & Stock Operations</h2>
-                                    <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">Real-time stock ledger, validated issuance, supplier directory & expiry alerts</p>
+                                    <h2 class="text-xl font-black text-slate-900 dark:text-white tracking-tight"
+                                        x-text="activeRoleView === 'plumber' ? 'Plumbing Spares & Equipment Inventory' :
+                                                activeRoleView === 'electrician' ? 'Electrical Spares & Equipment Inventory' :
+                                                activeRoleView === 'carpenter' ? 'Carpentry & Hardware Materials Inventory' :
+                                                activeRoleView === 'housekeeping_staff' ? 'Cleaning & Housekeeping Supplies Inventory' :
+                                                (activeRoleView === 'mess_manager' || activeRoleView === 'head_chef') ? 'Kitchen Provisions & Mess Rations Inventory' :
+                                                'Inventory & Stock Operations'"></h2>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 font-medium"
+                                       x-text="activeRoleView === 'plumber' ? 'Plumbing fittings, pipes, valves, brass taps, washers and trade spares ledger' :
+                                               activeRoleView === 'electrician' ? 'Electrical MCBs, wiring, LED fixtures, switches and trade spares ledger' :
+                                               activeRoleView === 'carpenter' ? 'Woodwork hardware, hinges, locks, furniture spares and fasteners ledger' :
+                                               activeRoleView === 'housekeeping_staff' ? 'Sanitation consumables, detergents, disinfectants and cleaning inventory' :
+                                               (activeRoleView === 'mess_manager' || activeRoleView === 'head_chef') ? 'Food rations, grains, spices, cooking oils and pantry stock ledger' :
+                                               'Real-time stock ledger, validated issuance, supplier directory & expiry alerts'"></p>
                                 </div>
                             </div>
                         </div>
@@ -11053,55 +11244,86 @@
                                 <i class="fa-solid fa-arrow-up"></i>
                                 <span>Outward Log</span>
                             </button>
-                            <button @click="inventorySubTab = 'suppliers'; loadSuppliers()"
-                                    :class="inventorySubTab === 'suppliers' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
-                                    class="px-3.5 py-1.5 rounded-xl text-xs transition flex items-center space-x-1.5">
-                                <i class="fa-solid fa-truck"></i>
-                                <span>Suppliers</span>
-                            </button>
-                            <button @click="inventorySubTab = 'purchase_orders'; loadPurchaseOrders()"
-                                    :class="inventorySubTab === 'purchase_orders' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
-                                    class="px-3.5 py-1.5 rounded-xl text-xs transition flex items-center space-x-1.5">
-                                <i class="fa-solid fa-file-invoice-dollar"></i>
-                                <span>Purchase Orders</span>
-                            </button>
+                            <template x-if="hasRole('super_admin') || hasRole('inventory_manager') || hasRole('procurement_manager') || hasRole('hostel_admin')">
+                                <button @click="inventorySubTab = 'suppliers'; loadSuppliers()"
+                                        :class="inventorySubTab === 'suppliers' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+                                        class="px-3.5 py-1.5 rounded-xl text-xs transition flex items-center space-x-1.5">
+                                    <i class="fa-solid fa-truck"></i>
+                                    <span>Suppliers</span>
+                                </button>
+                            </template>
+                            <template x-if="hasRole('super_admin') || hasRole('inventory_manager') || hasRole('procurement_manager') || hasRole('hostel_admin')">
+                                <button @click="inventorySubTab = 'purchase_orders'; loadPurchaseOrders()"
+                                        :class="inventorySubTab === 'purchase_orders' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+                                        class="px-3.5 py-1.5 rounded-xl text-xs transition flex items-center space-x-1.5">
+                                    <i class="fa-solid fa-file-invoice-dollar"></i>
+                                    <span>Purchase Orders</span>
+                                </button>
+                            </template>
                         </div>
                     </div>
 
                     <!-- 1. INVENTORY OVERVIEW DASHBOARD -->
                     <div x-show="inventorySubTab === 'dashboard'" class="space-y-6">
                         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                            <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                            <!-- 1. Total Stock Value Block (Clickable) -->
+                            <div @click="filterInventoryAll()"
+                                 title="Click to view full inventory catalog"
+                                 class="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md hover:scale-[1.02] hover:border-emerald-500/50 cursor-pointer transition-all duration-150 group">
                                 <div class="flex items-center justify-between text-slate-400 text-xs font-bold uppercase">
                                     <span>Total Stock Value</span>
-                                    <i class="fa-solid fa-sack-dollar text-emerald-500"></i>
+                                    <i class="fa-solid fa-sack-dollar text-emerald-500 group-hover:scale-110 transition-transform"></i>
                                 </div>
                                 <div class="text-2xl font-black text-slate-900 dark:text-white mt-2" x-text="inventoryDashboardData ? ('INR ' + Number(inventoryDashboardData.total_valuation).toLocaleString()) : '--'"></div>
-                                <div class="text-[11px] text-slate-500 mt-1" x-text="inventoryDashboardData ? (inventoryDashboardData.total_items + ' distinct catalog items') : ''"></div>
+                                <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
+                                    <span x-text="inventoryDashboardData ? (inventoryDashboardData.total_items + ' distinct catalog items') : ''"></span>
+                                    <span class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold group-hover:underline">View All →</span>
+                                </div>
                             </div>
-                            <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+
+                            <!-- 2. Low Stock Alerts Block (Clickable to Filter) -->
+                            <div @click="filterInventoryLowStock()"
+                                 title="Click to filter low stock items"
+                                 class="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md hover:scale-[1.02] hover:border-amber-500/50 cursor-pointer transition-all duration-150 group">
                                 <div class="flex items-center justify-between text-slate-400 text-xs font-bold uppercase">
                                     <span>Low Stock Alerts</span>
-                                    <i class="fa-solid fa-triangle-exclamation text-amber-500"></i>
+                                    <i class="fa-solid fa-triangle-exclamation text-amber-500 group-hover:scale-110 transition-transform"></i>
                                 </div>
                                 <div class="text-2xl font-black text-amber-600 mt-2" x-text="inventoryDashboardData ? inventoryDashboardData.low_stock_count : '--'"></div>
-                                <div class="text-[11px] text-amber-500 font-medium mt-1">Below minimum threshold</div>
+                                <div class="text-[11px] text-amber-600 dark:text-amber-400 font-semibold mt-1 flex items-center justify-between">
+                                    <span>Below reorder threshold</span>
+                                    <span class="text-[10px] font-bold group-hover:underline">Inspect Items →</span>
+                                </div>
                             </div>
-                            <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+
+                            <!-- 3. Out of Stock Block (Clickable to Filter) -->
+                            <div @click="filterInventoryOutOfStock()"
+                                 title="Click to filter zero-quantity stock items"
+                                 class="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md hover:scale-[1.02] hover:border-rose-500/50 cursor-pointer transition-all duration-150 group">
                                 <div class="flex items-center justify-between text-slate-400 text-xs font-bold uppercase">
                                     <span>Out of Stock</span>
-                                    <i class="fa-solid fa-ban text-rose-500"></i>
+                                    <i class="fa-solid fa-ban text-rose-500 group-hover:scale-110 transition-transform"></i>
                                 </div>
                                 <div class="text-2xl font-black text-rose-600 mt-2" x-text="inventoryDashboardData ? inventoryDashboardData.out_of_stock_count : '--'"></div>
-                                <div class="text-[11px] text-rose-500 font-medium mt-1">Zero quantity remaining</div>
+                                <div class="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center justify-between">
+                                    <span>Zero quantity remaining</span>
+                                    <span class="text-[10px] font-bold group-hover:underline">View Depleted →</span>
+                                </div>
                             </div>
-                            <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+
+                            <!-- 4. Expiring in 30 Days Block (Clickable to Filter) -->
+                            <div @click="filterInventoryExpiringSoon()"
+                                 title="Click to view expiring items"
+                                 class="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md hover:scale-[1.02] hover:border-blue-500/50 cursor-pointer transition-all duration-150 group">
                                 <div class="flex items-center justify-between text-slate-400 text-xs font-bold uppercase">
                                     <span>Expiring in 30 Days</span>
-                                    <i class="fa-solid fa-hourglass-half text-blue-500"></i>
+                                    <i class="fa-solid fa-hourglass-half text-blue-500 group-hover:scale-110 transition-transform"></i>
                                 </div>
                                 <div class="text-2xl font-black text-blue-600 mt-2" x-text="inventoryDashboardData ? inventoryDashboardData.expiring_soon_count : '--'"></div>
-                                <div class="text-[11px] text-slate-500 mt-1">Perishables requiring rotation</div>
+                                <div class="text-[11px] text-blue-600 dark:text-blue-400 font-semibold mt-1 flex items-center justify-between">
+                                    <span>Perishables rotation</span>
+                                    <span class="text-[10px] font-bold group-hover:underline">View Rotation →</span>
+                                </div>
                             </div>
                         </div>
 

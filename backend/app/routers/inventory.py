@@ -95,7 +95,8 @@ def list_items(
         status=status,
         low_stock_only=low_stock,
         expiring_soon_only=expiring_soon,
-        search=search
+        search=search,
+        current_user=current_user
     )
 
 
@@ -159,7 +160,7 @@ def list_transactions(
     limit: int = Query(50, ge=1, le=200),
     current_user: Dict[str, Any] = Depends(get_current_user)
 ):
-    return InventoryService.list_transactions(item_id=item_id, transaction_type=transaction_type, limit=limit)
+    return InventoryService.list_transactions(item_id=item_id, transaction_type=transaction_type, limit=limit, current_user=current_user)
 
 
 # ==========================================
@@ -168,7 +169,7 @@ def list_transactions(
 
 @inventory_router.get("/dashboard", response_model=InventoryDashboardResponse, summary="Inventory telemetry and dashboard metrics")
 def get_inventory_dashboard(current_user: Dict[str, Any] = Depends(get_current_user)):
-    return InventoryService.get_dashboard()
+    return InventoryService.get_dashboard(current_user=current_user)
 
 
 # ==========================================
