@@ -27,6 +27,8 @@ def list_maintenance_tasks(
     priority_filter: Optional[str] = Query(None, description="Filter by priority level"),
     assigned_to: Optional[int] = Query(None, description="Filter by assigned worker ID"),
     hostel_id: Optional[int] = Query(None, description="Filter by hostel ID"),
+    limit: Optional[int] = Query(None, ge=1, le=500, description="Pagination limit"),
+    offset: Optional[int] = Query(0, ge=0, description="Pagination offset"),
     current_user: Dict[str, Any] = Depends(get_current_user)
 ) -> List[Dict[str, Any]]:
     """Retrieve maintenance tasks with optional status, priority, and worker filters."""
@@ -44,7 +46,9 @@ def list_maintenance_tasks(
             priority_filter=priority_filter,
             assigned_to=assigned_to,
             hostel_id=hostel_id,
-            current_user=current_user
+            current_user=current_user,
+            limit=limit,
+            offset=offset
         )
     finally:
         conn.close()

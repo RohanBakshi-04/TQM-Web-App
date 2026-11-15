@@ -92,7 +92,7 @@ class _PooledConnectionProxy:
 class _SQLitePool:
     """High-performance SQLite connection pool ensuring sub-millisecond query initiation."""
 
-    def __init__(self, max_per_path: int = 25):
+    def __init__(self, max_per_path: int = 128):
         self._max = max_per_path
         self._pools: Dict[str, Queue] = {}
         self._lock = threading.Lock()
@@ -114,13 +114,12 @@ class _SQLitePool:
         try:
             raw = q.get_nowait()
         except Empty:
-            raw = sqlite3.connect(path, timeout=10.0, check_same_thread=False)
+            raw = sqlite3.connect(path, timeout=30.0, check_same_thread=False)
             raw.row_factory = sqlite3.Row
             raw.execute("PRAGMA foreign_keys = ON;")
-            if settings.enable_sqlite_wal:
-                raw.execute("PRAGMA journal_mode = WAL;")
+            raw.execute("PRAGMA journal_mode = WAL;")
             raw.execute("PRAGMA synchronous = NORMAL;")
-            raw.execute("PRAGMA busy_timeout = 5000;")
+            raw.execute("PRAGMA busy_timeout = 30000;")
 
         return _PooledConnectionProxy(raw, self, path)
 
@@ -142,7 +141,7 @@ class _SQLitePool:
                 pass
 
 
-_GLOBAL_POOL = _SQLitePool(max_per_path=30)
+_GLOBAL_POOL = _SQLitePool(max_per_path=128)
 
 
 def _close_pools() -> None:

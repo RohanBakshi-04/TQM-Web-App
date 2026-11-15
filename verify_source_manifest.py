@@ -145,7 +145,7 @@ def run_manifest_verification():
     )
 
     if is_success:
-        print("VERIFICATION STATUS: SUCCESS (All 193 source artifacts verified, 0 discrepancies)")
+        print(f"VERIFICATION STATUS: SUCCESS (All {len(matched)} source artifacts verified, 0 discrepancies)")
         print("======================================================================")
         return True
     else:

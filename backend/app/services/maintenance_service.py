@@ -19,6 +19,7 @@ from backend.app.models.maintenance_dto import (
     MaintenanceTaskVerify,
 )
 from backend.app.services.cache_invalidation import CacheInvalidator
+from backend.app.services.cache_service import cache_service
 from backend.app.utils.logger import logger
 
 
@@ -172,9 +173,18 @@ class MaintenanceService:
         priority_filter: Optional[str] = None,
         assigned_to: Optional[int] = None,
         hostel_id: Optional[int] = None,
-        current_user: Optional[Dict[str, Any]] = None
+        current_user: Optional[Dict[str, Any]] = None,
+        limit: Optional[int] = None,
+        offset: Optional[int] = 0
     ) -> List[Dict[str, Any]]:
         """Fetch filtered maintenance tasks with related room, hostel, and user details."""
+        active_role = ((current_user.get("active_role") or current_user.get("role") or "").strip().lower()) if current_user else "anon"
+        uid = (current_user.get("user_id") or current_user.get("id")) if current_user else 0
+        cache_key = f"maint:tasks:{status_filter}:{priority_filter}:{assigned_to}:{hostel_id}:{active_role}:{uid}:{limit}:{offset}"
+        cached = cache_service.get(cache_key)
+        if cached is not None:
+            return cached
+
         cursor = conn.cursor()
         query = """
             SELECT 
@@ -240,10 +250,16 @@ class MaintenanceService:
                 query += f" AND c.student_id IN ({','.join('?' for _ in wards)})"
                 params.extend(wards)
 
-        query += " ORDER BY mt.id DESC;"
+        query += " ORDER BY mt.id DESC"
+        if limit is not None:
+            query += " LIMIT ? OFFSET ?"
+            params.extend([int(limit), int(offset or 0)])
+        query += ";"
 
         rows = cursor.execute(query, params).fetchall()
-        return [dict(r) for r in rows]
+        result = [dict(r) for r in rows]
+        cache_service.set(cache_key, result, ttl=30.0, tags=["maintenance"])
+        return result
 
     @staticmethod
     def get_task_by_id(conn: sqlite3.Connection, task_id: int, current_user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:

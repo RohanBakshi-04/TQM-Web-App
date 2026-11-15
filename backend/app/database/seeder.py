@@ -6,6 +6,7 @@ Quality Goal: Q05 - Reduce Response Time
 
 import sqlite3
 from typing import Optional
+from backend.app.config import settings
 from backend.app.database.connection import get_db_connection
 from backend.app.services.rbac_data import (
     ROLES_LIST,
@@ -146,43 +147,60 @@ def seed_database(conn: Optional[sqlite3.Connection] = None) -> bool:
                     """, (d_id, r_id, is_def))
 
         # 3. Seed Demo Users for Primary Roles (bcrypt hashed)
-        default_pw = "Password123!" # Consistent safe demo password for all demo accounts
-        hashed_pw = hash_password(default_pw)
+        if settings.app_env.lower() == "production" or not settings.enable_demo_seeding:
+            logger.warning("Production mode active or demo seeding disabled: Skipping default demo user accounts, demo hostels, and shared credentials.")
+            if getattr(settings, "initial_admin_password", None):
+                admin_pw_hash = hash_password(settings.initial_admin_password)
+                cursor.execute("""
+                    INSERT INTO users (username, email, password_hash, salt, first_name, last_name, phone)
+                    VALUES ('admin', 'admin@institution.edu', ?, '', 'System', 'Administrator', '9999999999')
+                    ON CONFLICT(username) DO NOTHING;
+                """, (admin_pw_hash,))
+                admin_uid = cursor.lastrowid
+                if admin_uid and "super_admin" in role_id_map:
+                    cursor.execute("INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?);", (admin_uid, role_id_map["super_admin"]))
+                logger.info("Provisioned secure production root administrator account.")
+            conn.commit()
+            logger.info("Production seeding completed: core taxonomy and permissions initialized with zero demo data.")
+            return True
+        else:
+            default_pw = "Password123!" # Consistent safe demo password for all demo accounts
+            hashed_pw = hash_password(default_pw)
 
-        demo_users = [
-            ("superadmin", "superadmin@univ.edu", hashed_pw, "", "Super", "Admin", "9800000001", "super_admin", None, None),
-            ("hosteladmin", "hosteladmin@univ.edu", hashed_pw, "", "Hostel", "Admin", "9800000002", "hostel_admin", None, 1),
-            ("warden", "warden@univ.edu", hashed_pw, "", "Dr. Anand", "Kulkarni", "9800000003", "warden", None, 1),
-            ("asstwarden", "asstwarden@univ.edu", hashed_pw, "", "Suresh", "Rao", "9800000004", "assistant_warden", None, 2),
-            ("rohan", "rohan.bakshi@univ.edu", hashed_pw, "", "Rohan", "Bakshi", "9810301057", "student", 1, 1),
-            ("accountant", "accountant@univ.edu", hashed_pw, "", "Manoj", "Sharma", "9800000006", "accountant", None, None),
-            ("messmanager", "messmanager@univ.edu", hashed_pw, "", "Rajesh", "Verma", "9800000007", "mess_manager", None, 1),
-            ("maintenance", "maintenance@univ.edu", hashed_pw, "", "Ramesh", "Kumar", "9800000008", "maintenance_staff", None, 1),
-            ("security", "security@univ.edu", hashed_pw, "", "Baljit", "Singh", "9800000009", "security_guard", None, 1),
-            ("admission", "admission@univ.edu", hashed_pw, "", "Geeta", "Iyer", "9800000010", "admission_officer", None, None),
-            ("parent", "parent@univ.edu", hashed_pw, "", "Sunil", "Bakshi", "9800000011", "parent_guardian", 1, 1),
-            ("evaluator", "evaluator@univ.edu", hashed_pw, "", "TQM Faculty", "Auditor", "9800000012", "auditor", None, None),
-            ("clerk", "clerk@univ.edu", hashed_pw, "", "Amit", "Patel", "9800000013", "hostel_clerk", None, 1),
-            ("secsupervisor", "secsupervisor@univ.edu", hashed_pw, "", "Gurpreet", "Singh", "9800000014", "security_supervisor", None, 1),
-            ("itadmin", "itadmin@univ.edu", hashed_pw, "", "Neha", "Verma", "9800000015", "it_admin", None, None),
-            ("institutional_admin", "institutional_admin@univ.edu", hashed_pw, "", "Dr. Meenakshi", "Sundaram", "9800000044", "institutional_admin", None, None),
-            ("hostel_allotment_officer", "hostel_allotment_officer@univ.edu", hashed_pw, "", "Pradeep", "Joshi", "9800000045", "hostel_allotment_officer", None, 1),
-            ("cashier", "cashier@univ.edu", hashed_pw, "", "Vikas", "Gupta", "9800000046", "cashier", None, 1),
-            ("cctv_operator", "cctv_operator@univ.edu", hashed_pw, "", "Harpreet", "Singh", "9800000047", "cctv_operator", None, 1),
-            ("head_chef", "head_chef@univ.edu", hashed_pw, "", "Sanjeev", "Kapoor", "9800000048", "head_chef", None, 1),
-            ("maintenance_manager", "maintenance_manager@univ.edu", hashed_pw, "", "Anil", "Tripathi", "9800000049", "maintenance_manager", None, 1),
-            ("electrician", "electrician@univ.edu", hashed_pw, "", "Mohan", "Lal", "9800000050", "electrician", None, 1),
-            ("plumber", "plumber@univ.edu", hashed_pw, "", "Ram", "Prasad", "9800000051", "plumber", None, 1),
-            ("carpenter", "carpenter@univ.edu", hashed_pw, "", "Jagdish", "Panchal", "9800000052", "carpenter", None, 1),
-            ("housekeeping_staff", "housekeeping_staff@univ.edu", hashed_pw, "", "Shanti", "Devi", "9800000053", "housekeeping_staff", None, 1),
-            ("laundry_staff", "laundry_staff@univ.edu", hashed_pw, "", "Kishore", "Kumar", "9800000054", "laundry_staff", None, 1),
-            ("medical_officer", "medical_officer@univ.edu", hashed_pw, "", "Dr. Shalini", "Bose", "9800000055", "medical_officer", None, 1),
-            ("inventory_manager", "inventory_manager@univ.edu", hashed_pw, "", "Deepak", "Chopra", "9800000056", "inventory_manager", None, 1),
-            ("procurement_manager", "procurement_manager@univ.edu", hashed_pw, "", "Sunita", "Mishra", "9800000057", "procurement_manager", None, 1),
-            ("transport_supervisor", "transport_supervisor@univ.edu", hashed_pw, "", "Ravinder", "Yadav", "9800000058", "transport_supervisor", None, 1),
-            ("sports_coordinator", "sports_coordinator@univ.edu", hashed_pw, "", "Arjun", "Rana", "9800000059", "sports_coordinator", None, 1),
-            ("grievance_officer", "grievance_officer@univ.edu", hashed_pw, "", "Justice", "Kothari", "9800000060", "grievance_officer", None, 1)
-        ]
+            demo_users = [
+                ("superadmin", "superadmin@univ.edu", hashed_pw, "", "Super", "Admin", "9800000001", "super_admin", None, None),
+                ("hosteladmin", "hosteladmin@univ.edu", hashed_pw, "", "Hostel", "Admin", "9800000002", "hostel_admin", None, 1),
+                ("warden", "warden@univ.edu", hashed_pw, "", "Dr. Anand", "Kulkarni", "9800000003", "warden", None, 1),
+                ("asstwarden", "asstwarden@univ.edu", hashed_pw, "", "Suresh", "Rao", "9800000004", "assistant_warden", None, 2),
+                ("rohan", "rohan.bakshi@univ.edu", hashed_pw, "", "Rohan", "Bakshi", "9810301057", "student", 1, 1),
+                ("accountant", "accountant@univ.edu", hashed_pw, "", "Manoj", "Sharma", "9800000006", "accountant", None, None),
+                ("messmanager", "messmanager@univ.edu", hashed_pw, "", "Rajesh", "Verma", "9800000007", "mess_manager", None, 1),
+                ("maintenance", "maintenance@univ.edu", hashed_pw, "", "Ramesh", "Kumar", "9800000008", "maintenance_staff", None, 1),
+                ("security", "security@univ.edu", hashed_pw, "", "Baljit", "Singh", "9800000009", "security_guard", None, 1),
+                ("admission", "admission@univ.edu", hashed_pw, "", "Geeta", "Iyer", "9800000010", "admission_officer", None, None),
+                ("parent", "parent@univ.edu", hashed_pw, "", "Sunil", "Bakshi", "9800000011", "parent_guardian", 1, 1),
+                ("evaluator", "evaluator@univ.edu", hashed_pw, "", "TQM Faculty", "Auditor", "9800000012", "auditor", None, None),
+                ("clerk", "clerk@univ.edu", hashed_pw, "", "Amit", "Patel", "9800000013", "hostel_clerk", None, 1),
+                ("secsupervisor", "secsupervisor@univ.edu", hashed_pw, "", "Gurpreet", "Singh", "9800000014", "security_supervisor", None, 1),
+                ("itadmin", "itadmin@univ.edu", hashed_pw, "", "Neha", "Verma", "9800000015", "it_admin", None, None),
+                ("institutional_admin", "institutional_admin@univ.edu", hashed_pw, "", "Dr. Meenakshi", "Sundaram", "9800000044", "institutional_admin", None, None),
+                ("hostel_allotment_officer", "hostel_allotment_officer@univ.edu", hashed_pw, "", "Pradeep", "Joshi", "9800000045", "hostel_allotment_officer", None, 1),
+                ("cashier", "cashier@univ.edu", hashed_pw, "", "Vikas", "Gupta", "9800000046", "cashier", None, 1),
+                ("cctv_operator", "cctv_operator@univ.edu", hashed_pw, "", "Harpreet", "Singh", "9800000047", "cctv_operator", None, 1),
+                ("head_chef", "head_chef@univ.edu", hashed_pw, "", "Sanjeev", "Kapoor", "9800000048", "head_chef", None, 1),
+                ("maintenance_manager", "maintenance_manager@univ.edu", hashed_pw, "", "Anil", "Tripathi", "9800000049", "maintenance_manager", None, 1),
+                ("electrician", "electrician@univ.edu", hashed_pw, "", "Mohan", "Lal", "9800000050", "electrician", None, 1),
+                ("plumber", "plumber@univ.edu", hashed_pw, "", "Ram", "Prasad", "9800000051", "plumber", None, 1),
+                ("carpenter", "carpenter@univ.edu", hashed_pw, "", "Jagdish", "Panchal", "9800000052", "carpenter", None, 1),
+                ("housekeeping_staff", "housekeeping_staff@univ.edu", hashed_pw, "", "Shanti", "Devi", "9800000053", "housekeeping_staff", None, 1),
+                ("laundry_staff", "laundry_staff@univ.edu", hashed_pw, "", "Kishore", "Kumar", "9800000054", "laundry_staff", None, 1),
+                ("medical_officer", "medical_officer@univ.edu", hashed_pw, "", "Dr. Shalini", "Bose", "9800000055", "medical_officer", None, 1),
+                ("inventory_manager", "inventory_manager@univ.edu", hashed_pw, "", "Deepak", "Chopra", "9800000056", "inventory_manager", None, 1),
+                ("procurement_manager", "procurement_manager@univ.edu", hashed_pw, "", "Sunita", "Mishra", "9800000057", "procurement_manager", None, 1),
+                ("transport_supervisor", "transport_supervisor@univ.edu", hashed_pw, "", "Ravinder", "Yadav", "9800000058", "transport_supervisor", None, 1),
+                ("sports_coordinator", "sports_coordinator@univ.edu", hashed_pw, "", "Arjun", "Rana", "9800000059", "sports_coordinator", None, 1),
+                ("grievance_officer", "grievance_officer@univ.edu", hashed_pw, "", "Justice", "Kothari", "9800000060", "grievance_officer", None, 1)
+            ]
 
         user_id_map = {}
         for (uname, email, pwd, salt, fn, ln, ph, role_name, link_s, link_h) in demo_users:

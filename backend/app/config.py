@@ -5,7 +5,7 @@ Quality Goal: Q05 - Reduce Response Time
 """
 
 import os
-from typing import List
+from typing import List, Optional
 from pydantic import BaseModel
 
 
@@ -25,6 +25,7 @@ class Settings(BaseModel):
     enable_demo_seeding: bool = os.getenv("ENABLE_DEMO_SEEDING", "auto").lower() in ("true", "1", "yes") or (
         os.getenv("ENABLE_DEMO_SEEDING", "auto").lower() == "auto" and os.getenv("APP_ENV", "development") != "production"
     )
+    initial_admin_password: Optional[str] = os.getenv("INITIAL_ADMIN_PASSWORD")
     cors_origins: List[str] = [
         origin.strip() for origin in os.getenv("CORS_ORIGINS", "http://127.0.0.1:8000,http://localhost:8000").split(",") if origin.strip()
     ]
@@ -33,7 +34,7 @@ class Settings(BaseModel):
     ]
 
     def validate_production_secrets(self) -> None:
-        """Enforce strong, non-default cryptographic secret keys when running in production."""
+        """Enforce strong, non-default cryptographic secret keys and production credential isolation."""
         known_defaults = {
             "tqm-q05-hms-secret-key-2026",
             "tqm-q05-hms-secret-key-2026-dev-32bytes-min",
@@ -42,7 +43,8 @@ class Settings(BaseModel):
             "replace-this-in-production-with-a-secure-random-key-min-32-chars",
             "prod_super_secret_jwt_signing_key_replace_me_randomly_12345",
             "secret",
-            "changeme"
+            "changeme",
+            "Password123!"
         }
         if self.app_env.lower() == "production":
             for key_name, key in [("SECRET_KEY", self.secret_key), ("JWT_SECRET_KEY", self.jwt_secret_key)]:
@@ -52,6 +54,21 @@ class Settings(BaseModel):
                         f"a cryptographically strong {key_name} of at least 32 characters "
                         f"must be provided via environment variable, and cannot use default placeholders."
                     )
+            explicitly_enabled = (
+                ("enable_demo_seeding" in getattr(self, "model_fields_set", getattr(self, "__fields_set__", set())) and self.enable_demo_seeding)
+                or os.getenv("ENABLE_DEMO_SEEDING", "").lower() in ("true", "1", "yes")
+            )
+            if explicitly_enabled:
+                raise ValueError(
+                    "CRITICAL SECURITY CONFIGURATION ERROR: Demo seeding cannot be enabled in production environment."
+                )
+            # Enforce demo seeding disabled in production
+            self.enable_demo_seeding = False
+
+            if self.initial_admin_password and (self.initial_admin_password in known_defaults or len(self.initial_admin_password) < 12):
+                raise ValueError(
+                    "CRITICAL SECURITY CONFIGURATION ERROR: In production, INITIAL_ADMIN_PASSWORD must be at least 12 characters and cannot use default placeholders."
+                )
 
 
 settings = Settings()

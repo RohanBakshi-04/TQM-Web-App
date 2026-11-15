@@ -157,6 +157,16 @@ class AuthService:
                         detail=f"Account is temporarily locked due to excessive failed attempts. Try again in {remaining_mins} minutes."
                     )
 
+            # Production Credential Hardening: Reject shared demo credentials in production mode
+            if settings.app_env.lower() == "production":
+                known_insecure_passwords = {"Password123!", "password123", "admin123", "secret", "changeme", "test1234"}
+                if password in known_insecure_passwords:
+                    cls._log_login(conn, user["id"], username_or_email, ip_address, user_agent, "BLOCKED", "Insecure default demo password rejected in production")
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Production security policy prohibits default demo credentials. Please initialize secure production credentials."
+                    )
+
             # Verify password
             if not verify_password(password, user["password_hash"]):
                 new_failed = user["failed_login_attempts"] + 1

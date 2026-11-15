@@ -630,6 +630,13 @@ class FeeService:
     @classmethod
     def get_invoices(cls, filters: Dict[str, Any], current_user: Dict[str, Any]) -> Dict[str, Any]:
         """Fetch filtered and paginated invoices adhering strictly to RBAC data boundaries."""
+        active_role = ((current_user.get("active_role") or current_user.get("role") or "").strip().lower()) if current_user else "anon"
+        uid = (current_user.get("user_id") or current_user.get("id")) if current_user else 0
+        cache_key = f"finance:invoices:{active_role}:{uid}:{str(sorted(filters.items()))}"
+        cached = cache_service.get(cache_key)
+        if cached is not None:
+            return cached
+
         conn = get_db_connection()
         try:
             cursor = conn.cursor()
@@ -677,17 +684,26 @@ class FeeService:
 
             where_str = " AND ".join(where_clauses)
 
-            # Count total
-            cursor.execute(f"""
-                SELECT COUNT(inv.id)
-                FROM invoices inv
-                JOIN students s ON s.id = inv.student_id
-                LEFT JOIN room_allocations ra ON ra.student_id = s.id AND ra.allocation_status = 'Active'
-                LEFT JOIN rooms r ON r.id = ra.room_id
-                LEFT JOIN floors f ON f.id = r.floor_id
-                LEFT JOIN buildings bld ON bld.id = f.building_id
-                WHERE {where_str};
-            """, params)
+            # Count total (optimized query path)
+            if "bld." in where_str or "r." in where_str:
+                count_query = f"""
+                    SELECT COUNT(inv.id)
+                    FROM invoices inv
+                    JOIN students s ON s.id = inv.student_id
+                    LEFT JOIN room_allocations ra ON ra.student_id = s.id AND ra.allocation_status = 'Active'
+                    LEFT JOIN rooms r ON r.id = ra.room_id
+                    LEFT JOIN floors f ON f.id = r.floor_id
+                    LEFT JOIN buildings bld ON bld.id = f.building_id
+                    WHERE {where_str};
+                """
+            else:
+                count_query = f"""
+                    SELECT COUNT(inv.id)
+                    FROM invoices inv
+                    JOIN students s ON s.id = inv.student_id
+                    WHERE {where_str};
+                """
+            cursor.execute(count_query, params)
             total = cursor.fetchone()[0]
 
             limit = int(filters.get("limit", 50))
@@ -732,12 +748,14 @@ class FeeService:
 
                 records.append(item)
 
-            return {
+            result = {
                 "total": total,
                 "limit": limit,
                 "offset": offset,
                 "records": records
             }
+            cache_service.set(cache_key, result, ttl=30.0, tags=["finance"])
+            return result
         finally:
             conn.close()
 
