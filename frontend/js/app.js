@@ -1837,6 +1837,7 @@ selectPreset(preset) {
 
             this.loadDashboardStats();
             this.loadPendingRegistrations();
+            this.loadAnnouncements();
             if (this.activeRoleView === "student") {
                 this.loadMyStudentProfile();
                 this.loadMyComplaints();
@@ -2194,6 +2195,8 @@ selectPreset(preset) {
             this.studentProfile = null;
             this.usersList = [];
             this.isolationTestResult = null;
+            this.emergencyAnnouncement = null;
+            this.dismissedEmergencyIds = [];
             this.userMenuOpen = false;
             this.activeSection = "welcome";
             this.showToast("Signed out successfully", "info");
@@ -5668,6 +5671,7 @@ selectPreset(preset) {
         // --- ANNOUNCEMENTS STATE ---
         announcementsList: [],
         emergencyAnnouncement: null,
+        dismissedEmergencyIds: [],
         announcementModalOpen: false,
         editingAnnouncementId: null,
         maintenanceFilterCategory: 'all',
@@ -5690,9 +5694,13 @@ selectPreset(preset) {
             try {
                 const list = await window.API.getAnnouncements({ limit: 100 });
                 this.announcementsList = list || [];
-                // Check for high-priority emergency announcements
+                if (!this.dismissedEmergencyIds) this.dismissedEmergencyIds = [];
+                // Check for high-priority emergency announcements not yet acknowledged or dismissed
                 this.emergencyAnnouncement = this.announcementsList.find(a => 
-                    (a.priority === 'Critical' || a.priority === 'Emergency') && a.status === 'Published' && !a.is_acknowledged_by_me
+                    (a.priority === 'Critical' || a.priority === 'Emergency') && 
+                    a.status === 'Published' && 
+                    !a.is_acknowledged_by_me && 
+                    !this.dismissedEmergencyIds.includes(a.id)
                 ) || null;
             } catch (err) {
                 console.error("Failed to load announcements:", err);
@@ -5799,18 +5807,34 @@ selectPreset(preset) {
 
         async acknowledgeAnnouncementAction(id) {
             try {
+                // Instantly remove banner from UI
+                this.emergencyAnnouncement = null;
+                if (!this.dismissedEmergencyIds) this.dismissedEmergencyIds = [];
+                if (id && !this.dismissedEmergencyIds.includes(id)) {
+                    this.dismissedEmergencyIds.push(id);
+                }
+
                 await window.API.acknowledgeAnnouncement(id);
                 this.showToast("Notice acknowledged.", "success");
+
                 if (this.selectedAnnouncement && this.selectedAnnouncement.id === id) {
                     this.selectedAnnouncement.is_acknowledged_by_me = true;
                 }
-                if (this.emergencyAnnouncement && this.emergencyAnnouncement.id === id) {
-                    this.emergencyAnnouncement = null;
+                const target = this.announcementsList.find(a => a.id === id);
+                if (target) {
+                    target.is_acknowledged_by_me = true;
                 }
-                await this.loadAnnouncements();
             } catch (err) {
                 this.showToast(`Error: ${err.message}`, "error");
             }
+        },
+
+        dismissEmergencyAnnouncement(id) {
+            if (!this.dismissedEmergencyIds) this.dismissedEmergencyIds = [];
+            if (id && !this.dismissedEmergencyIds.includes(id)) {
+                this.dismissedEmergencyIds.push(id);
+            }
+            this.emergencyAnnouncement = null;
         },
 
         async viewAnnouncementAudience(id) {
