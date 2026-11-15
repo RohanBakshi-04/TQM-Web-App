@@ -32,6 +32,20 @@ class AuthService:
     """Enterprise authentication service with token rotation, lockout protection, and RBAC."""
 
     @staticmethod
+    def get_user_roles(conn: sqlite3.Connection, user_id: int) -> List[str]:
+        """Retrieve active role names assigned to a user."""
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT r.name FROM roles r
+            JOIN user_roles ur ON r.id = ur.role_id
+            WHERE ur.user_id = ?
+              AND (ur.status IS NULL OR ur.status = 'Active')
+              AND (ur.valid_until IS NULL OR ur.valid_until > datetime('now'))
+            ORDER BY ur.id;
+        """, (user_id,))
+        return [r[0] for r in cursor.fetchall()]
+
+    @staticmethod
     def get_user_roles_and_permissions(conn: sqlite3.Connection, user_id: int) -> Tuple[List[str], Set[str]]:
         """Retrieve all role names and resolved permissions for a user."""
         cursor = conn.cursor()

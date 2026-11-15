@@ -95,6 +95,7 @@ class _SQLitePool:
     def __init__(self, max_per_path: int = 128):
         self._max = max_per_path
         self._pools: Dict[str, Queue] = {}
+        self._wal_initialized: set = set()
         self._lock = threading.Lock()
 
     def _get_queue(self, path: str) -> Queue:
@@ -117,9 +118,18 @@ class _SQLitePool:
             raw = sqlite3.connect(path, timeout=30.0, check_same_thread=False)
             raw.row_factory = sqlite3.Row
             raw.execute("PRAGMA foreign_keys = ON;")
-            raw.execute("PRAGMA journal_mode = WAL;")
             raw.execute("PRAGMA synchronous = NORMAL;")
             raw.execute("PRAGMA busy_timeout = 30000;")
+            if path not in self._wal_initialized:
+                with self._lock:
+                    if path not in self._wal_initialized:
+                        try:
+                            cur = raw.execute("PRAGMA journal_mode;")
+                            if cur.fetchone()[0].lower() != "wal":
+                                raw.execute("PRAGMA journal_mode = WAL;")
+                        except Exception:
+                            pass
+                        self._wal_initialized.add(path)
 
         return _PooledConnectionProxy(raw, self, path)
 

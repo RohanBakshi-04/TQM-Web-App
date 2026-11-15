@@ -99,7 +99,7 @@ def get_current_user(
                 detail="Authentication session has been revoked. Please log in again."
             )
 
-        roles, all_assigned_permissions = AuthService.get_user_roles_and_permissions(conn, user_id)
+        roles = AuthService.get_user_roles(conn, user_id)
 
         # Resolve active_role from token payload or default to primary assigned role
         active_role = payload.get("active_role")
