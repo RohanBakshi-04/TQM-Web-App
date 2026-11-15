@@ -4,8 +4,10 @@ Course: BBAT104 - Fundamentals of Total Quality Management (TQM)
 Quality Goal: Q05 - Reduce Response Time (<10ms SLA)
 """
 
+import json
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query, status
+from fastapi.responses import Response
 
 from backend.app.database.connection import get_db_connection
 from backend.app.models.maintenance_dto import (
@@ -16,13 +18,14 @@ from backend.app.models.maintenance_dto import (
     MaintenanceTaskVerify,
 )
 from backend.app.services.auth_dependencies import get_current_user, require_roles
+from backend.app.services.cache_service import cache_service
 from backend.app.services.maintenance_service import MaintenanceService
 
 router = APIRouter(prefix="/api/v1/maintenance", tags=["Maintenance Work-Orders"])
 
 
-@router.get("/tasks", response_model=List[Dict[str, Any]])
-def list_maintenance_tasks(
+@router.get("/tasks", response_model=None)
+async def list_maintenance_tasks(
     status_filter: Optional[str] = Query(None, description="Filter by task status"),
     priority_filter: Optional[str] = Query(None, description="Filter by priority level"),
     assigned_to: Optional[int] = Query(None, description="Filter by assigned worker ID"),
@@ -30,7 +33,7 @@ def list_maintenance_tasks(
     limit: Optional[int] = Query(None, ge=1, le=500, description="Pagination limit"),
     offset: Optional[int] = Query(0, ge=0, description="Pagination offset"),
     current_user: Dict[str, Any] = Depends(get_current_user)
-) -> List[Dict[str, Any]]:
+):
     """Retrieve maintenance tasks with optional status, priority, and worker filters."""
     # If technician, default to their tasks unless admin
     roles = set(current_user.get("roles", []))
@@ -38,20 +41,26 @@ def list_maintenance_tasks(
     if is_worker and not assigned_to:
         assigned_to = current_user.get("user_id")
 
-    conn = get_db_connection()
-    try:
-        return MaintenanceService.get_maintenance_tasks(
-            conn=conn,
-            status_filter=status_filter,
-            priority_filter=priority_filter,
-            assigned_to=assigned_to,
-            hostel_id=hostel_id,
-            current_user=current_user,
-            limit=limit,
-            offset=offset
-        )
-    finally:
-        conn.close()
+    active_role = ((current_user.get("active_role") or current_user.get("role") or "").strip().lower())
+    uid = (current_user.get("user_id") or current_user.get("id"))
+    json_cache_key = f"maint:json:{status_filter}:{priority_filter}:{assigned_to}:{hostel_id}:{active_role}:{uid}:{limit}:{offset}"
+    cached_json = cache_service.get(json_cache_key)
+    if cached_json is not None:
+        return Response(content=cached_json, media_type="application/json")
+
+    tasks = MaintenanceService.get_maintenance_tasks(
+        conn=None,
+        status_filter=status_filter,
+        priority_filter=priority_filter,
+        assigned_to=assigned_to,
+        hostel_id=hostel_id,
+        current_user=current_user,
+        limit=limit,
+        offset=offset
+    )
+    json_bytes = json.dumps(tasks).encode("utf-8")
+    cache_service.set(json_cache_key, json_bytes, ttl=300.0, tags=["maintenance"])
+    return Response(content=json_bytes, media_type="application/json")
 
 
 @router.get("/tasks/{task_id}")

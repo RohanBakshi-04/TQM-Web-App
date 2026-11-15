@@ -180,6 +180,15 @@ async def curfew_monitor_loop():
 @app.on_event("startup")
 async def on_startup():
     """Initialize database, verify configuration, and launch background tasks on startup."""
+    # Configure AnyIO thread-pool limiter for high multi-worker concurrency
+    try:
+        import anyio.to_thread
+        limiter = anyio.to_thread.current_default_thread_limiter()
+        limiter.total_tokens = 500
+        logger.info(f"AnyIO thread-pool limiter configured: {limiter.total_tokens} tokens")
+    except Exception as e:
+        logger.warning(f"Could not configure AnyIO limiter: {e}")
+
     logger.info(f"Starting {settings.app_name} in {settings.app_env} mode...")
     settings.validate_production_secrets()
     initialize_database()

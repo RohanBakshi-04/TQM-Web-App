@@ -463,6 +463,11 @@ class AuthService:
             cursor.execute("UPDATE users SET token_version = token_version + 1 WHERE id = ?;", (user_id,))
             cursor.execute("UPDATE refresh_tokens SET is_revoked = 1 WHERE user_id = ?;", (user_id,))
             conn.commit()
+            try:
+                from backend.app.services.auth_dependencies import invalidate_user_auth_cache
+                invalidate_user_auth_cache(user_id)
+            except Exception:
+                pass
             return True
         finally:
             if should_close:
@@ -569,6 +574,11 @@ class AuthService:
             ver_row = cursor.fetchone()
             new_ver = ver_row["token_version"] if ver_row and "token_version" in ver_row.keys() else 1
             conn.commit()
+            try:
+                from backend.app.services.auth_dependencies import invalidate_user_auth_cache
+                invalidate_user_auth_cache(user_id)
+            except Exception:
+                pass
             return new_ver
         finally:
             if should_close:

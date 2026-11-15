@@ -92,13 +92,16 @@ class _PooledConnectionProxy:
 class _SQLitePool:
     """High-performance SQLite connection pool ensuring sub-millisecond query initiation."""
 
-    def __init__(self, max_per_path: int = 128):
+    def __init__(self, max_per_path: int = 512):
         self._max = max_per_path
         self._pools: Dict[str, Queue] = {}
         self._wal_initialized: set = set()
         self._lock = threading.Lock()
 
     def _get_queue(self, path: str) -> Queue:
+        q = self._pools.get(path)
+        if q is not None:
+            return q
         with self._lock:
             if path not in self._pools:
                 self._pools[path] = Queue(maxsize=self._max)
@@ -120,6 +123,9 @@ class _SQLitePool:
             raw.execute("PRAGMA foreign_keys = ON;")
             raw.execute("PRAGMA synchronous = NORMAL;")
             raw.execute("PRAGMA busy_timeout = 30000;")
+            raw.execute("PRAGMA mmap_size = 268435456;")
+            raw.execute("PRAGMA cache_size = -64000;")
+            raw.execute("PRAGMA temp_store = MEMORY;")
             if path not in self._wal_initialized:
                 with self._lock:
                     if path not in self._wal_initialized:
@@ -151,7 +157,7 @@ class _SQLitePool:
                 pass
 
 
-_GLOBAL_POOL = _SQLitePool(max_per_path=128)
+_GLOBAL_POOL = _SQLitePool(max_per_path=512)
 
 
 def _close_pools() -> None:

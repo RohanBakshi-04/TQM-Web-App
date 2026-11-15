@@ -5,7 +5,9 @@ Quality Goal: Q05 - Reduce Response Time
 """
 
 import sqlite3
-from typing import Any, Dict, List, Optional, Union
+import threading
+import time
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from backend.app.database.connection import get_db_connection
@@ -23,12 +25,26 @@ security = HTTPBearer(auto_error=False)
 
 _ROLE_META_CACHE: Dict[str, Tuple[str, str]] = {}
 _ROLE_PERM_CACHE: Dict[str, Set[str]] = {}
+_USER_CACHE_LOCK = threading.RLock()
+_USER_PROFILE_CACHE: Dict[Tuple[int, Optional[str], int], Tuple[float, Dict[str, Any]]] = {}
+
+
+def invalidate_user_auth_cache(user_id: Optional[int] = None):
+    """Evict cached user profile records upon password change, role update, or logout."""
+    with _USER_CACHE_LOCK:
+        if user_id is None:
+            _USER_PROFILE_CACHE.clear()
+        else:
+            keys_to_del = [k for k in _USER_PROFILE_CACHE if k[0] == user_id]
+            for k in keys_to_del:
+                _USER_PROFILE_CACHE.pop(k, None)
 
 
 def invalidate_role_cache():
     """Clear in-memory role metadata and permission cache."""
     _ROLE_META_CACHE.clear()
     _ROLE_PERM_CACHE.clear()
+    invalidate_user_auth_cache()
 
 
 def get_current_user(
@@ -98,6 +114,18 @@ def get_current_user(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Authentication session has been revoked. Please log in again."
             )
+
+        # Q05 Fast-Path RBAC Profile Cache (sub-millisecond retrieval on verified tokens)
+        active_role_claim = payload.get("active_role")
+        now_ts = time.time()
+        cache_key = (user_id, active_role_claim, int(user_tok_ver))
+
+        with _USER_CACHE_LOCK:
+            cached_entry = _USER_PROFILE_CACHE.get(cache_key)
+            if cached_entry is not None:
+                cached_time, cached_dict = cached_entry
+                if (now_ts - cached_time) < 60.0:  # 60s TTL
+                    return dict(cached_dict)
 
         roles = AuthService.get_user_roles(conn, user_id)
 
@@ -187,7 +215,7 @@ def get_current_user(
         except sqlite3.OperationalError:
             pass
 
-        return {
+        res_dict = {
             "id": user_row["id"],
             "user_id": user_row["id"],
             "username": user_row["username"],
@@ -215,6 +243,13 @@ def get_current_user(
             "token_version": user_tok_ver,
             "user_scopes": user_scopes
         }
+
+        with _USER_CACHE_LOCK:
+            if len(_USER_PROFILE_CACHE) >= 5000:
+                _USER_PROFILE_CACHE.pop(next(iter(_USER_PROFILE_CACHE)), None)
+            _USER_PROFILE_CACHE[cache_key] = (now_ts, dict(res_dict))
+
+        return res_dict
     finally:
         conn.close()
 

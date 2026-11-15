@@ -27,28 +27,24 @@ def get_executive_overview(
     current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "it_admin", "auditor"))
 ) -> Dict[str, Any]:
     """SA-01 Super Admin Executive Overview Telemetry with Q05 sub-10ms response guarantee."""
-    conn = get_db_connection()
-    try:
-        # Enforce hostel scoping for non-global administrative roles
-        user_roles = current_user.get("roles", [])
-        effective_hostel_id = hostel_id
-        if "super_admin" not in user_roles and "auditor" not in user_roles and "it_admin" not in user_roles:
-            effective_hostel_id = current_user.get("linked_hostel_id") or hostel_id
+    # Enforce hostel scoping for non-global administrative roles
+    user_roles = current_user.get("roles", [])
+    effective_hostel_id = hostel_id
+    if "super_admin" not in user_roles and "auditor" not in user_roles and "it_admin" not in user_roles:
+        effective_hostel_id = current_user.get("linked_hostel_id") or hostel_id
 
-        return DashboardService.get_super_admin_executive_metrics(
-            conn=conn,
-            user_roles=user_roles,
-            user_id=current_user.get("user_id"),
-            academic_session=academic_session,
-            date_from=date_from,
-            date_to=date_to,
-            campus=campus,
-            hostel_id=effective_hostel_id,
-            department=department,
-            bypass_cache=bypass_cache
-        )
-    finally:
-        conn.close()
+    return DashboardService.get_super_admin_executive_metrics(
+        conn=None,
+        user_roles=user_roles,
+        user_id=current_user.get("user_id"),
+        academic_session=academic_session,
+        date_from=date_from,
+        date_to=date_to,
+        campus=campus,
+        hostel_id=effective_hostel_id,
+        department=department,
+        bypass_cache=bypass_cache
+    )
 
 
 @router.get("/stats")
@@ -57,19 +53,15 @@ def get_dashboard_stats(
     current_user: Dict[str, Any] = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Return cached dashboard aggregation statistics across operational domains."""
-    conn = get_db_connection()
-    try:
-        return DashboardService.get_dashboard_metrics(
-            conn=conn,
-            user_roles=current_user.get("roles", []),
-            user_id=current_user.get("user_id"),
-            linked_hostel_id=current_user.get("linked_hostel_id"),
-            linked_student_id=current_user.get("linked_student_id"),
-            requested_hostel_id=hostel_id,
-            bypass_cache=False
-        )
-    finally:
-        conn.close()
+    return DashboardService.get_dashboard_metrics(
+        conn=None,
+        user_roles=current_user.get("roles", []),
+        user_id=current_user.get("user_id"),
+        linked_hostel_id=current_user.get("linked_hostel_id"),
+        linked_student_id=current_user.get("linked_student_id"),
+        requested_hostel_id=hostel_id,
+        bypass_cache=False
+    )
 
 
 @metrics_router.get("/dashboard")

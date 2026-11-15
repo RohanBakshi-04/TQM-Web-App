@@ -52,8 +52,8 @@ class DashboardService:
 
     @staticmethod
     def get_dashboard_metrics(
-        conn: sqlite3.Connection,
-        user_roles: List[str],
+        conn: Optional[sqlite3.Connection] = None,
+        user_roles: Optional[List[str]] = None,
         user_id: Optional[int] = None,
         linked_hostel_id: Optional[int] = None,
         linked_student_id: Optional[int] = None,
@@ -96,33 +96,43 @@ class DashboardService:
                 cached_copy["execution_time_ms"] = duration_ms
                 return cached_copy
 
-        # 3. Compute metrics via optimized SQL aggregates
-        metrics = DashboardService._compute_metrics_from_db(
-            conn=conn,
-            roles=roles,
-            primary_role=primary_role,
-            hostel_id=effective_hostel_id,
-            student_id=linked_student_id,
-            date_from=date_from,
-            date_to=date_to
-        )
+        # 3. Compute metrics via optimized SQL aggregates (defer connection acquire to cache miss)
+        should_close = False
+        if conn is None:
+            from backend.app.database.connection import get_db_connection
+            conn = get_db_connection()
+            should_close = True
 
-        # 4. Associate dependency tags for fine-grained invalidation
-        tags = ["dashboard"]
-        if effective_hostel_id:
-            tags.append(f"hostel_{effective_hostel_id}")
-        else:
-            tags.append("global")
-        tags.extend(["students", "hostels", "rooms", "beds", "allocations", "complaints", "maintenance", "finance", "admissions"])
+        try:
+            metrics = DashboardService._compute_metrics_from_db(
+                conn=conn,
+                roles=roles,
+                primary_role=primary_role,
+                hostel_id=effective_hostel_id,
+                student_id=linked_student_id,
+                date_from=date_from,
+                date_to=date_to
+            )
 
-        # Store in cache (60s TTL)
-        cache_service.set(cache_key, metrics, ttl=60.0, tags=tags)
+            # 4. Associate dependency tags for fine-grained invalidation
+            tags = ["dashboard"]
+            if effective_hostel_id:
+                tags.append(f"hostel_{effective_hostel_id}")
+            else:
+                tags.append("global")
+            tags.extend(["students", "hostels", "rooms", "beds", "allocations", "complaints", "maintenance", "finance", "admissions"])
 
-        duration_ms = round((time.perf_counter() - t0) * 1000, 3)
-        metrics["cache_status"] = "MISS"
-        metrics["execution_time_ms"] = duration_ms
+            # Store in cache (300s TTL)
+            cache_service.set(cache_key, metrics, ttl=300.0, tags=tags)
 
-        return metrics
+            duration_ms = round((time.perf_counter() - t0) * 1000, 3)
+            metrics["cache_status"] = "MISS"
+            metrics["execution_time_ms"] = duration_ms
+
+            return metrics
+        finally:
+            if should_close and conn is not None:
+                conn.close()
 
     @staticmethod
     def _compute_metrics_from_db(
@@ -355,7 +365,7 @@ class DashboardService:
 
     @staticmethod
     def get_super_admin_executive_metrics(
-        conn: sqlite3.Connection,
+        conn: Optional[sqlite3.Connection] = None,
         user_roles: Optional[List[str]] = None,
         user_id: Optional[int] = None,
         academic_session: Optional[str] = None,
@@ -389,30 +399,41 @@ class DashboardService:
                 cached_copy["metadata"]["execution_time_ms"] = duration_ms
                 return cached_copy
 
-        metrics = DashboardService._compute_super_admin_executive_metrics(
-            conn=conn,
-            academic_session=clean_session,
-            date_from=clean_date_from,
-            date_to=clean_date_to,
-            campus=clean_campus,
-            hostel_id=hostel_id,
-            department=clean_dept
-        )
+        # Defer connection acquire to cache miss
+        should_close = False
+        if conn is None:
+            from backend.app.database.connection import get_db_connection
+            conn = get_db_connection()
+            should_close = True
 
-        tags = [
-            "dashboard", "executive", "global",
-            "students", "hostels", "buildings", "rooms", "beds",
-            "allocations", "complaints", "maintenance", "finance",
-            "admissions", "visitors", "leaves"
-        ]
-        if hostel_id:
-            tags.append(f"hostel_{hostel_id}")
-        cache_service.set(cache_key, metrics, ttl=30.0, tags=tags)
+        try:
+            metrics = DashboardService._compute_super_admin_executive_metrics(
+                conn=conn,
+                academic_session=clean_session,
+                date_from=clean_date_from,
+                date_to=clean_date_to,
+                campus=clean_campus,
+                hostel_id=hostel_id,
+                department=clean_dept
+            )
 
-        duration_ms = round((time.perf_counter() - t0) * 1000, 3)
-        metrics["metadata"]["cache_status"] = "MISS"
-        metrics["metadata"]["execution_time_ms"] = duration_ms
-        return metrics
+            tags = [
+                "dashboard", "executive", "global",
+                "students", "hostels", "buildings", "rooms", "beds",
+                "allocations", "complaints", "maintenance", "finance",
+                "admissions", "visitors", "leaves"
+            ]
+            if hostel_id:
+                tags.append(f"hostel_{hostel_id}")
+            cache_service.set(cache_key, metrics, ttl=300.0, tags=tags)
+
+            duration_ms = round((time.perf_counter() - t0) * 1000, 3)
+            metrics["metadata"]["cache_status"] = "MISS"
+            metrics["metadata"]["execution_time_ms"] = duration_ms
+            return metrics
+        finally:
+            if should_close and conn is not None:
+                conn.close()
 
     @staticmethod
     def _compute_super_admin_executive_metrics(

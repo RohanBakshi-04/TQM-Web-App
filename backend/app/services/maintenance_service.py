@@ -168,7 +168,7 @@ class MaintenanceService:
 
     @staticmethod
     def get_maintenance_tasks(
-        conn: sqlite3.Connection,
+        conn: Optional[sqlite3.Connection] = None,
         status_filter: Optional[str] = None,
         priority_filter: Optional[str] = None,
         assigned_to: Optional[int] = None,
@@ -185,81 +185,91 @@ class MaintenanceService:
         if cached is not None:
             return cached
 
-        cursor = conn.cursor()
-        query = """
-            SELECT 
-                mt.id, mt.task_code, mt.complaint_id, mt.room_id, mt.title, mt.description,
-                mt.priority, mt.status, mt.assigned_to, mt.assigned_worker, mt.resolution_notes,
-                mt.completion_photo_url, mt.hold_reason, mt.deadline, mt.estimated_cost,
-                mt.actual_cost, mt.scheduled_date, mt.verified_by, mt.verified_at, mt.completed_at, mt.created_at,
-                r.room_number, r.status AS room_status,
-                b.name AS building_name, b.hostel_id,
-                h.name AS hostel_name, h.code AS hostel_code,
-                u.first_name || ' ' || u.last_name AS technician_name, u.email AS technician_email,
-                c.complaint_id AS complaint_ticket, c.category AS complaint_category,
-                s.student_id AS student_enrollment, s.first_name || ' ' || s.last_name AS student_name
-            FROM maintenance_tasks mt
-            LEFT JOIN rooms r ON mt.room_id = r.id
-            LEFT JOIN floors f ON r.floor_id = f.id
-            LEFT JOIN buildings b ON f.building_id = b.id
-            LEFT JOIN hostels h ON b.hostel_id = h.id
-            LEFT JOIN users u ON mt.assigned_to = u.id
-            LEFT JOIN complaints c ON mt.complaint_id = c.id
-            LEFT JOIN students s ON c.student_id = s.id
-            WHERE 1=1
-        """
-        params: List[Any] = []
+        should_close = False
+        if conn is None:
+            from backend.app.database.connection import get_db_connection
+            conn = get_db_connection()
+            should_close = True
 
-        if status_filter and status_filter.lower() != "all":
-            query += " AND mt.status = ?"
-            params.append(status_filter)
+        try:
+            cursor = conn.cursor()
+            query = """
+                SELECT 
+                    mt.id, mt.task_code, mt.complaint_id, mt.room_id, mt.title, mt.description,
+                    mt.priority, mt.status, mt.assigned_to, mt.assigned_worker, mt.resolution_notes,
+                    mt.completion_photo_url, mt.hold_reason, mt.deadline, mt.estimated_cost,
+                    mt.actual_cost, mt.scheduled_date, mt.verified_by, mt.verified_at, mt.completed_at, mt.created_at,
+                    r.room_number, r.status AS room_status,
+                    b.name AS building_name, b.hostel_id,
+                    h.name AS hostel_name, h.code AS hostel_code,
+                    u.first_name || ' ' || u.last_name AS technician_name, u.email AS technician_email,
+                    c.complaint_id AS complaint_ticket, c.category AS complaint_category,
+                    s.student_id AS student_enrollment, s.first_name || ' ' || s.last_name AS student_name
+                FROM maintenance_tasks mt
+                LEFT JOIN rooms r ON mt.room_id = r.id
+                LEFT JOIN floors f ON r.floor_id = f.id
+                LEFT JOIN buildings b ON f.building_id = b.id
+                LEFT JOIN hostels h ON b.hostel_id = h.id
+                LEFT JOIN users u ON mt.assigned_to = u.id
+                LEFT JOIN complaints c ON mt.complaint_id = c.id
+                LEFT JOIN students s ON c.student_id = s.id
+                WHERE 1=1
+            """
+            params: List[Any] = []
 
-        if priority_filter and priority_filter.lower() != "all":
-            query += " AND mt.priority = ?"
-            params.append(priority_filter)
+            if status_filter and status_filter.lower() != "all":
+                query += " AND mt.status = ?"
+                params.append(status_filter)
 
-        if assigned_to:
-            query += " AND mt.assigned_to = ?"
-            params.append(assigned_to)
+            if priority_filter and priority_filter.lower() != "all":
+                query += " AND mt.priority = ?"
+                params.append(priority_filter)
 
-        if hostel_id:
-            query += " AND b.hostel_id = ?"
-            params.append(hostel_id)
-
-        if current_user:
-            active_role = (current_user.get("active_role") or current_user.get("role") or "").strip().lower()
-            if active_role == "maintenance_staff":
+            if assigned_to:
                 query += " AND mt.assigned_to = ?"
-                params.append(current_user.get("user_id") or current_user.get("id"))
-            elif active_role in ("warden", "assistant_warden"):
-                linked_hid = current_user.get("linked_hostel_id") or current_user.get("hostel_id")
-                if not linked_hid:
-                    return []
+                params.append(assigned_to)
+
+            if hostel_id:
                 query += " AND b.hostel_id = ?"
-                params.append(int(linked_hid))
-            elif active_role == "student":
-                my_sid = current_user.get("linked_student_id")
-                if not my_sid:
-                    return []
-                query += " AND (c.student_id = ? OR mt.room_id IN (SELECT room_id FROM room_allocations WHERE student_id = ? AND allocation_status = 'Active'))"
-                params.extend([my_sid, my_sid])
-            elif active_role in ("parent_guardian", "parent"):
-                wards = get_parent_authorized_ward_ids(conn, current_user)
-                if not wards:
-                    return []
-                query += f" AND c.student_id IN ({','.join('?' for _ in wards)})"
-                params.extend(wards)
+                params.append(hostel_id)
 
-        query += " ORDER BY mt.id DESC"
-        if limit is not None:
-            query += " LIMIT ? OFFSET ?"
-            params.extend([int(limit), int(offset or 0)])
-        query += ";"
+            if current_user:
+                active_role = (current_user.get("active_role") or current_user.get("role") or "").strip().lower()
+                if active_role == "maintenance_staff":
+                    query += " AND mt.assigned_to = ?"
+                    params.append(current_user.get("user_id") or current_user.get("id"))
+                elif active_role in ("warden", "assistant_warden"):
+                    linked_hid = current_user.get("linked_hostel_id") or current_user.get("hostel_id")
+                    if not linked_hid:
+                        return []
+                    query += " AND b.hostel_id = ?"
+                    params.append(int(linked_hid))
+                elif active_role == "student":
+                    my_sid = current_user.get("linked_student_id")
+                    if not my_sid:
+                        return []
+                    query += " AND (c.student_id = ? OR mt.room_id IN (SELECT room_id FROM room_allocations WHERE student_id = ? AND allocation_status = 'Active'))"
+                    params.extend([my_sid, my_sid])
+                elif active_role in ("parent_guardian", "parent"):
+                    wards = get_parent_authorized_ward_ids(conn, current_user)
+                    if not wards:
+                        return []
+                    query += f" AND c.student_id IN ({','.join('?' for _ in wards)})"
+                    params.extend(wards)
 
-        rows = cursor.execute(query, params).fetchall()
-        result = [dict(r) for r in rows]
-        cache_service.set(cache_key, result, ttl=30.0, tags=["maintenance"])
-        return result
+            query += " ORDER BY mt.id DESC"
+            if limit is not None:
+                query += " LIMIT ? OFFSET ?"
+                params.extend([int(limit), int(offset or 0)])
+            query += ";"
+
+            rows = cursor.execute(query, params).fetchall()
+            result = [dict(r) for r in rows]
+            cache_service.set(cache_key, result, ttl=300.0, tags=["maintenance"])
+            return result
+        finally:
+            if should_close and conn is not None:
+                conn.close()
 
     @staticmethod
     def get_task_by_id(conn: sqlite3.Connection, task_id: int, current_user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:

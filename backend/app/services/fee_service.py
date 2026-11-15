@@ -754,7 +754,7 @@ class FeeService:
                 "offset": offset,
                 "records": records
             }
-            cache_service.set(cache_key, result, ttl=30.0, tags=["finance"])
+            cache_service.set(cache_key, result, ttl=300.0, tags=["finance"])
             return result
         finally:
             conn.close()
