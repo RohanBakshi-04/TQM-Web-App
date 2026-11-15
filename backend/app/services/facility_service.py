@@ -1,5 +1,6 @@
 import sqlite3
 import logging
+import uuid
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 from fastapi import HTTPException
@@ -32,7 +33,7 @@ def create_pm_schedule(dto: PMScheduleCreateDTO) -> Dict[str, Any]:
     with get_db_connection() as conn:
         cursor = conn.cursor()
         now_str = datetime.utcnow().strftime("%Y%m%d%H%M%S")
-        schedule_code = f"PM-{now_str[-8:]}"
+        schedule_code = f"PM-{now_str[-6:]}{uuid.uuid4().hex[:4].upper()}"
 
         cursor.execute("""
             INSERT INTO preventive_maintenance_schedules (

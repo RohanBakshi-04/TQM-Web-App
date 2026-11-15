@@ -40,6 +40,7 @@ from backend.app.models.department_operations_dto import (
 from backend.app.services.auth_dependencies import (
     get_current_user,
     require_permissions,
+    require_any_permission,
     verify_department_scope,
 )
 from backend.app.services.department_operations_service import DepartmentOperationsService
@@ -382,7 +383,7 @@ def update_department_resource(
 def list_department_sla_policies(
     department_id: int,
     conn=Depends(get_db_connection),
-    current_user: Dict[str, Any] = Depends(require_permissions("department.sla:manage")),
+    current_user: Dict[str, Any] = Depends(require_any_permission("department.sla:manage", "departments.sla.manage", "department.workflows:manage", "institution:manage")),
 ):
     try:
         verify_department_scope(current_user, department_id, conn)
@@ -396,7 +397,7 @@ def upsert_department_sla_policy(
     department_id: int,
     data: DepartmentSLAPolicyCreate,
     conn=Depends(get_db_connection),
-    current_user: Dict[str, Any] = Depends(require_permissions("department.sla:manage")),
+    current_user: Dict[str, Any] = Depends(require_any_permission("department.sla:manage", "departments.sla.manage", "department.workflows:manage", "institution:manage")),
 ):
     try:
         verify_department_scope(current_user, department_id, conn)

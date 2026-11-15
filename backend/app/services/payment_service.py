@@ -313,7 +313,7 @@ class PaymentService:
                     raise HTTPException(status_code=403, detail="Access Denied: Staff member has no assigned hostel facility.")
                 if not res.get("hostel_id") or int(res["hostel_id"]) != int(linked_hid):
                     raise HTTPException(status_code=403, detail="Forbidden: Payment belongs to another hostel facility.")
-            elif active_role not in ("accountant", "super_admin", "hostel_admin", "auditor"):
+            elif active_role not in ("accountant", "super_admin", "hostel_admin", "auditor", "cashier"):
                 raise HTTPException(status_code=403, detail="Forbidden: Unauthorized active role for payment access.")
 
             return res
@@ -708,7 +708,7 @@ class PaymentService:
                     )
                 """)
                 params.append(linked_hid)
-            elif active_role not in ("accountant", "super_admin", "hostel_admin", "auditor"):
+            elif active_role not in ("accountant", "super_admin", "hostel_admin", "auditor", "cashier"):
                 return {"total": 0, "records": []}
 
             if filters.get("status"):
@@ -784,7 +784,7 @@ class PaymentService:
                     raise HTTPException(status_code=403, detail="Access Denied: Staff member has no assigned hostel facility.")
                 if not res.get("hostel_id") or int(res["hostel_id"]) != int(linked_hid):
                     raise HTTPException(status_code=403, detail="Forbidden: Refund belongs to another hostel facility.")
-            elif active_role not in ("accountant", "super_admin", "hostel_admin", "auditor"):
+            elif active_role not in ("accountant", "super_admin", "hostel_admin", "auditor", "cashier"):
                 raise HTTPException(status_code=403, detail="Forbidden: Unauthorized active role for refund access.")
 
             return res

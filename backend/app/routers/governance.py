@@ -251,7 +251,7 @@ def list_policies(
     scope_type: Optional[str] = Query(None),
     scope_id: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
-    current_user: Dict[str, Any] = Depends(require_permissions(["institution:read"]))
+    current_user: Dict[str, Any] = Depends(require_any_permission("institution:read", "hostel:read"))
 ):
     with get_db_connection() as conn:
         return GovernanceService.list_policies(conn, category, scope_type, scope_id, status)
@@ -401,7 +401,7 @@ def reject_policy(
 def supersede_policy(
     policy_id: int,
     superseding_policy_id: int = Query(..., description="ID of the superseding policy"),
-    current_user: Dict[str, Any] = Depends(require_permissions(["institution:manage"]))
+    current_user: Dict[str, Any] = Depends(require_any_permission("institution:manage", "hostel:manage"))
 ):
     with get_db_connection() as conn:
         try:

@@ -492,7 +492,7 @@ def verify_student_isolation(student_id: Union[str, int], current_user: Dict[str
             conn.close()
 
     # 6. Financial / Audit Roles
-    if norm_active in ("accountant", "auditor"):
+    if norm_active in ("accountant", "auditor", "cashier"):
         has_perm = bool(user_perms.intersection({
             "finance:read", "audit:read", "billing:read", "reports:read",
             "finance.invoice.read", "audit.log.read"

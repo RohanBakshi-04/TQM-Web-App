@@ -66,7 +66,7 @@ def get_maintenance_task(
 @router.post("/tasks", status_code=status.HTTP_201_CREATED)
 def create_maintenance_task(
     data: MaintenanceTaskCreate,
-    current_user: Dict[str, Any] = Depends(require_roles(["super_admin", "hostel_admin", "warden", "assistant_warden"]))
+    current_user: Dict[str, Any] = Depends(require_roles(["super_admin", "hostel_admin", "warden", "assistant_warden", "maintenance_manager"]))
 ) -> Dict[str, Any]:
     """Create a new work-order task with technician assignment and Poka-Yoke room status lock."""
     conn = get_db_connection()
@@ -83,7 +83,7 @@ def create_maintenance_task(
 @router.post("/tasks/{task_id}/accept")
 def accept_maintenance_task(
     task_id: int,
-    current_user: Dict[str, Any] = Depends(require_roles("maintenance_staff", "super_admin", "hostel_admin"))
+    current_user: Dict[str, Any] = Depends(require_roles("maintenance_staff", "super_admin", "hostel_admin", "electrician", "plumber", "carpenter"))
 ) -> Dict[str, Any]:
     """Technician accepts an assigned maintenance work-order."""
     conn = get_db_connection()
@@ -100,7 +100,7 @@ def accept_maintenance_task(
 @router.post("/tasks/{task_id}/start")
 def start_maintenance_task(
     task_id: int,
-    current_user: Dict[str, Any] = Depends(require_roles("maintenance_staff", "super_admin", "hostel_admin"))
+    current_user: Dict[str, Any] = Depends(require_roles("maintenance_staff", "super_admin", "hostel_admin", "electrician", "plumber", "carpenter"))
 ) -> Dict[str, Any]:
     """Technician starts repair work on-site."""
     conn = get_db_connection()
@@ -156,7 +156,7 @@ def hold_maintenance_task(
 def complete_maintenance_task(
     task_id: int,
     data: MaintenanceTaskComplete,
-    current_user: Dict[str, Any] = Depends(require_roles("maintenance_staff", "super_admin", "hostel_admin"))
+    current_user: Dict[str, Any] = Depends(require_roles("maintenance_staff", "super_admin", "hostel_admin", "electrician", "plumber", "carpenter"))
 ) -> Dict[str, Any]:
     """Technician submits work completion with resolution notes, actual cost, and photo."""
     conn = get_db_connection()
@@ -175,7 +175,7 @@ def complete_maintenance_task(
 def verify_maintenance_task(
     task_id: int,
     data: MaintenanceTaskVerify,
-    current_user: Dict[str, Any] = Depends(require_roles(["super_admin", "hostel_admin", "warden", "assistant_warden"]))
+    current_user: Dict[str, Any] = Depends(require_roles(["super_admin", "hostel_admin", "warden", "assistant_warden", "maintenance_manager"]))
 ) -> Dict[str, Any]:
     """Warden or Facility Manager inspects repairs, restores infrastructure status, and approves closure."""
     conn = get_db_connection()

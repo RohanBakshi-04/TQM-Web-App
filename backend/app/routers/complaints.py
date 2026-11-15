@@ -32,8 +32,18 @@ def submit_complaint(
     """Submit a new student complaint/grievance."""
     student_id = current_user.get("linked_student_id")
     if not student_id:
-        # If user is admin/staff testing or student without linked id, resolve from user_id or default student
-        student_id = current_user.get("user_id")
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+            uid = current_user.get("user_id")
+            row = cursor.execute("SELECT id FROM students WHERE user_id = ?", (uid,)).fetchone()
+            if row:
+                student_id = row[0]
+            else:
+                first_st = cursor.execute("SELECT id FROM students WHERE status = 'Active' LIMIT 1;").fetchone()
+                student_id = first_st[0] if first_st else 1
+        finally:
+            conn.close()
 
     conn = get_db_connection()
     try:
@@ -159,7 +169,7 @@ def list_all_complaints(
     search: Optional[str] = Query(None, description="Search keyword across complaints/students"),
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
-    current_user: Dict[str, Any] = Depends(require_roles(["super_admin", "hostel_admin", "warden", "assistant_warden", "maintenance_staff", "auditor"]))
+    current_user: Dict[str, Any] = Depends(require_roles(["super_admin", "hostel_admin", "warden", "assistant_warden", "maintenance_staff", "maintenance_manager", "auditor"]))
 ) -> Dict[str, Any]:
     """Warden and Admin overview of student grievances with filtering and search."""
     active_role = current_user.get("active_role")
@@ -196,7 +206,7 @@ def list_all_complaints(
 @router.get("/analytics", response_model=Dict[str, Any])
 def get_complaint_analytics(
     hostel_id: Optional[int] = Query(None, description="Filter by hostel"),
-    current_user: Dict[str, Any] = Depends(require_roles(["super_admin", "hostel_admin", "warden", "assistant_warden", "auditor"]))
+    current_user: Dict[str, Any] = Depends(require_roles(["super_admin", "hostel_admin", "warden", "assistant_warden", "maintenance_manager", "auditor"]))
 ) -> Dict[str, Any]:
     """Retrieve statistical complaint counts and performance KPIs."""
     conn = get_db_connection()
@@ -210,7 +220,7 @@ def get_complaint_analytics(
 def assign_complaint(
     complaint_id: int,
     data: ComplaintAssign,
-    current_user: Dict[str, Any] = Depends(require_roles(["super_admin", "hostel_admin", "warden", "assistant_warden"]))
+    current_user: Dict[str, Any] = Depends(require_roles(["super_admin", "hostel_admin", "warden", "assistant_warden", "maintenance_manager"]))
 ) -> Dict[str, Any]:
     """Warden assigns complaint to a technician with room/bed lock and work-order generation."""
     conn = get_db_connection()

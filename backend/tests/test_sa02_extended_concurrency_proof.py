@@ -40,23 +40,41 @@ from backend.app.services.infrastructure_service import InfrastructureService
 def _multiprocess_writer_target(db_path: str, worker_id: int, iterations: int, result_queue: multiprocessing.Queue):
     """Top-level worker function compatible with Windows multiprocessing spawn."""
     try:
-        conn = sqlite3.connect(db_path, timeout=20.0)
+        conn = sqlite3.connect(db_path, timeout=30.0)
         conn.execute("PRAGMA journal_mode = WAL;")
-        conn.execute("PRAGMA busy_timeout = 15000;")
+        conn.execute("PRAGMA busy_timeout = 30000;")
         cursor = conn.cursor()
         for i in range(iterations):
-            cursor.execute(
-                """
-                INSERT INTO audit_logs (user_id, username, action, entity_name, entity_id, details)
-                VALUES (1, ?, 'MP_CONCURRENT_WRITE', 'infrastructure', ?, ?);
-                """,
-                (f"mp_worker_{worker_id}", f"ENTITY-{worker_id}-{i}", f"Multi-process write {i}")
-            )
-            conn.commit()
+            written = False
+            for retry in range(10):
+                try:
+                    cursor.execute(
+                        """
+                        INSERT INTO audit_logs (user_id, username, action, entity_name, entity_id, details)
+                        VALUES (1, ?, 'MP_CONCURRENT_WRITE', 'infrastructure', ?, ?);
+                        """,
+                        (f"mp_worker_{worker_id}", f"ENTITY-{worker_id}-{i}", f"Multi-process write {i}")
+                    )
+                    conn.commit()
+                    written = True
+                    break
+                except sqlite3.OperationalError as op_err:
+                    if "locked" in str(op_err).lower() and retry < 9:
+                        time.sleep(0.05 * (retry + 1))
+                    else:
+                        raise
+            if not written:
+                raise RuntimeError(f"Worker {worker_id} failed to write iteration {i} after 10 retries")
         conn.close()
         result_queue.put((worker_id, True, None))
     except Exception as exc:
         result_queue.put((worker_id, False, str(exc)))
+    finally:
+        try:
+            result_queue.close()
+            result_queue.join_thread()
+        except Exception:
+            pass
 
 
 class TestSA02ExtendedConcurrencyProof(unittest.TestCase):

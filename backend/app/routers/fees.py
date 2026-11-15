@@ -1,6 +1,7 @@
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query, status, Response
 
+from backend.app.database.connection import get_db_connection
 from backend.app.services.auth_dependencies import get_current_user, require_roles, verify_student_isolation
 from backend.app.models.finance_dto import (
     FeeStructureCreate,
@@ -132,6 +133,29 @@ def create_bulk_invoices(
     return FeeService.create_bulk_invoices(payload, current_user)
 
 
+
+
+@fees_router.get("/invoices/my", summary="Get invoices for the authenticated resident student")
+def get_my_invoices(
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    student_id = current_user.get("linked_student_id")
+    if not student_id:
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+            uid = current_user.get("user_id") or current_user.get("id")
+            row = cursor.execute("SELECT id FROM students WHERE user_id = ?", (uid,)).fetchone()
+            if row:
+                student_id = row["id"]
+        finally:
+            conn.close()
+    filters = {"student_id": student_id, "limit": limit, "offset": offset}
+    return FeeService.get_invoices(filters, current_user)
+
+
 @fees_router.get("/invoices/{id}", summary="Get single invoice details")
 def get_invoice(
     id: int,
@@ -156,6 +180,8 @@ def cancel_invoice(
     current_user: Dict[str, Any] = Depends(get_current_user)
 ):
     return FeeService.cancel_invoice(id, payload, current_user)
+
+
 
 
 @fees_router.get("/invoices/student/{student_id}", summary="Get invoices for a specific student")

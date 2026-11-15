@@ -141,3 +141,36 @@ def list_student_letters(
         return AdmissionService.list_student_letters(conn, student_id=student_id, letter_type=letter_type)
     finally:
         conn.close()
+
+
+@router.post("/{student_id}/archive")
+def archive_student(
+    student_id: int,
+    reason: Optional[str] = Query("Graduated or inactive student archive", description="Reason for archival"),
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "institutional_admin", "hostel_clerk"))
+) -> Dict[str, Any]:
+    """Archive graduated, inactive, or expelled student record with audit log trail."""
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        student = cursor.execute("SELECT id, student_id, first_name, last_name, status FROM students WHERE id = ?", (student_id,)).fetchone()
+        if not student:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student record not found.")
+        
+        new_status = "Graduated" if "graduat" in (reason or "").lower() else "Withdrawn"
+        cursor.execute("UPDATE students SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (new_status, student_id))
+        cursor.execute("""
+            INSERT INTO audit_logs (user_id, username, action, entity_name, entity_id, details, ip_address, latency_ms)
+            VALUES (?, ?, 'STUDENT_ARCHIVED', 'student', ?, ?, '127.0.0.1', 1.0)
+        """, (current_user["id"], current_user.get("username", "admin"), str(student_id), f"Archived student #{student_id} ({student['student_id']}) to {new_status}: {reason}"))
+        conn.commit()
+        return {
+            "status": new_status,
+            "student_id": student_id,
+            "roll_no": student["student_id"],
+            "name": f"{student['first_name']} {student['last_name']}",
+            "reason": reason,
+            "archived_by": current_user.get("username", "admin")
+        }
+    finally:
+        conn.close()

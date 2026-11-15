@@ -108,7 +108,7 @@ def get_cache_statistics(
 
 @metrics_router.post("/cache/clear", status_code=status.HTTP_200_OK)
 def clear_cache(
-    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "auditor"))
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "it_admin", "auditor"))
 ) -> Dict[str, Any]:
     """Flush the entire in-memory dashboard and metrics cache (Administrators only)."""
     cache_service.clear()
