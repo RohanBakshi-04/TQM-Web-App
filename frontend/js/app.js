@@ -191,36 +191,36 @@ document.addEventListener("alpine:init", () => {
         rolePresets: [
             { role: "super_admin", username: "superadmin", label: "Super Admin", icon: "fa-shield-halved", badge: "Super Admin", desc: "Global administrative control, system settings, RBAC role management & full audit access" },
             { role: "hostel_admin", username: "hosteladmin", label: "Hostel Director", icon: "fa-hotel", badge: "Director", desc: "Multi-hostel institutional leadership, facility policies, cross-hostel allocations & budgets" },
-            { role: "institutional_admin", username: "instadmin", label: "Institutional Admin", icon: "fa-building-columns", badge: "Institution", desc: "University coordination, academic calendar sync, and institutional policy governance" },
+            { role: "institutional_admin", username: "institutional_admin", label: "Institutional Admin", icon: "fa-building-columns", badge: "Institution", desc: "University coordination, academic calendar sync, and institutional policy governance" },
             { role: "warden", username: "warden", label: "Chief Warden", icon: "fa-user-tie", badge: "Chief Warden", desc: "Hostel head: student welfare, room allocations, leave/outpass approvals & discipline" },
             { role: "assistant_warden", username: "asstwarden", label: "Assistant Warden", icon: "fa-user-shield", badge: "Asst Warden", desc: "Block/floor roll-calls, night curfews, initial grievance review & gate verification" },
             { role: "hostel_clerk", username: "clerk", label: "Hostel Clerk", icon: "fa-id-card-clip", badge: "Front Desk", desc: "Student document verification, physical register maintenance & certificate requests" },
             { role: "admission_officer", username: "admission", label: "Admission Officer", icon: "fa-user-plus", badge: "Admissions", desc: "Application processing, eligibility screening, room quota management & onboarding" },
-            { role: "hostel_allotment_officer", username: "allotment", label: "Room Allotment Officer", icon: "fa-bed", badge: "Allotments", desc: "Poka-Yoke room and bed capacity management, checkouts, and student transfers" },
+            { role: "hostel_allotment_officer", username: "hostel_allotment_officer", label: "Room Allotment Officer", icon: "fa-bed", badge: "Allotments", desc: "Poka-Yoke room and bed capacity management, checkouts, and student transfers" },
             { role: "accountant", username: "accountant", label: "Accountant", icon: "fa-calculator", badge: "Finance", desc: "Fee structures, term invoicing, payment collection, refunds & financial ledgers" },
             { role: "cashier", username: "cashier", label: "Financial Cashier", icon: "fa-cash-register", badge: "Cash Desk", desc: "Counter fee collections, cash receipt issuance, and instant payment reconciliation" },
             { role: "auditor", username: "evaluator", label: "TQM Auditor", icon: "fa-clipboard-check", badge: "Quality & SLA", desc: "TQM response time telemetry (<10ms SLA), process compliance & immutable audit logs" },
             { role: "security_supervisor", username: "secsupervisor", label: "Security Supervisor", icon: "fa-tower-observation", badge: "Gate Oversight", desc: "Gate log auditing, guard shift rosters, incident escalations & campus perimeter" },
             { role: "security_guard", username: "security", label: "Security Guard", icon: "fa-person-military-pointing", badge: "Gate Security", desc: "Real-time gate logging, visitor check-in/checkout & student outpass validation" },
-            { role: "cctv_operator", username: "cctv", label: "Surveillance Operator", icon: "fa-video", badge: "Surveillance", desc: "Campus camera matrix monitoring, perimeter sensor alerts, and emergency response" },
+            { role: "cctv_operator", username: "cctv_operator", label: "Surveillance Operator", icon: "fa-video", badge: "Surveillance", desc: "Campus camera matrix monitoring, perimeter sensor alerts, and emergency response" },
             { role: "mess_manager", username: "messmanager", label: "Mess Manager", icon: "fa-utensils", badge: "Dining", desc: "Dietary planning, weekly menus, meal subscriptions & food inventory" },
-            { role: "head_chef", username: "chef", label: "Head Chef", icon: "fa-bowl-rice", badge: "Kitchen", desc: "Kitchen operations, preparation cycles, daily grocery requisitions, and food quality" },
-            { role: "maintenance_manager", username: "maintmgr", label: "Maintenance Manager", icon: "fa-screwdriver-wrench", badge: "Facilities", desc: "Work order triage, technician dispatching, vendor oversight, and SLA compliance" },
+            { role: "head_chef", username: "head_chef", label: "Head Chef", icon: "fa-bowl-rice", badge: "Kitchen", desc: "Kitchen operations, preparation cycles, daily grocery requisitions, and food quality" },
+            { role: "maintenance_manager", username: "maintenance_manager", label: "Maintenance Manager", icon: "fa-screwdriver-wrench", badge: "Facilities", desc: "Work order triage, technician dispatching, vendor oversight, and SLA compliance" },
             { role: "maintenance_staff", username: "maintenance", label: "Maintenance Staff", icon: "fa-toolbox", badge: "Facility Tech", desc: "Facility repair work orders (electrical, plumbing, carpentry) & spare parts stock" },
             { role: "electrician", username: "electrician", label: "Maintenance Electrician", icon: "fa-bolt", badge: "Electrical", desc: "Power supply maintenance, electrical fixtures, circuit breakers, and lighting repairs" },
             { role: "plumber", username: "plumber", label: "Maintenance Plumber", icon: "fa-faucet-drip", badge: "Plumbing", desc: "Water distribution lines, drainage clearing, pipeline upkeep, and sanitary fixtures" },
             { role: "carpenter", username: "carpenter", label: "Maintenance Carpenter", icon: "fa-hammer", badge: "Carpentry", desc: "Door frames, window locks, bed frames, wooden furniture repairs, and locks" },
-            { role: "housekeeping_staff", username: "housekeeping", label: "Housekeeping Staff", icon: "fa-broom", badge: "Sanitation", desc: "Floor hygiene inspections, corridor cleaning rosters, and waste management" },
-            { role: "laundry_staff", username: "laundry", label: "Laundry Staff", icon: "fa-shirt", badge: "Laundry", desc: "Linen washing cycles, resident clothing intake, token dispatch, and dryer upkeep" },
-            { role: "medical_officer", username: "doctor", label: "Medical Officer", icon: "fa-heart-pulse", badge: "Infirmary", desc: "First-aid clinics, emergency health alerts, medical records, and infirmary logs" },
+            { role: "housekeeping_staff", username: "housekeeping_staff", label: "Housekeeping Staff", icon: "fa-broom", badge: "Sanitation", desc: "Floor hygiene inspections, corridor cleaning rosters, and waste management" },
+            { role: "laundry_staff", username: "laundry_staff", label: "Laundry Staff", icon: "fa-shirt", badge: "Laundry", desc: "Linen washing cycles, resident clothing intake, token dispatch, and dryer upkeep" },
+            { role: "medical_officer", username: "medical_officer", label: "Medical Officer", icon: "fa-heart-pulse", badge: "Infirmary", desc: "First-aid clinics, emergency health alerts, medical records, and infirmary logs" },
             { role: "it_admin", username: "itadmin", label: "IT Administrator", icon: "fa-server", badge: "IT Operations", desc: "System telemetry, database backups, background worker leases & security audit logs" },
-            { role: "inventory_manager", username: "inventorymgr", label: "Inventory Manager", icon: "fa-boxes-stacked", badge: "Stores", desc: "Central asset storekeeping, reorder point tracking, and bin card transactions" },
-            { role: "procurement_manager", username: "procmgr", label: "Procurement Manager", icon: "fa-truck-field", badge: "Vendors", desc: "Supplier purchase orders, vendor quotations, contract renewals, and deliveries" },
+            { role: "inventory_manager", username: "inventory_manager", label: "Inventory Manager", icon: "fa-boxes-stacked", badge: "Stores", desc: "Central asset storekeeping, reorder point tracking, and bin card transactions" },
+            { role: "procurement_manager", username: "procurement_manager", label: "Procurement Manager", icon: "fa-truck-field", badge: "Vendors", desc: "Supplier purchase orders, vendor quotations, contract renewals, and deliveries" },
             { role: "student", username: "rohan", label: "Student Resident", icon: "fa-graduation-cap", badge: "Student Portal", desc: "Personal room details, daily attendance, leave/outpass applications & grievances" },
             { role: "parent_guardian", username: "parent", label: "Parent / Guardian", icon: "fa-people-roof", badge: "Family Portal", desc: "Ward attendance status, fee dues, payment receipts & leave communications" },
-            { role: "transport_supervisor", username: "transport", label: "Transport Supervisor", icon: "fa-bus", badge: "Transport", desc: "Campus shuttle bus routes, timing rosters, driver shifts, and fleet inspections" },
-            { role: "sports_coordinator", username: "sports", label: "Sports Coordinator", icon: "fa-table-tennis-paddle-ball", badge: "Athletics", desc: "Hostel recreation rooms, gym equipment logs, tournament planning, and grounds" },
-            { role: "grievance_officer", username: "grievance", label: "Grievance Officer", icon: "fa-handshake-angle", badge: "Protection", desc: "Confidential anti-ragging helpline, dispute mediation, and student safety audits" }
+            { role: "transport_supervisor", username: "transport_supervisor", label: "Transport Supervisor", icon: "fa-bus", badge: "Transport", desc: "Campus shuttle bus routes, timing rosters, driver shifts, and fleet inspections" },
+            { role: "sports_coordinator", username: "sports_coordinator", label: "Sports Coordinator", icon: "fa-table-tennis-paddle-ball", badge: "Athletics", desc: "Hostel recreation rooms, gym equipment logs, tournament planning, and grounds" },
+            { role: "grievance_officer", username: "grievance_officer", label: "Grievance Officer", icon: "fa-handshake-angle", badge: "Protection", desc: "Confidential anti-ragging helpline, dispute mediation, and student safety audits" }
         ],
         // Role-Specific Navigation Mappings
         roleNavigationMap: {
@@ -1827,15 +1827,15 @@ selectPreset(preset) {
             this.userRoles = user.roles || [];
             this.userPermissions = user.permissions || [];
             this.isolationTestResult = null;
-            this.loadDashboardStats();
 
-            // Automatically set the active role dashboard to user's primary role
+            // Automatically set the active role dashboard to user's primary role before loading stats
             if (this.userRoles.length > 0) {
                 this.activeRoleView = this.userRoles[0];
             } else {
                 this.activeRoleView = "student";
             }
 
+            this.loadDashboardStats();
             this.loadPendingRegistrations();
             if (this.activeRoleView === "student") {
                 this.loadMyStudentProfile();
