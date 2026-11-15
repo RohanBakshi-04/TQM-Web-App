@@ -19,6 +19,7 @@ from backend.app.services.rbac_data import (
     get_equivalent_permission
 )
 from backend.app.services.security import decode_access_token
+from backend.app.services.cache_service import cache_service
 
 security = HTTPBearer(auto_error=False)
 
@@ -47,7 +48,7 @@ def invalidate_role_cache():
     invalidate_user_auth_cache()
 
 
-def get_current_user(
+async def get_current_user(
     request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)
 ) -> Dict[str, Any]:
@@ -306,7 +307,7 @@ def require_roles(*allowed_roles):
         if meta.get("code"):
             accepted_roles.add(meta["code"])
 
-    def role_checker(current_user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+    async def role_checker(current_user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
         active_role = (current_user.get("active_role") or current_user.get("role") or "").strip()
         norm_active = normalize_role_name(active_role)
         role_code = current_user.get("role_code") or norm_active.upper()
@@ -337,7 +338,7 @@ def require_any_permission(*required_permissions):
         else:
             raw_perms.add(p)
 
-    def permission_checker(current_user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+    async def permission_checker(current_user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
         active_role = (current_user.get("active_role") or current_user.get("role") or "").strip()
         norm_active = normalize_role_name(active_role)
         role_code = current_user.get("role_code") or norm_active.upper()
@@ -370,7 +371,7 @@ def require_permissions(*required_permissions):
         else:
             raw_perms.add(p)
 
-    def permission_checker(current_user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+    async def permission_checker(current_user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
         active_role = (current_user.get("active_role") or current_user.get("role") or "").strip()
         norm_active = normalize_role_name(active_role)
         role_code = current_user.get("role_code") or norm_active.upper()

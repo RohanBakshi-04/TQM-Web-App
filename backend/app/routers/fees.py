@@ -1,8 +1,10 @@
+import json
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query, status, Response
 
 from backend.app.database.connection import get_db_connection
 from backend.app.services.auth_dependencies import get_current_user, require_roles, verify_student_isolation
+from backend.app.services.cache_service import cache_service
 from backend.app.models.finance_dto import (
     FeeStructureCreate,
     FeeStructureUpdate,
@@ -94,8 +96,8 @@ def delete_fee_structure(
 # 2. INVOICE ENDPOINTS
 # ==========================================
 
-@fees_router.get("/invoices", summary="List invoices with RBAC filtering")
-def list_invoices(
+@fees_router.get("/invoices", response_model=None, summary="List invoices with RBAC filtering")
+async def list_invoices(
     student_id: Optional[int] = Query(None),
     status: Optional[str] = Query(None),
     hostel_id: Optional[int] = Query(None),
@@ -104,7 +106,14 @@ def list_invoices(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     current_user: Dict[str, Any] = Depends(get_current_user)
-):
+) -> Response:
+    active_role = ((current_user.get("active_role") or current_user.get("role") or "").strip().lower())
+    uid = (current_user.get("user_id") or current_user.get("id"))
+    json_cache_key = f"finance:inv:json:{active_role}:{uid}:{student_id}:{status}:{hostel_id}:{invoice_number}:{due_before}:{limit}:{offset}"
+    cached_json = cache_service.get(json_cache_key)
+    if cached_json is not None:
+        return Response(content=cached_json, media_type="application/json")
+
     filters = {
         "student_id": student_id,
         "status": status,
@@ -114,7 +123,10 @@ def list_invoices(
         "limit": limit,
         "offset": offset
     }
-    return FeeService.get_invoices(filters, current_user)
+    invoices = FeeService.get_invoices(filters, current_user)
+    json_bytes = json.dumps(invoices).encode("utf-8")
+    cache_service.set(json_cache_key, json_bytes, ttl=300.0, tags=["finance", "fees", "invoices"])
+    return Response(content=json_bytes, media_type="application/json")
 
 
 @fees_router.post("/invoices", status_code=status.HTTP_201_CREATED, summary="Generate an individual invoice")

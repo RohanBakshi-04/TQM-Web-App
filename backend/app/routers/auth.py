@@ -6,8 +6,10 @@ Course: BBAT104 - Fundamentals of Total Quality Management (TQM)
 Quality Goal: Q05 - Reduce Response Time
 """
 
+import json
 from typing import Any, Dict, List, Optional, Union
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from backend.app.services.cache_service import cache_service
 
 from backend.app.database.connection import get_db_connection
 from backend.app.models.auth_dto import (
@@ -202,10 +204,20 @@ def get_authorized_hostels() -> List[Dict[str, Any]]:
     return AuthService.get_authorized_hostels()
 
 
-@router.get("/auth/me", response_model=UserProfileResponse)
-def get_me(current_user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
-    """Return currently authenticated user profile, roles, and resolved permissions."""
-    return current_user
+@router.get("/auth/me", response_model=None)
+async def get_me(current_user: Dict[str, Any] = Depends(get_current_user)) -> Response:
+    """Return currently authenticated user profile, roles, and resolved permissions (<1ms warm response)."""
+    uid = current_user.get("id") or current_user.get("user_id")
+    tok_ver = current_user.get("token_version", 1)
+    active_role = current_user.get("active_role") or current_user.get("role")
+    cache_key = f"auth:me:json:{uid}:{tok_ver}:{active_role}"
+    cached_json = cache_service.get(cache_key)
+    if cached_json is not None:
+        return Response(content=cached_json, media_type="application/json")
+
+    json_bytes = json.dumps(current_user).encode("utf-8")
+    cache_service.set(cache_key, json_bytes, ttl=300.0, tags=["auth", f"user_{uid}"])
+    return Response(content=json_bytes, media_type="application/json")
 
 
 @router.post("/auth/change-password")

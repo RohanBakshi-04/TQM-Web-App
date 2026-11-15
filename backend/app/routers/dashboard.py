@@ -4,8 +4,9 @@ Course: BBAT104 - Fundamentals of Total Quality Management (TQM)
 Quality Goal: Q05 - Reduce Response Time (<10ms SLA)
 """
 
+import json
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from backend.app.database.connection import get_db_connection
 from backend.app.services.auth_dependencies import get_current_user, require_roles
 from backend.app.services.cache_service import cache_service
@@ -15,8 +16,8 @@ router = APIRouter(prefix="/api/v1/dashboard", tags=["Dashboard Telemetry"])
 metrics_router = APIRouter(prefix="/api/v1/metrics", tags=["Q05 Cached Metrics"])
 
 
-@router.get("/executive-overview")
-def get_executive_overview(
+@router.get("/executive-overview", response_model=None)
+async def get_executive_overview(
     academic_session: Optional[str] = Query(None, description="Academic Session (e.g. 2026-27)"),
     date_from: Optional[str] = Query(None, description="Start date (YYYY-MM-DD)"),
     date_to: Optional[str] = Query(None, description="End date (YYYY-MM-DD)"),
@@ -25,7 +26,7 @@ def get_executive_overview(
     department: Optional[str] = Query(None, description="Department code or name filter"),
     bypass_cache: bool = Query(False, description="Bypass in-memory Q05 cache and recompute"),
     current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "it_admin", "auditor"))
-) -> Dict[str, Any]:
+) -> Response:
     """SA-01 Super Admin Executive Overview Telemetry with Q05 sub-10ms response guarantee."""
     # Enforce hostel scoping for non-global administrative roles
     user_roles = current_user.get("roles", [])
@@ -33,7 +34,16 @@ def get_executive_overview(
     if "super_admin" not in user_roles and "auditor" not in user_roles and "it_admin" not in user_roles:
         effective_hostel_id = current_user.get("linked_hostel_id") or hostel_id
 
-    return DashboardService.get_super_admin_executive_metrics(
+    active_role = ((current_user.get("active_role") or current_user.get("role") or "").strip().lower())
+    uid = (current_user.get("user_id") or current_user.get("id"))
+    json_cache_key = f"dash:exec:json_hit:{active_role}:{uid}:{academic_session}:{date_from}:{date_to}:{campus}:{effective_hostel_id}:{department}"
+
+    if not bypass_cache:
+        cached_json = cache_service.get(json_cache_key)
+        if cached_json is not None:
+            return Response(content=cached_json, media_type="application/json")
+
+    metrics = DashboardService.get_super_admin_executive_metrics(
         conn=None,
         user_roles=user_roles,
         user_id=current_user.get("user_id"),
@@ -45,15 +55,44 @@ def get_executive_overview(
         department=department,
         bypass_cache=bypass_cache
     )
+    json_bytes = json.dumps(metrics).encode("utf-8")
+
+    exec_tags = [
+        "dashboard", "executive", "global",
+        "students", "hostels", "buildings", "rooms", "beds",
+        "allocations", "complaints", "maintenance", "finance",
+        "admissions", "visitors", "leaves"
+    ]
+    if effective_hostel_id:
+        exec_tags.append(f"hostel_{effective_hostel_id}")
+
+    if metrics.get("metadata", {}).get("cache_status") == "MISS":
+        metrics_hit = dict(metrics)
+        metrics_hit["metadata"] = dict(metrics.get("metadata", {}))
+        metrics_hit["metadata"]["cache_status"] = "HIT"
+        hit_bytes = json.dumps(metrics_hit).encode("utf-8")
+        cache_service.set(json_cache_key, hit_bytes, ttl=300.0, tags=exec_tags)
+    else:
+        cache_service.set(json_cache_key, json_bytes, ttl=300.0, tags=exec_tags)
+
+    return Response(content=json_bytes, media_type="application/json")
 
 
-@router.get("/stats")
-def get_dashboard_stats(
+@router.get("/stats", response_model=None)
+async def get_dashboard_stats(
     hostel_id: Optional[int] = Query(None, description="Optional facility filter"),
     current_user: Dict[str, Any] = Depends(get_current_user)
-) -> Dict[str, Any]:
+) -> Response:
     """Return cached dashboard aggregation statistics across operational domains."""
-    return DashboardService.get_dashboard_metrics(
+    active_role = ((current_user.get("active_role") or current_user.get("role") or "").strip().lower())
+    uid = (current_user.get("user_id") or current_user.get("id"))
+    json_cache_key = f"dash:stats:json_hit:{active_role}:{uid}:{hostel_id}"
+
+    cached_json = cache_service.get(json_cache_key)
+    if cached_json is not None:
+        return Response(content=cached_json, media_type="application/json")
+
+    metrics = DashboardService.get_dashboard_metrics(
         conn=None,
         user_roles=current_user.get("roles", []),
         user_id=current_user.get("user_id"),
@@ -62,6 +101,26 @@ def get_dashboard_stats(
         requested_hostel_id=hostel_id,
         bypass_cache=False
     )
+    json_bytes = json.dumps(metrics).encode("utf-8")
+
+    stats_tags = [
+        "dashboard", "students", "hostels", "rooms", "beds",
+        "allocations", "complaints", "maintenance", "finance", "admissions"
+    ]
+    if hostel_id:
+        stats_tags.append(f"hostel_{hostel_id}")
+    else:
+        stats_tags.append("global")
+
+    if metrics.get("cache_status") == "MISS":
+        metrics_hit = dict(metrics)
+        metrics_hit["cache_status"] = "HIT"
+        hit_bytes = json.dumps(metrics_hit).encode("utf-8")
+        cache_service.set(json_cache_key, hit_bytes, ttl=300.0, tags=stats_tags)
+    else:
+        cache_service.set(json_cache_key, json_bytes, ttl=300.0, tags=stats_tags)
+
+    return Response(content=json_bytes, media_type="application/json")
 
 
 @metrics_router.get("/dashboard")

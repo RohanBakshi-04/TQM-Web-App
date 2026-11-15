@@ -43,6 +43,16 @@ class CacheService:
         self._invalidations: int = 0
         self._evictions: int = 0
         self._start_time: float = time.time()
+        self._last_data_version: Optional[int] = None
+
+    def sync_version(self, curr_ver: int) -> None:
+        """Synchronize with SQLite PRAGMA data_version to invalidate cross-worker cache entries."""
+        if self._last_data_version is not None and curr_ver != self._last_data_version:
+            with self._lock:
+                self._store.clear()
+                self._tag_index.clear()
+                self._invalidations += 1
+        self._last_data_version = curr_ver
 
     def get(self, key: str) -> Optional[Any]:
         """Retrieve a cached value if present and unexpired; tracks hit/miss telemetry."""

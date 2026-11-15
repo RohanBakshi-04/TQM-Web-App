@@ -9,6 +9,8 @@ Ensures:
 - Invalidation on password change, role update, and logout.
 """
 
+import asyncio
+import inspect
 import time
 import unittest
 from starlette.requests import Request
@@ -30,6 +32,13 @@ from backend.app.services.auth_service import AuthService
 def _mock_request():
     scope = {"type": "http", "method": "GET", "path": "/api/v1/auth/me", "headers": []}
     return Request(scope)
+
+
+def _call_user(req, creds):
+    res = get_current_user(req, creds)
+    if inspect.iscoroutine(res):
+        return asyncio.run(res)
+    return res
 
 
 class TestPriority01AuthLatencyAndSecurity(unittest.TestCase):
@@ -67,7 +76,7 @@ class TestPriority01AuthLatencyAndSecurity(unittest.TestCase):
         creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token1)
 
         t0 = time.perf_counter()
-        uncached_profile = get_current_user(req, creds)
+        uncached_profile = _call_user(req, creds)
         t_uncached = (time.perf_counter() - t0) * 1000.0
 
         self.assertEqual(uncached_profile["user_id"], self.u1["id"])
@@ -78,7 +87,7 @@ class TestPriority01AuthLatencyAndSecurity(unittest.TestCase):
             self.assertIn((self.u1["id"], "super_admin", self.u1["token_version"]), _USER_PROFILE_CACHE)
 
         t0 = time.perf_counter()
-        cached_profile = get_current_user(req, creds)
+        cached_profile = _call_user(req, creds)
         t_cached = (time.perf_counter() - t0) * 1000.0
 
         self.assertEqual(cached_profile["user_id"], uncached_profile["user_id"])
@@ -105,8 +114,8 @@ class TestPriority01AuthLatencyAndSecurity(unittest.TestCase):
         creds1 = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token1)
         creds2 = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token2)
 
-        res1 = get_current_user(req, creds1)
-        res2 = get_current_user(req, creds2)
+        res1 = _call_user(req, creds1)
+        res2 = _call_user(req, creds2)
 
         self.assertEqual(res1["user_id"], self.u1["id"])
         self.assertEqual(res1["active_role"], "super_admin")
@@ -123,8 +132,8 @@ class TestPriority01AuthLatencyAndSecurity(unittest.TestCase):
         token1 = create_access_token({"user_id": self.u1["id"], "username": self.u1["username"], "token_version": self.u1["token_version"], "active_role": "super_admin"})
         token2 = create_access_token({"user_id": self.u2["id"], "username": self.u2["username"], "token_version": self.u2["token_version"], "active_role": "hostel_admin"})
 
-        get_current_user(req, HTTPAuthorizationCredentials(scheme="Bearer", credentials=token1))
-        get_current_user(req, HTTPAuthorizationCredentials(scheme="Bearer", credentials=token2))
+        _call_user(req, HTTPAuthorizationCredentials(scheme="Bearer", credentials=token1))
+        _call_user(req, HTTPAuthorizationCredentials(scheme="Bearer", credentials=token2))
 
         # Invalidate only user 1
         invalidate_user_auth_cache(self.u1["id"])
@@ -139,7 +148,7 @@ class TestPriority01AuthLatencyAndSecurity(unittest.TestCase):
         creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token1)
 
         # Warm into cache
-        get_current_user(req, creds)
+        _call_user(req, creds)
 
         # Revoke sessions
         conn = get_db_connection()
@@ -148,7 +157,7 @@ class TestPriority01AuthLatencyAndSecurity(unittest.TestCase):
 
         # Subsequent call with old token MUST fail with 401
         with self.assertRaises(HTTPException) as ctx:
-            get_current_user(req, creds)
+            _call_user(req, creds)
         self.assertEqual(ctx.exception.status_code, 401)
         self.assertIn("revoked", ctx.exception.detail.lower())
 
@@ -164,7 +173,7 @@ class TestPriority01AuthLatencyAndSecurity(unittest.TestCase):
         creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token1)
 
         # Warm into cache
-        get_current_user(req, creds)
+        _call_user(req, creds)
 
         # Suspend account in DB
         conn = get_db_connection()
@@ -173,7 +182,7 @@ class TestPriority01AuthLatencyAndSecurity(unittest.TestCase):
         conn.close()
 
         with self.assertRaises(HTTPException) as ctx:
-            get_current_user(req, creds)
+            _call_user(req, creds)
         self.assertEqual(ctx.exception.status_code, 401)
         self.assertIn("suspended", ctx.exception.detail.lower())
 
@@ -183,7 +192,7 @@ class TestPriority01AuthLatencyAndSecurity(unittest.TestCase):
         creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token1 + "tampered")
 
         with self.assertRaises(HTTPException) as ctx:
-            get_current_user(req, creds)
+            _call_user(req, creds)
         self.assertEqual(ctx.exception.status_code, 401)
 
 
