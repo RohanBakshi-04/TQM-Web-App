@@ -7,6 +7,7 @@ Quality Goal: Q05 - Reduce Response Time
 import sqlite3
 import threading
 import time
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple, Union
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -130,6 +131,39 @@ async def get_current_user(
 
         roles = AuthService.get_user_roles(conn, user_id)
 
+        # Incorporate active delegations
+        now_dt_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+        try:
+            cursor.execute("""
+                SELECT r.name
+                FROM user_delegations d
+                JOIN roles r ON d.role_id = r.id
+                WHERE d.delegatee_user_id = ? AND d.status = 'Active' AND d.start_date <= ? AND d.end_date >= ?;
+            """, (user_id, now_dt_str, now_dt_str))
+            for del_row in cursor.fetchall():
+                if del_row[0] and del_row[0] not in roles:
+                    roles.append(del_row[0])
+        except sqlite3.OperationalError:
+            pass
+
+        # Incorporate temporary access grants
+        temp_granted_perms = set()
+        try:
+            cursor.execute("""
+                SELECT r.name, p.name
+                FROM temporary_access_grants g
+                LEFT JOIN roles r ON g.role_id = r.id
+                LEFT JOIN permissions p ON g.permission_id = p.id
+                WHERE g.user_id = ? AND g.status = 'Active' AND g.start_time <= ? AND g.end_time >= ?;
+            """, (user_id, now_dt_str, now_dt_str))
+            for tg_row in cursor.fetchall():
+                if tg_row[0] and tg_row[0] not in roles:
+                    roles.append(tg_row[0])
+                if tg_row[1]:
+                    temp_granted_perms.add(tg_row[1])
+        except sqlite3.OperationalError:
+            pass
+
         # Resolve active_role from token payload or default to primary assigned role
         active_role = payload.get("active_role")
         if active_role:
@@ -158,7 +192,7 @@ async def get_current_user(
 
         # Resolve permissions granted strictly by the ACTIVE role
         if active_role in _ROLE_PERM_CACHE:
-            permissions = _ROLE_PERM_CACHE[active_role]
+            permissions = set(_ROLE_PERM_CACHE[active_role])
         else:
             cursor.execute("""
                 SELECT DISTINCT p.name
@@ -169,6 +203,10 @@ async def get_current_user(
             """, (active_role,))
             permissions = {row[0] for row in cursor.fetchall()}
             _ROLE_PERM_CACHE[active_role] = permissions
+
+        if temp_granted_perms:
+            permissions = set(permissions)
+            permissions.update(temp_granted_perms)
 
         # Resolve student_id if linked to a student profile
         resolved_student_id = None
@@ -395,6 +433,41 @@ def require_permissions(*required_permissions):
     return permission_checker
 
 
+def require_sensitive_access(classification: str):
+    """Enforce that authenticated user possesses explicit permission to access sensitive data classification.
+
+    Classifications:
+    - 'medical': student medical records, clinic logs
+    - 'grievance': confidential witness testimonies, anti-ragging complaints
+    - 'finance': raw ledger adjustments, confidential refunds
+    """
+    perm_mapping = {
+        "medical": "sensitive:medical_read",
+        "grievance": "sensitive:grievance_read",
+        "finance": "sensitive:finance_audit"
+    }
+    required_perm = perm_mapping.get(classification.lower(), f"sensitive:{classification.lower()}_read")
+
+    async def sensitive_checker(current_user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+        active_role = (current_user.get("active_role") or current_user.get("role") or "").strip()
+        norm_active = normalize_role_name(active_role)
+        role_code = current_user.get("role_code") or norm_active.upper()
+
+        if norm_active == "super_admin" or role_code == "SUPER_ADMIN":
+            return current_user
+
+        user_perms = set(current_user.get("permissions", []))
+        equiv = get_equivalent_permission(required_perm)
+        if required_perm in user_perms or equiv in user_perms:
+            return current_user
+
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Access denied to sensitive {classification} records. Requires explicit '{required_perm}' permission for active role '{active_role}'."
+        )
+    return sensitive_checker
+
+
 def verify_student_isolation(student_id: Union[str, int], current_user: Dict[str, Any]) -> None:
     """Enforce strict student-level and guardian-level data isolation and hostel-scoped staff oversight.
 
@@ -417,8 +490,8 @@ def verify_student_isolation(student_id: Union[str, int], current_user: Dict[str
         user_roles.add(norm_active)
     user_perms = {p.strip().lower() for p in current_user.get("permissions", []) if p}
 
-    # 1. Super Admin, Hostel Director, and Admission Officer: Campus-wide / Administrative oversight
-    if norm_active in ("super_admin", "hostel_admin", "admission_officer"):
+    # 1. Super Admin, Hostel Director, Admission Officer, Institutional Admin: Campus-wide / Administrative oversight
+    if norm_active in ("super_admin", "hostel_admin", "admission_officer", "institutional_admin"):
         return
 
     # 2. IT Administrator: Restricted from private student records

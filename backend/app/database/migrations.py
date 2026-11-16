@@ -7037,6 +7037,306 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             applied_now.append("036_m21_complete_admission_enrollment_lifecycle")
             logger.info("Migration 036_m21_complete_admission_enrollment_lifecycle applied successfully.")
 
+        # Migration 037: M2.2 Advanced Student Lifecycle, Academic Progression & Exit Management
+        if "037_m22_student_lifecycle_progression_exit" not in applied:
+            logger.info("Applying Migration 037_m22_student_lifecycle_progression_exit...")
+
+            # 1. Expand students table status CHECK constraint and add campus_id
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+            cursor.execute("""
+                CREATE TABLE students_v2 (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    student_id TEXT UNIQUE NOT NULL,
+                    user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+                    first_name TEXT NOT NULL,
+                    last_name TEXT NOT NULL,
+                    email TEXT UNIQUE NOT NULL,
+                    phone TEXT NOT NULL,
+                    gender TEXT NOT NULL CHECK(gender IN ('Male', 'Female', 'Other')),
+                    date_of_birth TEXT,
+                    blood_group TEXT,
+                    branch TEXT NOT NULL,
+                    academic_year TEXT NOT NULL,
+                    semester INTEGER DEFAULT 1,
+                    address TEXT,
+                    admission_date TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN (
+                        'Applicant', 'Admitted', 'Enrolled', 'Active', 'On Leave', 
+                        'Academic Hold', 'Suspended', 'Transferred', 'Programme Changed', 
+                        'Graduated', 'Withdrawn', 'Expelled', 'Deceased', 'Alumni', 'Pending'
+                    )),
+                    created_at TEXT DEFAULT (datetime('now')),
+                    updated_at TEXT DEFAULT (datetime('now')),
+                    course TEXT DEFAULT 'B.Tech',
+                    permanent_address TEXT DEFAULT '',
+                    current_address TEXT DEFAULT '',
+                    city TEXT DEFAULT '',
+                    state TEXT DEFAULT '',
+                    postal_code TEXT DEFAULT '',
+                    country TEXT DEFAULT 'India',
+                    guardian_name TEXT DEFAULT '',
+                    guardian_relation TEXT DEFAULT 'Parent',
+                    guardian_phone TEXT DEFAULT '',
+                    guardian_email TEXT DEFAULT '',
+                    emergency_contact_name TEXT DEFAULT '',
+                    emergency_contact_phone TEXT DEFAULT '',
+                    institution_id INTEGER REFERENCES institutions(id),
+                    campus_id INTEGER REFERENCES campuses(id) ON DELETE SET NULL
+                );
+            """)
+
+            cursor.execute("""
+                INSERT INTO students_v2 (
+                    id, student_id, user_id, first_name, last_name, email, phone, gender,
+                    date_of_birth, blood_group, branch, academic_year, semester, address,
+                    admission_date, status, created_at, updated_at, course, permanent_address,
+                    current_address, city, state, postal_code, country, guardian_name,
+                    guardian_relation, guardian_phone, guardian_email, emergency_contact_name,
+                    emergency_contact_phone, institution_id, campus_id
+                )
+                SELECT 
+                    id, student_id, user_id, first_name, last_name, email, phone, gender,
+                    date_of_birth, blood_group, branch, academic_year, semester, address,
+                    admission_date, status, created_at, updated_at, course, permanent_address,
+                    current_address, city, state, postal_code, country, guardian_name,
+                    guardian_relation, guardian_phone, guardian_email, emergency_contact_name,
+                    emergency_contact_phone, COALESCE(institution_id, 1), 1
+                FROM students;
+            """)
+
+            cursor.execute("DROP TABLE students;")
+            cursor.execute("ALTER TABLE students_v2 RENAME TO students;")
+
+            # Recreate indices on students
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_students_inst ON students(institution_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_students_campus ON students(campus_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_students_status ON students(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_students_roll ON students(student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_students_email ON students(email);")
+
+            # 2. Student Status History Table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS student_status_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    previous_status TEXT,
+                    new_status TEXT NOT NULL,
+                    effective_date DATE NOT NULL,
+                    reason TEXT NOT NULL,
+                    changed_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    remarks TEXT,
+                    supporting_document_url TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_ssh_student ON student_status_history(student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_ssh_status ON student_status_history(new_status);")
+
+            # 3. Promotion Batches Table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS promotion_batches (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    batch_code TEXT NOT NULL UNIQUE,
+                    institution_id INTEGER NOT NULL DEFAULT 1 REFERENCES institutions(id) ON DELETE RESTRICT,
+                    campus_id INTEGER NULL REFERENCES campuses(id) ON DELETE SET NULL,
+                    department_id INTEGER NULL,
+                    programme_id INTEGER NULL REFERENCES academic_programmes(id) ON DELETE SET NULL,
+                    from_academic_year TEXT NOT NULL,
+                    to_academic_year TEXT NOT NULL,
+                    from_semester INTEGER NOT NULL,
+                    to_semester INTEGER NOT NULL,
+                    total_candidates INTEGER NOT NULL DEFAULT 0,
+                    promoted_count INTEGER NOT NULL DEFAULT 0,
+                    ineligible_count INTEGER NOT NULL DEFAULT 0,
+                    hold_count INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Previewed', 'Executed', 'Rolled_Back')),
+                    preview_data_json TEXT DEFAULT '[]',
+                    execution_summary_json TEXT DEFAULT '{}',
+                    executed_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    executed_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_pb_inst ON promotion_batches(institution_id, status);")
+
+            # 4. Student Academic Progression History Table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS student_progression_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    batch_id INTEGER NULL REFERENCES promotion_batches(id) ON DELETE SET NULL,
+                    previous_academic_year TEXT,
+                    new_academic_year TEXT NOT NULL,
+                    previous_semester INTEGER,
+                    new_semester INTEGER NOT NULL,
+                    decision TEXT NOT NULL CHECK(decision IN (
+                        'Promoted', 'Repeated_Semester', 'Repeated_Year', 'Academic_Hold', 
+                        'Programme_Completed', 'Progression_Exception'
+                    )),
+                    effective_date DATE NOT NULL,
+                    decision_maker_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    credits_completed REAL DEFAULT 0.0,
+                    gpa_score REAL DEFAULT 0.0,
+                    remarks TEXT,
+                    supporting_references TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sph_student ON student_progression_history(student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sph_decision ON student_progression_history(decision);")
+
+            # 5. Student Transfers Table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS student_transfers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    transfer_number TEXT NOT NULL UNIQUE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    transfer_type TEXT NOT NULL CHECK(transfer_type IN ('Campus', 'Department', 'Programme', 'Hostel', 'Institution')),
+                    from_institution_id INTEGER REFERENCES institutions(id) ON DELETE SET NULL,
+                    to_institution_id INTEGER REFERENCES institutions(id) ON DELETE SET NULL,
+                    from_campus_id INTEGER REFERENCES campuses(id) ON DELETE SET NULL,
+                    to_campus_id INTEGER REFERENCES campuses(id) ON DELETE SET NULL,
+                    from_department_id INTEGER,
+                    to_department_id INTEGER,
+                    from_programme_id INTEGER REFERENCES academic_programmes(id) ON DELETE SET NULL,
+                    to_programme_id INTEGER REFERENCES academic_programmes(id) ON DELETE SET NULL,
+                    from_hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                    to_hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                    from_bed_id INTEGER REFERENCES beds(id) ON DELETE SET NULL,
+                    to_bed_id INTEGER REFERENCES beds(id) ON DELETE SET NULL,
+                    reason TEXT NOT NULL,
+                    requested_effective_date DATE NOT NULL,
+                    supporting_documents_json TEXT DEFAULT '[]',
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Approved', 'Rejected', 'Completed', 'Cancelled')),
+                    approval_step TEXT DEFAULT 'Initial_Review',
+                    requested_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    approved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    reviewed_at TIMESTAMP,
+                    completion_date DATE,
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_st_student ON student_transfers(student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_st_status ON student_transfers(status);")
+
+            # 6. Student Programme Changes Table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS student_programme_changes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    request_number TEXT NOT NULL UNIQUE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    from_programme_id INTEGER REFERENCES academic_programmes(id) ON DELETE SET NULL,
+                    to_programme_id INTEGER NOT NULL REFERENCES academic_programmes(id) ON DELETE RESTRICT,
+                    from_branch TEXT,
+                    to_branch TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    eligibility_status TEXT DEFAULT 'Pending' CHECK(eligibility_status IN ('Pending', 'Eligible', 'Ineligible')),
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Approved', 'Rejected', 'Completed', 'Cancelled')),
+                    requested_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    approved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    effective_date DATE,
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_spc_student ON student_programme_changes(student_id);")
+
+            # 7. Student Academic Interruptions & Rejoining Table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS student_academic_interruptions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    interruption_number TEXT NOT NULL UNIQUE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    interruption_type TEXT NOT NULL CHECK(interruption_type IN ('Medical', 'Personal', 'Approved_Academic_Break', 'Institutional_Leave', 'Other')),
+                    start_date DATE NOT NULL,
+                    expected_return_date DATE NOT NULL,
+                    actual_return_date DATE,
+                    reason TEXT NOT NULL,
+                    supporting_document_url TEXT,
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Approved', 'Active', 'Rejoining_Requested', 'Rejoined', 'Rejected', 'Cancelled')),
+                    academic_impact_notes TEXT,
+                    requested_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    approved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    rejoining_requested_at TIMESTAMP,
+                    rejoining_approved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    rejoining_approved_at TIMESTAMP,
+                    revised_semester INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sai_student ON student_academic_interruptions(student_id);")
+
+            # 8. Student Exit & Clearance Records Table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS student_exit_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    exit_number TEXT NOT NULL UNIQUE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    exit_type TEXT NOT NULL CHECK(exit_type IN (
+                        'Voluntary_Withdrawal', 'Admission_Cancellation', 'Institution_Initiated', 
+                        'Expulsion', 'Transfer_Out', 'Programme_Discontinuation', 'Graduation', 'Deceased'
+                    )),
+                    reason TEXT NOT NULL,
+                    initiated_by TEXT NOT NULL CHECK(initiated_by IN ('Student', 'Institution', 'Guardian', 'Disciplinary_Committee')),
+                    effective_date DATE NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Initiated' CHECK(status IN ('Initiated', 'Under_Clearance', 'Clearance_Completed', 'Approved', 'Completed', 'Rejected', 'Cancelled')),
+                    hostel_clearance_status TEXT DEFAULT 'Pending' CHECK(hostel_clearance_status IN ('Pending', 'Cleared', 'Waived')),
+                    finance_clearance_status TEXT DEFAULT 'Pending' CHECK(finance_clearance_status IN ('Pending', 'Cleared', 'Waived')),
+                    inventory_clearance_status TEXT DEFAULT 'Pending' CHECK(inventory_clearance_status IN ('Pending', 'Cleared', 'Waived')),
+                    library_clearance_status TEXT DEFAULT 'Pending' CHECK(library_clearance_status IN ('Pending', 'Cleared', 'Waived')),
+                    security_clearance_status TEXT DEFAULT 'Pending' CHECK(security_clearance_status IN ('Pending', 'Cleared', 'Waived')),
+                    all_clearances_completed INTEGER NOT NULL DEFAULT 0,
+                    final_approved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    final_approved_at TIMESTAMP,
+                    exit_documentation_ref TEXT,
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_ser_student ON student_exit_records(student_id);")
+
+            # 9. Chronological Student Lifecycle Events Timeline Table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS student_lifecycle_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    event_type TEXT NOT NULL,
+                    event_date DATE NOT NULL,
+                    previous_value TEXT,
+                    new_value TEXT,
+                    actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    actor_role TEXT,
+                    reference_table TEXT,
+                    reference_id TEXT,
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sle_student ON student_lifecycle_events(student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sle_date ON student_lifecycle_events(event_date);")
+
+            # Seed initial Enrollment timeline event for existing students if not already present
+            cursor.execute("""
+                INSERT INTO student_lifecycle_events (student_id, event_type, event_date, new_value, actor_role, remarks)
+                SELECT id, 'Enrollment', COALESCE(admission_date, '2026-08-01'), status, 'admission_officer', 'Initial student admission and institutional onboarding'
+                FROM students
+                WHERE id NOT IN (SELECT student_id FROM student_lifecycle_events WHERE event_type = 'Enrollment');
+            """)
+
+            # Verify foreign key integrity
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 037 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "037_m22_student_lifecycle_progression_exit", "M2.2 Advanced Student Lifecycle, Academic Progression & Exit Management", commit=False)
+            applied_now.append("037_m22_student_lifecycle_progression_exit")
+            logger.info("Migration 037_m22_student_lifecycle_progression_exit applied successfully.")
+
 
         conn.commit()
         conn.execute("PRAGMA foreign_keys = ON;")

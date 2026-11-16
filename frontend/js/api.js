@@ -5086,6 +5086,260 @@ const API = {
         const body = await res.json();
         if (!res.ok) throw new Error(body.detail || "Failed to upload document.");
         return body;
+    },
+
+    // =========================================================================
+    // Phase 07: Student Lifecycle, Academic Progression & Exit Management (M2.2)
+    // =========================================================================
+    async getStudent360(studentId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/${studentId}/360`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load student 360 profile.");
+        return body;
+    },
+
+    async changeStudentStatus(studentId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/${studentId}/status`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update student status.");
+        return body;
+    },
+
+    async getStudentStatusHistory(studentId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/${studentId}/status-history`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load student status history.");
+        return body;
+    },
+
+    async recordStudentProgression(studentId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/${studentId}/progression`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to record progression.");
+        return body;
+    },
+
+    async getStudentProgressionHistory(studentId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/${studentId}/progression`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load progression history.");
+        return body;
+    },
+
+    async previewBulkPromotion(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/progression/bulk-preview`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to generate bulk promotion preview.");
+        return body;
+    },
+
+    async executeBulkPromotion(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/progression/bulk-execute`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to execute bulk promotion.");
+        return body;
+    },
+
+    async submitStudentTransfer(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/transfers`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to submit transfer request.");
+        return body;
+    },
+
+    async getStudentTransfers(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/students/transfers${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load transfer requests.");
+        return body;
+    },
+
+    async reviewStudentTransfer(transferId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/transfers/${transferId}/review`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to review transfer request.");
+        return body;
+    },
+
+    async submitProgrammeChange(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/programme-changes`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to submit programme change request.");
+        return body;
+    },
+
+    async getProgrammeChanges(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/students/programme-changes${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load programme change requests.");
+        return body;
+    },
+
+    async reviewProgrammeChange(changeId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/programme-changes/${changeId}/review`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to review programme change request.");
+        return body;
+    },
+
+    async submitInterruption(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/interruptions`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to submit academic interruption.");
+        return body;
+    },
+
+    async getInterruptions(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/students/interruptions${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load interruptions.");
+        return body;
+    },
+
+    async reviewInterruption(interruptionId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/interruptions/${interruptionId}/review`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to review interruption.");
+        return body;
+    },
+
+    async requestRejoin(interruptionId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/interruptions/${interruptionId}/rejoin`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to submit rejoining request.");
+        return body;
+    },
+
+    async approveRejoin(interruptionId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/interruptions/${interruptionId}/approve-rejoin`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to approve rejoining request.");
+        return body;
+    },
+
+    async submitStudentExit(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/exits`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to submit exit request.");
+        return body;
+    },
+
+    async getStudentExits(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/students/exits${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load student exits.");
+        return body;
+    },
+
+    async updateExitClearance(exitId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/exits/${exitId}/clearance`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update clearance status.");
+        return body;
+    },
+
+    async finalizeStudentExit(exitId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/exits/${exitId}/finalize`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to finalize student exit.");
+        return body;
+    },
+
+    async getStudentLifecycleTimeline(studentId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/students/${studentId}/timeline`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load lifecycle timeline.");
+        return body;
+    },
+
+    async getLifecycleDashboardKPIs(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/students/lifecycle/kpis${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load lifecycle dashboard KPIs.");
+        return body;
     }
 };
 

@@ -636,6 +636,11 @@
                     </div>
                 </div>
                 <div class="flex items-center space-x-2">
+                    <button type="button" @click="openStudent360(studentDossier?.student_profile?.id)"
+                            class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition shadow-xs flex items-center space-x-1">
+                        <i class="fa-solid fa-graduation-cap"></i>
+                        <span>Lifecycle 360°</span>
+                    </button>
                     <button type="button" @click="openIssueLetterModal(studentDossier.student_profile.id)"
                             class="px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs transition shadow-xs flex items-center space-x-1">
                         <i class="fa-solid fa-file-circle-plus"></i>
@@ -710,6 +715,213 @@
                         <div x-show="!studentDossier?.letters || studentDossier.letters.length === 0" class="text-slate-400 italic text-[11px] py-1">
                             No certificates or letters issued yet for this student.
                         </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Phase 07: Comprehensive Student 360° & Lifecycle Modal -->
+    <div x-show="student360ModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
+         @click.self="student360ModalOpen = false">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-4xl w-full p-6 space-y-4 max-h-[90vh] flex flex-col">
+            <!-- Header -->
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 flex-shrink-0">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-2xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 flex items-center justify-center text-lg font-black">
+                        <i class="fa-solid fa-graduation-cap"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center space-x-2">
+                            <h3 class="font-black text-slate-900 dark:text-white text-base">Student 360° Composite Profile</h3>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold"
+                                  :class="{
+                                      'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300': student360Profile?.personal?.lifecycle_status === 'Active',
+                                      'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300': ['Academic Hold', 'On Leave'].includes(student360Profile?.personal?.lifecycle_status),
+                                      'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300': ['Suspended', 'Expelled'].includes(student360Profile?.personal?.lifecycle_status),
+                                      'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300': ['Graduated', 'Alumni'].includes(student360Profile?.personal?.lifecycle_status)
+                                  }"
+                                  x-text="student360Profile?.personal?.lifecycle_status || 'Active'"></span>
+                        </div>
+                        <p class="text-[11px] text-slate-400" x-text="student360Profile ? (student360Profile.personal.first_name + ' ' + student360Profile.personal.last_name + ' • ' + student360Profile.personal.student_id + ' • ' + student360Profile.personal.email) : 'Loading...'"></p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs">
+                        <button type="button" @click="student360ActiveTab = 'overview'"
+                                :class="student360ActiveTab === 'overview' ? 'bg-white dark:bg-slate-700 font-bold shadow-xs' : 'text-slate-500'"
+                                class="px-3 py-1 rounded-lg transition">Overview</button>
+                        <button type="button" @click="student360ActiveTab = 'timeline'"
+                                :class="student360ActiveTab === 'timeline' ? 'bg-white dark:bg-slate-700 font-bold shadow-xs' : 'text-slate-500'"
+                                class="px-3 py-1 rounded-lg transition flex items-center space-x-1">
+                            <i class="fa-solid fa-clock-rotate-left"></i>
+                            <span>Timeline</span>
+                        </button>
+                    </div>
+                    <button @click="student360ModalOpen = false" class="text-slate-400 hover:text-slate-600 p-1">
+                        <i class="fa-solid fa-xmark text-sm"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Body Loading State -->
+            <div x-show="student360Loading" class="p-8 text-center text-slate-400 text-xs">
+                <i class="fa-solid fa-circle-notch fa-spin text-lg text-indigo-600 mb-2"></i>
+                <p>Aggregating 360° composite data across institutional modules...</p>
+            </div>
+
+            <!-- Tab 1: 360 Overview -->
+            <div x-show="!student360Loading && student360ActiveTab === 'overview' && student360Profile" class="flex-1 overflow-y-auto space-y-4 pr-1 text-xs">
+                <!-- 1. Personal & Admission Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+                        <div class="text-[10px] uppercase font-bold text-slate-400 flex items-center justify-between">
+                            <span>1. Personal & Contact Information</span>
+                            <span class="text-[9px] font-mono text-slate-400" x-text="student360Profile?.personal?.gender || 'N/A'"></span>
+                        </div>
+                        <div class="mt-2 space-y-1">
+                            <div class="flex justify-between"><span class="text-slate-500">Full Name:</span> <span class="font-bold text-slate-800 dark:text-slate-200" x-text="student360Profile?.personal?.first_name + ' ' + student360Profile?.personal?.last_name"></span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">Roll / ID:</span> <span class="font-mono font-bold" x-text="student360Profile?.personal?.student_id"></span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">Phone:</span> <span x-text="student360Profile?.personal?.phone || 'N/A'"></span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">Email:</span> <span x-text="student360Profile?.personal?.email"></span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">Blood Group:</span> <span x-text="student360Profile?.personal?.blood_group || 'N/A'"></span></div>
+                        </div>
+                    </div>
+
+                    <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+                        <div class="text-[10px] uppercase font-bold text-slate-400">2. Admission & Institutional Affiliation</div>
+                        <div class="mt-2 space-y-1">
+                            <div class="flex justify-between"><span class="text-slate-500">Institution:</span> <span class="font-bold" x-text="student360Profile?.admission?.institution_name"></span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">Campus:</span> <span x-text="student360Profile?.admission?.campus_name"></span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">Admission Cycle:</span> <span class="text-slate-700 dark:text-slate-300" x-text="student360Profile?.admission?.admission_cycle_code"></span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">Admission Date:</span> <span x-text="student360Profile?.admission?.admission_date"></span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">Category:</span> <span x-text="student360Profile?.admission?.admission_category"></span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Academic & Hostel Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+                        <div class="text-[10px] uppercase font-bold text-slate-400">3. Academic Progression</div>
+                        <div class="mt-2 space-y-1">
+                            <div class="flex justify-between"><span class="text-slate-500">Department / Branch:</span> <span class="font-bold" x-text="student360Profile?.academic?.department"></span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">Programme:</span> <span x-text="student360Profile?.academic?.programme"></span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">Academic Year:</span> <span x-text="student360Profile?.academic?.academic_year"></span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">Current Semester:</span> <span class="font-bold text-indigo-600 dark:text-indigo-400" x-text="'Semester ' + student360Profile?.academic?.current_semester"></span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">Academic Standing:</span> <span class="font-semibold text-emerald-600" x-text="student360Profile?.academic?.academic_standing"></span></div>
+                        </div>
+                    </div>
+
+                    <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+                        <div class="text-[10px] uppercase font-bold text-slate-400">4. Hostel & Residency Facility</div>
+                        <div class="mt-2 space-y-1">
+                            <template x-if="student360Profile?.hostel?.has_active_allocation">
+                                <div>
+                                    <div class="flex justify-between"><span class="text-slate-500">Hostel Facility:</span> <span class="font-bold" x-text="student360Profile.hostel.hostel_name"></span></div>
+                                    <div class="flex justify-between"><span class="text-slate-500">Building / Floor:</span> <span x-text="student360Profile.hostel.building_name + ' • Floor ' + student360Profile.hostel.floor_number"></span></div>
+                                    <div class="flex justify-between"><span class="text-slate-500">Room / Bed:</span> <span class="font-bold text-indigo-600 dark:text-indigo-400" x-text="'Room ' + student360Profile.hostel.room_number + ' • Bed ' + student360Profile.hostel.bed_number"></span></div>
+                                    <div class="flex justify-between"><span class="text-slate-500">Allocated Since:</span> <span x-text="student360Profile.hostel.allocated_from"></span></div>
+                                    <div class="flex justify-between"><span class="text-slate-500">Status:</span> <span class="text-emerald-600 font-semibold" x-text="student360Profile.hostel.residency_status"></span></div>
+                                </div>
+                            </template>
+                            <template x-if="!student360Profile?.hostel?.has_active_allocation">
+                                <div class="text-slate-400 italic py-2">No active hostel allocation. Resident is day scholar or checked out.</div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Guardian & Financial Ledger -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+                        <div class="text-[10px] uppercase font-bold text-slate-400">5. Guardian & Emergency Contact</div>
+                        <div class="mt-2 space-y-1">
+                            <div class="flex justify-between"><span class="text-slate-500">Primary Guardian:</span> <span class="font-bold" x-text="(student360Profile?.guardian?.guardian_name || 'N/A') + ' (' + (student360Profile?.guardian?.relationship || 'Parent') + ')'"></span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">Guardian Phone:</span> <span x-text="student360Profile?.guardian?.primary_phone || 'N/A'"></span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">Guardian Email:</span> <span x-text="student360Profile?.guardian?.primary_email || 'N/A'"></span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">Emergency Phone:</span> <span class="text-rose-600 font-mono font-bold" x-text="student360Profile?.guardian?.emergency_contact_phone || 'N/A'"></span></div>
+                        </div>
+                    </div>
+
+                    <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+                        <div class="text-[10px] uppercase font-bold text-slate-400">6. Financial Ledger & Dues</div>
+                        <div class="mt-2 space-y-1">
+                            <template x-if="student360Profile?.financial?.is_authorized">
+                                <div>
+                                    <div class="flex justify-between"><span class="text-slate-500">Account Ref:</span> <span class="font-mono text-[10px]" x-text="student360Profile.financial.fee_account_reference"></span></div>
+                                    <div class="flex justify-between"><span class="text-slate-500">Total Billed:</span> <span class="font-bold" x-text="'₹' + student360Profile.financial.total_invoiced_amount.toLocaleString()"></span></div>
+                                    <div class="flex justify-between"><span class="text-slate-500">Total Paid:</span> <span class="text-emerald-600 font-bold" x-text="'₹' + student360Profile.financial.total_paid_amount.toLocaleString()"></span></div>
+                                    <div class="flex justify-between"><span class="text-slate-500">Outstanding Balance:</span>
+                                        <span class="font-black" :class="student360Profile.financial.outstanding_balance > 0 ? 'text-rose-600' : 'text-emerald-600'"
+                                              x-text="'₹' + student360Profile.financial.outstanding_balance.toLocaleString()"></span>
+                                    </div>
+                                    <div class="flex justify-between"><span class="text-slate-500">Payment Status:</span> <span class="font-bold" x-text="student360Profile.financial.payment_status"></span></div>
+                                </div>
+                            </template>
+                            <template x-if="!student360Profile?.financial?.is_authorized">
+                                <div class="text-slate-400 italic py-2">
+                                    <i class="fa-solid fa-lock mr-1"></i> Financial details restricted to Finance Officers and Guardians.
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. Services & Compliance -->
+                <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+                    <div class="text-[10px] uppercase font-bold text-slate-400 mb-2">7. Campus Services & Departmental Compliance</div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div class="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
+                            <div class="text-[10px] text-slate-400">Attendance Rate</div>
+                            <div class="text-base font-black text-emerald-600" x-text="student360Profile?.services?.attendance_rate_pct + '%'"></div>
+                            <div class="text-[9px] text-slate-400" x-text="student360Profile?.services?.present_days + ' Days Logged'"></div>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
+                            <div class="text-[10px] text-slate-400">Discipline Incidents</div>
+                            <div class="text-base font-black" :class="student360Profile?.services?.disciplinary_incidents_count > 0 ? 'text-rose-600' : 'text-slate-800 dark:text-slate-200'"
+                                 x-text="student360Profile?.services?.disciplinary_incidents_count || 0"></div>
+                            <div class="text-[9px] text-emerald-600 font-semibold" x-text="student360Profile?.services?.disciplinary_incidents_count > 0 ? 'Warning on Record' : 'Clean Conduct'"></div>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
+                            <div class="text-[10px] text-slate-400">Mess Subscription</div>
+                            <div class="text-base font-black text-indigo-600 dark:text-indigo-400" x-text="student360Profile?.services?.active_mess_plan ? 'Subscribed' : 'None'"></div>
+                            <div class="text-[9px] text-slate-400" x-text="student360Profile?.services?.active_mess_plan || 'No Active Plan'"></div>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
+                            <div class="text-[10px] text-slate-400">Institutional Clearance</div>
+                            <div class="text-base font-black text-emerald-600" x-text="student360Profile?.services?.exit_clearance_status || 'Eligible'"></div>
+                            <div class="text-[9px] text-slate-400">Clear of Holds</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 2: Chronological Lifecycle Timeline -->
+            <div x-show="!student360Loading && student360ActiveTab === 'timeline'" class="flex-1 overflow-y-auto space-y-3 pr-1 text-xs">
+                <div class="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                    <span class="text-slate-600 dark:text-slate-300 font-semibold">Immutable Chronological Lifecycle Stream</span>
+                    <span class="text-[11px] text-slate-400" x-text="(student360Timeline?.length || 0) + ' Events Recorded'"></span>
+                </div>
+                <div class="space-y-2">
+                    <template x-for="ev in student360Timeline" :key="ev.id">
+                        <div class="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/60 flex items-start space-x-3">
+                            <div class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-600 flex items-center justify-center text-xs mt-0.5 flex-shrink-0">
+                                <i class="fa-solid fa-timeline"></i>
+                            </div>
+                            <div class="flex-1">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-slate-900 dark:text-white" x-text="ev.event_type.replace(/_/g, ' ')"></span>
+                                    <span class="text-[10px] font-mono text-slate-400" x-text="ev.event_date"></span>
+                                </div>
+                                <div class="text-slate-600 dark:text-slate-300 mt-0.5" x-text="ev.remarks || (ev.previous_value ? (ev.previous_value + ' → ' + ev.new_value) : ev.new_value)"></div>
+                                <div class="text-[10px] text-slate-400 mt-1 font-mono" x-text="'Ref: ' + ev.reference_table + '#' + ev.reference_id"></div>
+                            </div>
+                        </div>
+                    </template>
+                    <div x-show="!student360Timeline || student360Timeline.length === 0" class="text-center py-6 text-slate-400 italic">
+                        No lifecycle timeline events recorded for this student yet.
                     </div>
                 </div>
             </div>

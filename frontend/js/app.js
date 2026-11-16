@@ -583,6 +583,12 @@ document.addEventListener("alpine:init", () => {
         unallocatedStudentsList: [],
         studentDossier: null,
         studentDossierModalOpen: false,
+        // Phase 07: Student Lifecycle, Academic Progression & Exit Management (M2.2)
+        student360ModalOpen: false,
+        student360Loading: false,
+        student360Profile: null,
+        student360Timeline: [],
+        student360ActiveTab: "overview",
         handoverModalOpen: false,
         handoverForm: {
             allocation_id: null,
@@ -3039,6 +3045,21 @@ selectPreset(preset) {
                 this.studentDossierModalOpen = true;
             } catch (err) {
                 this.showToast(`Failed to load student dossier: ${err.message}`, "error");
+            }
+        },
+
+        async openStudent360(studentId) {
+            if (!studentId) return;
+            try {
+                this.student360Loading = true;
+                this.student360ModalOpen = true;
+                this.student360ActiveTab = "overview";
+                this.student360Profile = await window.API.getStudent360(studentId);
+                this.student360Timeline = await window.API.getStudentLifecycleTimeline(studentId).catch(() => []);
+            } catch (err) {
+                this.showToast(`Failed to load Student 360° Profile: ${err.message}`, "error");
+            } finally {
+                this.student360Loading = false;
             }
         },
 
@@ -6319,6 +6340,144 @@ selectPreset(preset) {
         adminUsersPage: 1,
         adminUsersSearch: '',
         adminUsersRoleFilter: '',
+        // --- PHASE 03: MASTER DATA MANAGEMENT (MDM) STATE ---
+        masterDataTab: 'overview',
+        masterDataOverview: null,
+        masterDataLoading: false,
+        academicYearsList: [],
+        academicSemestersList: [],
+        academicProgrammesList: [],
+        designationsList: [],
+        serviceCatalogList: [],
+        hierarchyTreeData: null,
+        duplicateEntityType: 'students',
+        duplicateThreshold: 0.85,
+        duplicateDetectionResults: [],
+        duplicateChecking: false,
+        mdmSearchQuery: '',
+        mdmSearchResults: [],
+        // --- PHASE 04: ADVANCED RBAC, PAM & DELEGATION STATE ---
+        rbacTab: 'matrix',
+        rbac32Matrix: [],
+        rbacMatrixLoading: false,
+        rbacPermissionsCatalog: [],
+        rbacDelegationsList: [],
+        rbacTempGrantsList: [],
+        rbacPamLogsList: [],
+        rbacAuditLogsList: [],
+        rbacSodRulesList: [],
+        newDelegationModalOpen: false,
+        newDelegationForm: {
+            delegatee_user_id: '',
+            role_id: '',
+            scope_type: 'hostel',
+            scope_id: '1',
+            start_date: '',
+            end_date: '',
+            reason: ''
+        },
+        breakGlassModalOpen: false,
+        breakGlassForm: {
+            action: 'EMERGENCY_DATA_RECOVERY',
+            resource_type: 'HOSTEL_OPERATIONS',
+            resource_id: 'ALL',
+            justification: '',
+            step_up_secret: ''
+        },
+        roleCompareSelection: ['warden', 'assistant_warden'],
+        roleCompareResult: null,
+        // --- PHASE 05: MULTI-INSTITUTION, MULTI-CAMPUS & MULTI-HOSTEL STATE ---
+        tenancyTab: 'institutions',
+        tenancyLoading: false,
+        activeTenantContext: {
+            institutionName: 'University Campus of Excellence',
+            campusName: 'All Campuses',
+            hostelName: 'All Hostels',
+            institutionId: 1,
+            campusId: null,
+            hostelId: null
+        },
+        tenancyInstitutionsList: [],
+        tenancyCampusesList: [],
+        tenancyHostelsList: [],
+        tenancyHierarchyTree: [],
+        tenancyTransfersList: [],
+        tenancyDocumentsList: [],
+        tenancyAnalyticsData: null,
+        tenancyAnalyticsType: 'institution',
+        newInstitutionModalOpen: false,
+        newInstitutionForm: {
+            name: '',
+            code: '',
+            legal_name: '',
+            established_year: 2026,
+            affiliation: '',
+            website: '',
+            contact_email: '',
+            contact_phone: '',
+            address: '',
+            city: '',
+            state: '',
+            country: 'India',
+            postal_code: '',
+            institution_type: 'University',
+            status: 'Active'
+        },
+        newCampusModalOpen: false,
+        newCampusForm: {
+            institution_id: 1,
+            name: '',
+            code: '',
+            address: '',
+            city: '',
+            state: '',
+            country: 'India',
+            contact_person: '',
+            contact_email: '',
+            contact_phone: '',
+            operating_status: 'Active',
+            capacity: 0
+        },
+        newHostelModalOpen: false,
+        newHostelForm: {
+            institution_id: 1,
+            campus_id: 1,
+            name: '',
+            code: '',
+            hostel_type: 'Boys',
+            address: '',
+            contact_phone: '',
+            contact_email: '',
+            category: 'General',
+            curfew_time: '22:00',
+            visitor_hours: '16:00 - 19:00',
+            mess_type: 'Veg and Non-Veg'
+        },
+        newTransferModalOpen: false,
+        newTransferForm: {
+            transfer_type: 'student_hostel',
+            student_id: '',
+            to_institution_id: 1,
+            to_campus_id: 1,
+            to_hostel_id: 1,
+            to_bed_id: '',
+            reason: '',
+            effective_date: ''
+        },
+        newDocumentModalOpen: false,
+        newDocumentForm: {
+            institution_id: 1,
+            campus_id: '',
+            hostel_id: '',
+            document_type: 'Fire_Safety',
+            title: '',
+            file_path: '',
+            version: '1.0',
+            expiry_date: '',
+            notes: ''
+        },
+        institutionReadinessModalOpen: false,
+        institutionReadinessData: null,
         selectedAdminUser: null,
         adminUserDetailModalOpen: false,
         adminUserRolesModalOpen: false,
@@ -7020,6 +7179,458 @@ selectPreset(preset) {
             } catch (err) {
                 console.error("Failed to load governance data:", err);
                 this.showToast(`Governance error: ${err.message}`, "error");
+            }
+        },
+
+        // =====================================================================
+        // PHASE 03: MASTER DATA MANAGEMENT (MDM) METHODS
+        // =====================================================================
+        async loadMasterDataOverview() {
+            this.masterDataLoading = true;
+            try {
+                this.masterDataOverview = await window.API.getMdmOverview();
+                await Promise.all([
+                    this.loadMdmAcademicYears(),
+                    this.loadMdmDesignations(),
+                    this.loadMdmServiceCatalog(),
+                    this.loadMdmHierarchyTree()
+                ]);
+            } catch (err) {
+                console.error("Failed to load MDM overview:", err);
+                this.showToast(`MDM Overview Error: ${err.message}`, "error");
+            } finally {
+                this.masterDataLoading = false;
+            }
+        },
+
+        async loadMdmAcademicYears() {
+            try {
+                this.academicYearsList = await window.API.getMdmAcademicYears();
+                this.academicSemestersList = await window.API.getMdmAcademicSemesters();
+                this.academicProgrammesList = await window.API.getMdmAcademicProgrammes();
+            } catch (err) {
+                console.error("Failed to load academic data:", err);
+            }
+        },
+
+        async activateAcademicYear(id, name) {
+            if (!confirm(`Are you sure you want to activate Academic Year "${name}"? Only one academic year can be active at a time.`)) return;
+            try {
+                await window.API.activateMdmAcademicYear(id);
+                this.showToast(`Academic Year "${name}" activated successfully!`, "success");
+                await this.loadMasterDataOverview();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadMdmDesignations() {
+            try {
+                this.designationsList = await window.API.getMdmDesignations();
+            } catch (err) {
+                console.error("Failed to load designations:", err);
+            }
+        },
+
+        async loadMdmServiceCatalog() {
+            try {
+                this.serviceCatalogList = await window.API.getMdmServiceCatalog();
+            } catch (err) {
+                console.error("Failed to load service catalog:", err);
+            }
+        },
+
+        async loadMdmHierarchyTree() {
+            try {
+                this.hierarchyTreeData = await window.API.getMdmHierarchyTree();
+            } catch (err) {
+                console.error("Failed to load hierarchy tree:", err);
+            }
+        },
+
+        async runDuplicateDetection() {
+            this.duplicateChecking = true;
+            try {
+                const res = await window.API.detectMdmDuplicates({
+                    entity_type: this.duplicateEntityType,
+                    similarity_threshold: parseFloat(this.duplicateThreshold) || 0.85
+                });
+                this.duplicateDetectionResults = res.suspected_duplicates || [];
+                this.showToast(`Scanned ${res.total_records_scanned} records. Found ${res.suspected_duplicates.length} duplicate candidate(s).`, "info");
+            } catch (err) {
+                this.showToast(err.message, "error");
+            } finally {
+                this.duplicateChecking = false;
+            }
+        },
+
+        async executeMdmSearch() {
+            if (!this.mdmSearchQuery || this.mdmSearchQuery.trim().length < 2) {
+                this.mdmSearchResults = [];
+                return;
+            }
+            try {
+                const res = await window.API.searchMdm(this.mdmSearchQuery.trim());
+                this.mdmSearchResults = res.results || [];
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        // =====================================================================
+        // PHASE 04: ADVANCED RBAC, PAM & DELEGATION METHODS
+        // =====================================================================
+        async loadRbacOverview() {
+            this.rbacMatrixLoading = true;
+            try {
+                await Promise.all([
+                    this.loadRbacMatrix(),
+                    this.loadRbacDelegations(),
+                    this.loadRbacTempGrants(),
+                    this.loadRbacPamLogs(),
+                    this.loadRbacAuditLogs(),
+                    this.loadRbacSodRules()
+                ]);
+            } catch (err) {
+                console.error("Failed to load RBAC data:", err);
+                this.showToast(`RBAC Error: ${err.message}`, "error");
+            } finally {
+                this.rbacMatrixLoading = false;
+            }
+        },
+
+        async loadRbacMatrix() {
+            try {
+                this.rbac32Matrix = await window.API.getRbacMatrix();
+            } catch (err) {
+                console.warn(`RBAC Matrix load: ${err.message}`);
+            }
+        },
+
+        async loadRbacPermissionsCatalog() {
+            try {
+                this.rbacPermissionsCatalog = await window.API.getRbacPermissionsCatalog();
+            } catch (err) {
+                console.warn(`Catalog load: ${err.message}`);
+            }
+        },
+
+        async loadRbacDelegations() {
+            try {
+                const res = await window.API.listRbacDelegations();
+                this.rbacDelegationsList = res.delegations || [];
+            } catch (err) {
+                console.warn(`Delegations load: ${err.message}`);
+            }
+        },
+
+        async handleCreateDelegation() {
+            if (!this.newDelegationForm.delegatee_user_id || !this.newDelegationForm.start_date || !this.newDelegationForm.end_date || !this.newDelegationForm.reason) {
+                this.showToast("Please fill in all required delegation fields.", "warning");
+                return;
+            }
+            try {
+                await window.API.createRbacDelegation({
+                    delegatee_user_id: parseInt(this.newDelegationForm.delegatee_user_id),
+                    role_id: this.newDelegationForm.role_id ? parseInt(this.newDelegationForm.role_id) : null,
+                    scope_type: this.newDelegationForm.scope_type,
+                    scope_id: this.newDelegationForm.scope_id,
+                    start_date: this.newDelegationForm.start_date,
+                    end_date: this.newDelegationForm.end_date,
+                    reason: this.newDelegationForm.reason
+                });
+                this.showToast("Authority delegation created and active successfully!", "success");
+                this.newDelegationModalOpen = false;
+                await this.loadRbacDelegations();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async handleRevokeDelegation(delegationId) {
+            if (!confirm("Revoke this delegation immediately? The delegatee will lose all delegated privileges.")) return;
+            try {
+                await window.API.revokeRbacDelegation(delegationId);
+                this.showToast("Delegation revoked successfully.", "success");
+                await this.loadRbacDelegations();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadRbacTempGrants() {
+            try {
+                const res = await window.API.listRbacTemporaryAccess();
+                this.rbacTempGrantsList = res.grants || [];
+            } catch (err) {
+                console.warn(`Temp grants load: ${err.message}`);
+            }
+        },
+
+        async handleRevokeTempGrant(grantId) {
+            if (!confirm("Revoke this temporary grant immediately?")) return;
+            try {
+                await window.API.revokeRbacTemporaryAccess(grantId);
+                this.showToast("Temporary access grant revoked.", "success");
+                await this.loadRbacTempGrants();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadRbacPamLogs() {
+            try {
+                const res = await window.API.listPrivilegedAccessLogs();
+                this.rbacPamLogsList = res.logs || [];
+            } catch (err) {
+                console.warn(`PAM logs load: ${err.message}`);
+            }
+        },
+
+        async handleBreakGlassSubmit() {
+            if (!this.breakGlassForm.justification || this.breakGlassForm.justification.length < 15) {
+                this.showToast("Emergency justification must be at least 15 characters.", "warning");
+                return;
+            }
+            if (!confirm("CONFIRMATION REQUIRED: Break-Glass access is logged in immutable security audit records. Proceed?")) return;
+            try {
+                const res = await window.API.requestBreakGlassAccess({
+                    action: this.breakGlassForm.action,
+                    resource_type: this.breakGlassForm.resource_type,
+                    resource_id: this.breakGlassForm.resource_id,
+                    justification: this.breakGlassForm.justification,
+                    step_up_secret: this.breakGlassForm.step_up_secret
+                });
+                this.showToast(`EMERGENCY ACCESS LOGGED (Session ${res.session_id})`, "success");
+                this.breakGlassModalOpen = false;
+                await this.loadRbacPamLogs();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadRbacAuditLogs() {
+            try {
+                const res = await window.API.listAuthorizationAuditLogs({ limit: 50 });
+                this.rbacAuditLogsList = res.logs || [];
+            } catch (err) {
+                console.warn(`Audit logs load: ${err.message}`);
+            }
+        },
+
+        async loadRbacSodRules() {
+            try {
+                this.rbacSodRulesList = await window.API.getRbacSodRules();
+            } catch (err) {
+                console.warn(`SoD rules load: ${err.message}`);
+            }
+        },
+
+        async executeRoleComparison() {
+            if (!this.roleCompareSelection || this.roleCompareSelection.length < 2) {
+                this.showToast("Select at least 2 roles to compare.", "warning");
+                return;
+            }
+            try {
+                this.roleCompareResult = await window.API.compareRbacRoles(this.roleCompareSelection);
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        // =====================================================================
+        // PHASE 05: MULTI-INSTITUTION, MULTI-CAMPUS & MULTI-HOSTEL METHODS
+        // =====================================================================
+        async loadTenancyOverview() {
+            this.tenancyLoading = true;
+            try {
+                await Promise.all([
+                    this.loadTenancyInstitutions(),
+                    this.loadTenancyCampuses(),
+                    this.loadTenancyHostels(),
+                    this.loadTenancyHierarchy(),
+                    this.loadTenancyTransfers(),
+                    this.loadTenancyDocuments(),
+                    this.loadTenancyComparativeAnalytics(this.tenancyAnalyticsType)
+                ]);
+            } catch (err) {
+                console.error("Failed to load tenancy data:", err);
+                this.showToast(`Tenancy Error: ${err.message}`, "error");
+            } finally {
+                this.tenancyLoading = false;
+            }
+        },
+
+        async loadTenancyInstitutions() {
+            try {
+                this.tenancyInstitutionsList = await window.API.listTenancyInstitutions();
+            } catch (err) {
+                console.warn(`Institutions load: ${err.message}`);
+            }
+        },
+
+        async handleCreateInstitution() {
+            if (!this.newInstitutionForm.name || !this.newInstitutionForm.code) {
+                this.showToast("Institution name and unique code are required.", "warning");
+                return;
+            }
+            try {
+                await window.API.createTenancyInstitution(this.newInstitutionForm);
+                this.showToast(`Institution ${this.newInstitutionForm.name} onboarded successfully.`, "success");
+                this.newInstitutionModalOpen = false;
+                await this.loadTenancyInstitutions();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async handleUpdateInstitutionStatus(id, newStatus) {
+            try {
+                await window.API.updateTenancyInstitutionStatus(id, { status: newStatus, reason: "Administrative lifecycle transition" });
+                this.showToast(`Institution status updated to ${newStatus}.`, "success");
+                await this.loadTenancyInstitutions();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async handleCheckInstitutionReadiness(id) {
+            try {
+                this.institutionReadinessData = await window.API.checkTenancyInstitutionReadiness(id);
+                this.institutionReadinessModalOpen = true;
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadTenancyCampuses() {
+            try {
+                this.tenancyCampusesList = await window.API.listTenancyCampuses();
+            } catch (err) {
+                console.warn(`Campuses load: ${err.message}`);
+            }
+        },
+
+        async handleCreateCampus() {
+            if (!this.newCampusForm.name || !this.newCampusForm.code || !this.newCampusForm.institution_id) {
+                this.showToast("Campus name, code, and parent institution are required.", "warning");
+                return;
+            }
+            try {
+                await window.API.createTenancyCampus(this.newCampusForm);
+                this.showToast(`Campus ${this.newCampusForm.name} created.`, "success");
+                this.newCampusModalOpen = false;
+                await this.loadTenancyCampuses();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadTenancyHostels() {
+            try {
+                this.tenancyHostelsList = await window.API.listTenancyHostels();
+            } catch (err) {
+                console.warn(`Hostels load: ${err.message}`);
+            }
+        },
+
+        async handleCreateHostel() {
+            if (!this.newHostelForm.name || !this.newHostelForm.code || !this.newHostelForm.campus_id) {
+                this.showToast("Hostel name, code, and campus are required.", "warning");
+                return;
+            }
+            try {
+                await window.API.createTenancyHostel(this.newHostelForm);
+                this.showToast(`Hostel ${this.newHostelForm.name} created.`, "success");
+                this.newHostelModalOpen = false;
+                await this.loadTenancyHostels();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadTenancyHierarchy(instId = null) {
+            try {
+                this.tenancyHierarchyTree = await window.API.getTenancyHierarchy(instId);
+            } catch (err) {
+                console.warn(`Hierarchy load: ${err.message}`);
+            }
+        },
+
+        async loadTenancyTransfers() {
+            try {
+                this.tenancyTransfersList = await window.API.listTenancyTransfers();
+            } catch (err) {
+                console.warn(`Transfers load: ${err.message}`);
+            }
+        },
+
+        async handleCreateTransfer() {
+            if (!this.newTransferForm.reason || (!this.newTransferForm.student_id && this.newTransferForm.transfer_type.startsWith('student'))) {
+                this.showToast("Please provide valid student ID and transfer reason.", "warning");
+                return;
+            }
+            try {
+                await window.API.createTenancyTransfer({
+                    ...this.newTransferForm,
+                    student_id: parseInt(this.newTransferForm.student_id) || null,
+                    to_institution_id: parseInt(this.newTransferForm.to_institution_id) || null,
+                    to_campus_id: parseInt(this.newTransferForm.to_campus_id) || null,
+                    to_hostel_id: parseInt(this.newTransferForm.to_hostel_id) || null,
+                    to_bed_id: this.newTransferForm.to_bed_id ? parseInt(this.newTransferForm.to_bed_id) : null
+                });
+                this.showToast("Transfer request submitted for approval.", "success");
+                this.newTransferModalOpen = false;
+                await this.loadTenancyTransfers();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async handleReviewTransfer(transferId, reviewStatus, remarks = "") {
+            try {
+                await window.API.reviewTenancyTransfer(transferId, { status: reviewStatus, remarks });
+                this.showToast(`Transfer #${transferId} marked as ${reviewStatus}.`, "success");
+                await this.loadTenancyTransfers();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadTenancyDocuments() {
+            try {
+                this.tenancyDocumentsList = await window.API.listTenancyDocuments();
+            } catch (err) {
+                console.warn(`Documents load: ${err.message}`);
+            }
+        },
+
+        async handleCreateDocument() {
+            if (!this.newDocumentForm.title || !this.newDocumentForm.file_path) {
+                this.showToast("Document title and file path are required.", "warning");
+                return;
+            }
+            try {
+                await window.API.createTenancyDocument({
+                    ...this.newDocumentForm,
+                    institution_id: parseInt(this.newDocumentForm.institution_id) || 1,
+                    campus_id: this.newDocumentForm.campus_id ? parseInt(this.newDocumentForm.campus_id) : null,
+                    hostel_id: this.newDocumentForm.hostel_id ? parseInt(this.newDocumentForm.hostel_id) : null
+                });
+                this.showToast("Compliance document registered.", "success");
+                this.newDocumentModalOpen = false;
+                await this.loadTenancyDocuments();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+
+        async loadTenancyComparativeAnalytics(entityType = "institution") {
+            this.tenancyAnalyticsType = entityType;
+            try {
+                this.tenancyAnalyticsData = await window.API.getTenancyComparativeAnalytics(entityType);
+            } catch (err) {
+                console.warn(`Analytics load: ${err.message}`);
             }
         },
         // =====================================================================
