@@ -7766,6 +7766,190 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             logger.info("Migration 039_m32_room_reservation_transfer_occupancy_management applied successfully.")
 
 
+        # --- MIGRATION 040: M3.3 Student Check-In, Check-Out, Clearance & No-Dues Management ---
+        if "040_m33_checkin_checkout_clearance_nodues_management" not in applied:
+            logger.info("Applying Migration 040_m33_checkin_checkout_clearance_nodues_management...")
+
+            # 1. accommodation_checkins
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS accommodation_checkins (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    checkin_code TEXT NOT NULL UNIQUE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+                    allocation_id INTEGER NOT NULL REFERENCES room_allocations(id) ON DELETE RESTRICT,
+                    hostel_id INTEGER NOT NULL REFERENCES hostels(id) ON DELETE RESTRICT,
+                    room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE RESTRICT,
+                    bed_id INTEGER NOT NULL REFERENCES beds(id) ON DELETE RESTRICT,
+                    checkin_type TEXT NOT NULL DEFAULT 'Scheduled' CHECK(checkin_type IN ('Scheduled', 'Walk-in', 'Early', 'Delayed')),
+                    scheduled_date TEXT NOT NULL,
+                    actual_checkin_time TIMESTAMP NULL,
+                    verification_status TEXT NOT NULL DEFAULT 'Pending' CHECK(verification_status IN ('Pending', 'In_Progress', 'Verified', 'Rejected')),
+                    checkin_status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(checkin_status IN ('Scheduled', 'Arrived', 'Verified', 'Completed', 'Delayed', 'Cancelled', 'Failed')),
+                    verified_by_user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                    remarks TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. checkin_verification_items
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS checkin_verification_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    checkin_id INTEGER NOT NULL REFERENCES accommodation_checkins(id) ON DELETE CASCADE,
+                    item_key TEXT NOT NULL CHECK(item_key IN ('student_identity', 'photograph', 'admission_confirmation', 'student_id_card', 'guardian_info', 'allocation_verification', 'required_documents', 'fee_payment', 'room_readiness', 'bed_readiness', 'inventory_handover')),
+                    title TEXT NOT NULL,
+                    is_mandatory INTEGER NOT NULL DEFAULT 1,
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Verified', 'Rejected', 'Not_Applicable')),
+                    remarks TEXT NULL,
+                    verified_by_user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                    verified_at TIMESTAMP NULL
+                );
+            """)
+
+            # 3. accommodation_checkouts
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS accommodation_checkouts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    checkout_code TEXT NOT NULL UNIQUE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+                    allocation_id INTEGER NOT NULL REFERENCES room_allocations(id) ON DELETE RESTRICT,
+                    hostel_id INTEGER NOT NULL REFERENCES hostels(id) ON DELETE RESTRICT,
+                    room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE RESTRICT,
+                    bed_id INTEGER NOT NULL REFERENCES beds(id) ON DELETE RESTRICT,
+                    checkout_category TEXT NOT NULL CHECK(checkout_category IN ('Permanent Hostel Departure', 'Temporary Approved Departure', 'Academic Year Completion', 'Graduation Departure', 'Student Withdrawal', 'Institution Transfer', 'Hostel Transfer', 'Administrative Departure')),
+                    requested_departure_date TEXT NOT NULL,
+                    expected_departure_date TEXT NOT NULL,
+                    actual_departure_time TIMESTAMP NULL,
+                    initiator_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                    reason TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Requested', 'Under Review', 'Clearance Pending', 'Inspection Pending', 'Ready for Final Approval', 'Approved', 'Checked Out', 'Cancelled', 'Rejected')),
+                    rejection_reason TEXT NULL,
+                    cancellation_reason TEXT NULL,
+                    final_approved_by_user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                    final_approved_at TIMESTAMP NULL,
+                    certificate_id INTEGER NULL,
+                    remarks TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. checkout_departmental_clearances
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS checkout_departmental_clearances (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    checkout_id INTEGER NOT NULL REFERENCES accommodation_checkouts(id) ON DELETE CASCADE,
+                    department TEXT NOT NULL CHECK(department IN ('Hostel Administration', 'Finance and Accounts', 'Inventory and Assets', 'Library', 'IT Administration', 'Security')),
+                    is_mandatory INTEGER NOT NULL DEFAULT 1,
+                    status TEXT NOT NULL DEFAULT 'Not Started' CHECK(status IN ('Not Started', 'Pending', 'Under Review', 'Blocked', 'Cleared', 'Rejected', 'Waived')),
+                    pending_obligations TEXT NULL,
+                    outstanding_dues_paise INTEGER NOT NULL DEFAULT 0,
+                    remarks TEXT NULL,
+                    evidence_ref TEXT NULL,
+                    cleared_by_user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                    cleared_at TIMESTAMP NULL,
+                    waiver_justification TEXT NULL,
+                    waived_by_user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(checkout_id, department)
+                );
+            """)
+
+            # 5. checkout_exit_inspections
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS checkout_exit_inspections (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    checkout_id INTEGER NOT NULL REFERENCES accommodation_checkouts(id) ON DELETE CASCADE,
+                    inspection_code TEXT NOT NULL UNIQUE,
+                    room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE RESTRICT,
+                    bed_id INTEGER NOT NULL REFERENCES beds(id) ON DELETE RESTRICT,
+                    inspector_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                    inspection_date TEXT NOT NULL,
+                    condition_assessment TEXT NOT NULL CHECK(condition_assessment IN ('No Damage', 'Normal Wear and Tear', 'Damage Requiring Repair', 'Missing Property', 'Cleaning Required')),
+                    furniture_condition TEXT NOT NULL DEFAULT 'Good' CHECK(furniture_condition IN ('Good', 'Minor Wear', 'Damaged', 'Missing')),
+                    electrical_condition TEXT NOT NULL DEFAULT 'Good' CHECK(electrical_condition IN ('Good', 'Faulty', 'Damaged')),
+                    civil_sanitary_condition TEXT NOT NULL DEFAULT 'Good' CHECK(civil_sanitary_condition IN ('Good', 'Leakage', 'Broken')),
+                    cleanliness_status TEXT NOT NULL DEFAULT 'Clean' CHECK(cleanliness_status IN ('Clean', 'Satisfactory', 'Needs Deep Cleaning')),
+                    keys_returned INTEGER NOT NULL DEFAULT 1,
+                    damage_description TEXT NULL,
+                    estimated_charge_paise INTEGER NOT NULL DEFAULT 0,
+                    approved_charge_paise INTEGER NOT NULL DEFAULT 0,
+                    charge_status TEXT NOT NULL DEFAULT 'None' CHECK(charge_status IN ('None', 'Pending_Approval', 'Approved', 'Billed', 'Waived')),
+                    remarks TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. no_dues_certificates
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS no_dues_certificates (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    certificate_number TEXT NOT NULL UNIQUE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+                    allocation_id INTEGER NOT NULL REFERENCES room_allocations(id) ON DELETE RESTRICT,
+                    checkout_id INTEGER NOT NULL REFERENCES accommodation_checkouts(id) ON DELETE CASCADE,
+                    issue_date TEXT NOT NULL,
+                    verification_hash TEXT NOT NULL,
+                    clearance_summary_json TEXT NOT NULL,
+                    financial_clearance_confirmed INTEGER NOT NULL DEFAULT 1,
+                    exit_inspection_confirmed INTEGER NOT NULL DEFAULT 1,
+                    issued_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Revoked', 'Reissued')),
+                    qr_payload TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 7. temporary_departures
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS temporary_departures (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    departure_code TEXT NOT NULL UNIQUE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+                    allocation_id INTEGER NOT NULL REFERENCES room_allocations(id) ON DELETE RESTRICT,
+                    departure_type TEXT NOT NULL CHECK(departure_type IN ('Approved Leave', 'Outpass', 'Emergency Departure', 'Academic Fieldwork', 'Weekend Visit')),
+                    departure_date TEXT NOT NULL,
+                    expected_return_date TEXT NOT NULL,
+                    actual_return_date TEXT NULL,
+                    status TEXT NOT NULL DEFAULT 'Departed' CHECK(status IN ('Departed', 'Returned', 'Extended', 'Late_Return', 'Overdue')),
+                    leave_request_id INTEGER NULL REFERENCES leave_requests(id) ON DELETE SET NULL,
+                    outpass_id INTEGER NULL REFERENCES outpasses(id) ON DELETE SET NULL,
+                    verified_by_user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                    remarks TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 8. Indices
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_checkins_student ON accommodation_checkins(student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_checkins_status ON accommodation_checkins(checkin_status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_checkins_date ON accommodation_checkins(scheduled_date);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_checkouts_student ON accommodation_checkouts(student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_checkouts_status ON accommodation_checkouts(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_clearances_checkout ON checkout_departmental_clearances(checkout_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_clearances_dept_status ON checkout_departmental_clearances(department, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_inspections_checkout ON checkout_exit_inspections(checkout_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_certificates_student ON no_dues_certificates(student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_certificates_hash ON no_dues_certificates(verification_hash);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_temp_departures_student ON temporary_departures(student_id, status);")
+
+            # Validate foreign keys
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = [f"Table '{v[0]}' row {v[1]} references missing key in '{v[2]}'" for v in fk_violations[:5]]
+                err_msg = f"Migration 040 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "040_m33_checkin_checkout_clearance_nodues_management", "M3.3 Student Check-In, Check-Out, Clearance & No-Dues Management", commit=False)
+            applied_now.append("040_m33_checkin_checkout_clearance_nodues_management")
+            logger.info("Migration 040_m33_checkin_checkout_clearance_nodues_management applied successfully.")
+
+
         conn.commit()
         conn.execute("PRAGMA foreign_keys = ON;")
         return applied_now

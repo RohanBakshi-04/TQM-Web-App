@@ -5699,6 +5699,205 @@ const API = {
         const body = await res.json();
         if (!res.ok) throw new Error(body.detail || "Failed to generate accommodation report.");
         return body;
+    },
+
+    // =========================================================================
+    // PHASE 10: STUDENT CHECK-IN, CHECK-OUT, CLEARANCE & NO-DUES
+    // =========================================================================
+
+    async listCheckins(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const url = `${this.baseUrl}/api/v1/clearance/checkins${qs ? '?' + qs : ''}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch check-in records.");
+        return body;
+    },
+
+    async scheduleCheckin(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/clearance/checkins`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to schedule check-in.");
+        return body;
+    },
+
+    async getCheckinById(checkinId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/clearance/checkins/${encodeURIComponent(checkinId)}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch check-in details.");
+        return body;
+    },
+
+    async updateCheckinVerificationItem(checkinId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/clearance/checkins/${encodeURIComponent(checkinId)}/verification-items`, {
+            method: "PUT",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update verification checklist.");
+        return body;
+    },
+
+    async confirmCheckin(checkinId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/clearance/checkins/${encodeURIComponent(checkinId)}/confirm`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to confirm check-in.");
+        return body;
+    },
+
+    async listCheckouts(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const url = `${this.baseUrl}/api/v1/clearance/checkouts${qs ? '?' + qs : ''}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch check-out records.");
+        return body;
+    },
+
+    async initiateCheckout(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/clearance/checkouts`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to initiate check-out.");
+        return body;
+    },
+
+    async getCheckoutById(checkoutId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/clearance/checkouts/${encodeURIComponent(checkoutId)}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch check-out details.");
+        return body;
+    },
+
+    async reviewCheckoutAction(checkoutId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/clearance/checkouts/${encodeURIComponent(checkoutId)}/review`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to review check-out.");
+        return body;
+    },
+
+    async updateClearanceItem(checkoutId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/clearance/checkouts/${encodeURIComponent(checkoutId)}/clearances`, {
+            method: "PUT",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update departmental clearance.");
+        return body;
+    },
+
+    async recordExitInspection(checkoutId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/clearance/checkouts/${encodeURIComponent(checkoutId)}/exit-inspection`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to record exit inspection.");
+        return body;
+    },
+
+    async executeFinalCheckout(checkoutId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/clearance/checkouts/${encodeURIComponent(checkoutId)}/execute`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to execute final check-out.");
+        return body;
+    },
+
+    async verifyCertificate(codeOrHash) {
+        const res = await this.request(`${this.baseUrl}/api/v1/clearance/certificates/${encodeURIComponent(codeOrHash)}/verify`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to verify certificate.");
+        return body;
+    },
+
+    async getCertificate(idOrNumber) {
+        const res = await this.request(`${this.baseUrl}/api/v1/clearance/certificates/${encodeURIComponent(idOrNumber)}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch certificate.");
+        return body;
+    },
+
+    async createTemporaryDeparture(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/clearance/temporary-departures`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to record temporary departure.");
+        return body;
+    },
+
+    async confirmTemporaryReturn(departureId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/clearance/temporary-departures/${encodeURIComponent(departureId)}/return`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to confirm temporary return.");
+        return body;
+    },
+
+    async getCheckinDashboard(hostelId = null) {
+        const url = `${this.baseUrl}/api/v1/clearance/dashboards/checkin${hostelId ? '?hostel_id=' + hostelId : ''}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch check-in dashboard.");
+        return body;
+    },
+
+    async getCheckoutDashboard(hostelId = null) {
+        const url = `${this.baseUrl}/api/v1/clearance/dashboards/checkout${hostelId ? '?hostel_id=' + hostelId : ''}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch check-out dashboard.");
+        return body;
+    },
+
+    async getClearanceReport(reportType, format = "json", params = {}) {
+        const qParams = new URLSearchParams({ format, ...params }).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/clearance/reports/${encodeURIComponent(reportType)}?${qParams}`, {
+            headers: this.getHeaders()
+        });
+        if (format.toLowerCase() === "csv") {
+            const csvText = await res.text();
+            if (!res.ok) throw new Error("Failed to generate CSV report.");
+            return csvText;
+        }
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to generate clearance report.");
+        return body;
     }
 };
 

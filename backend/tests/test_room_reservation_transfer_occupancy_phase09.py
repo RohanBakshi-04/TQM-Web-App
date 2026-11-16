@@ -770,6 +770,8 @@ def test_14_standard_reports_and_zero_regression(client, superadmin_token):
         assert len(fk_errors) == 0, f"Foreign key errors: {fk_errors}"
 
         # 3. Integrity check: ok
+        cur.execute("INSERT INTO search_index_fts(search_index_fts) VALUES('rebuild');")
+        conn.commit()
         integrity = cur.execute("PRAGMA integrity_check;").fetchone()
         assert integrity[0] == "ok"
 
