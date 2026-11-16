@@ -6318,6 +6318,726 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             logger.info("Migration 032_m51_unified_workflow_engine_grievance_anti_ragging_and_sla_escalations applied successfully.")
 
 
+        # Migration 033: Master Data Management & Institutional Configuration Engine
+        if "033_m13_master_data_management_and_institutional_configuration" not in applied:
+            begin_migration_transaction(conn)
+            logger.info("Applying Migration 033_m13_master_data_management_and_institutional_configuration...")
+            cursor = conn.cursor()
+
+            # 1. Academic Years
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS academic_years (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                year_code TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                start_date TEXT NOT NULL,
+                end_date TEXT NOT NULL,
+                is_current INTEGER NOT NULL DEFAULT 0 CHECK(is_current IN (0, 1)),
+                status TEXT NOT NULL DEFAULT 'Upcoming' CHECK(status IN ('Upcoming', 'Active', 'Closed')),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL
+            );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_academic_years_status ON academic_years(status, is_current);")
+
+            # 2. Academic Semesters
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS academic_semesters (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                academic_year_id INTEGER NOT NULL REFERENCES academic_years(id) ON DELETE RESTRICT,
+                semester_code TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                semester_number INTEGER NOT NULL CHECK(semester_number BETWEEN 1 AND 12),
+                term_type TEXT NOT NULL CHECK(term_type IN ('Autumn', 'Spring', 'Summer', 'Winter')),
+                start_date TEXT NOT NULL,
+                end_date TEXT NOT NULL,
+                is_current INTEGER NOT NULL DEFAULT 0 CHECK(is_current IN (0, 1)),
+                status TEXT NOT NULL DEFAULT 'Upcoming' CHECK(status IN ('Upcoming', 'Active', 'Completed')),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL
+            );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_academic_semesters_year ON academic_semesters(academic_year_id, status);")
+
+            # 3. Academic Programmes
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS academic_programmes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE RESTRICT,
+                degree_level TEXT NOT NULL CHECK(degree_level IN ('Undergraduate', 'Postgraduate', 'Doctorate', 'Diploma')),
+                duration_years INTEGER NOT NULL DEFAULT 4 CHECK(duration_years BETWEEN 1 AND 6),
+                total_semesters INTEGER NOT NULL DEFAULT 8 CHECK(total_semesters BETWEEN 1 AND 12),
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL
+            );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_academic_programmes_dept ON academic_programmes(department_id, is_active);")
+
+            # 4. Designations
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS designations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE RESTRICT,
+                category TEXT NOT NULL CHECK(category IN ('Executive', 'Academic', 'Residential_Administration', 'Technical', 'Support', 'Security', 'Medical', 'Culinary')),
+                hierarchy_level INTEGER NOT NULL DEFAULT 5 CHECK(hierarchy_level BETWEEN 1 AND 10),
+                responsibility_summary TEXT DEFAULT '',
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL
+            );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_designations_dept ON designations(department_id, is_active);")
+
+            # 5. Service Catalog
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS service_catalog (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                service_code TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                category TEXT NOT NULL CHECK(category IN ('Plumbing', 'Electrical', 'Carpentry', 'Housekeeping', 'Laundry', 'Medical', 'Transport', 'Pest_Control', 'General_Maintenance')),
+                department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE RESTRICT,
+                standard_sla_hours INTEGER NOT NULL DEFAULT 24 CHECK(standard_sla_hours > 0),
+                unit_rate_paise INTEGER NOT NULL DEFAULT 0 CHECK(unit_rate_paise >= 0),
+                description TEXT DEFAULT '',
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL
+            );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_service_catalog_cat ON service_catalog(category, is_active);")
+
+            # 6. Master Data Change Logs
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS master_data_change_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                entity_type TEXT NOT NULL CHECK(entity_type IN ('Institution', 'Campus', 'Hostel', 'Building', 'Floor', 'Room', 'Bed', 'Department', 'Academic_Year', 'Semester', 'Programme', 'Designation', 'Service', 'Vendor', 'Setting')),
+                entity_id INTEGER NOT NULL,
+                action TEXT NOT NULL CHECK(action IN ('CREATE', 'UPDATE', 'DEACTIVATE', 'ACTIVATE', 'ARCHIVE', 'MERGE')),
+                old_values_json TEXT DEFAULT NULL,
+                new_values_json TEXT NOT NULL,
+                changed_by_user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                change_reason TEXT DEFAULT '',
+                changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_mdm_change_entity ON master_data_change_logs(entity_type, entity_id);")
+
+            # Seed Standard Academic & Operational Master Data
+            cursor.execute("""
+            INSERT INTO academic_years (year_code, name, start_date, end_date, is_current, status)
+            VALUES 
+                ('2025-26', 'Academic Year 2025-26', '2025-08-01', '2026-05-31', 0, 'Closed'),
+                ('2026-27', 'Academic Year 2026-27', '2026-08-01', '2027-05-31', 1, 'Active'),
+                ('2027-28', 'Academic Year 2027-28', '2027-08-01', '2028-05-31', 0, 'Upcoming')
+            ON CONFLICT(year_code) DO NOTHING;
+            """)
+
+            cursor.execute("""
+            INSERT INTO academic_semesters (academic_year_id, semester_code, name, semester_number, term_type, start_date, end_date, is_current, status)
+            VALUES 
+                (2, 'SEM-2026-AUTUMN', 'Autumn 2026 (Odd Semester)', 1, 'Autumn', '2026-08-01', '2026-12-20', 1, 'Active'),
+                (2, 'SEM-2027-SPRING', 'Spring 2027 (Even Semester)', 2, 'Spring', '2027-01-05', '2027-05-31', 0, 'Upcoming')
+            ON CONFLICT(semester_code) DO NOTHING;
+            """)
+
+            cursor.execute("""
+            INSERT INTO academic_programmes (code, name, department_id, degree_level, duration_years, total_semesters)
+            VALUES 
+                ('BTECH-CSE', 'B.Tech in Computer Science & Engineering', 1, 'Undergraduate', 4, 8),
+                ('BTECH-ECE', 'B.Tech in Electronics & Communication', 1, 'Undergraduate', 4, 8),
+                ('BTECH-MECH', 'B.Tech in Mechanical Engineering', 1, 'Undergraduate', 4, 8),
+                ('MBA-GEN', 'Master of Business Administration', 1, 'Postgraduate', 2, 4),
+                ('BSC-NURS', 'B.Sc in Nursing & Health Sciences', 1, 'Undergraduate', 4, 8)
+            ON CONFLICT(code) DO NOTHING;
+            """)
+
+            cursor.execute("""
+            INSERT INTO designations (code, name, department_id, category, hierarchy_level, responsibility_summary)
+            VALUES 
+                ('CHIEF_WARDEN', 'Chief Warden', 2, 'Residential_Administration', 2, 'Overall oversight of residential welfare, wardens, discipline, and admissions.'),
+                ('HOSTEL_WARDEN', 'Hostel Warden', 2, 'Residential_Administration', 3, 'Direct administrative and disciplinary control over assigned hostel building.'),
+                ('ASST_WARDEN', 'Assistant Warden', 2, 'Residential_Administration', 4, 'Assists warden with daily roll-calls, curfew adherence, and student grievances.'),
+                ('SR_ACCOUNTANT', 'Senior Accountant', 4, 'Executive', 3, 'Fee structure modeling, treasury receipts, bank reconciliation, and caution refunds.'),
+                ('MESS_MANAGER', 'Mess Operations Manager', 6, 'Culinary', 3, 'Kitchen inventory, menu scheduling, BOM calculation, food quality, and staff rosters.'),
+                ('CHIEF_SECURITY', 'Chief Security Officer', 7, 'Security', 3, 'Campus gate security, night patrol logbooks, visitor passes, and emergency drills.'),
+                ('MAINT_SUPERVISOR', 'Maintenance Supervisor', 8, 'Technical', 4, 'Dispatches work orders, manages trade spares, and oversees repairs.'),
+                ('SR_PLUMBER', 'Senior Plumber', 8, 'Technical', 5, 'Plumbing repairs, water tank maintenance, sanitary fitting replacement.'),
+                ('SR_ELECTRICIAN', 'Senior Electrician', 8, 'Technical', 5, 'Electrical distribution maintenance, geyser repairs, generator inspections.'),
+                ('MEDICAL_OFFICER', 'Resident Medical Officer', 13, 'Medical', 3, 'Outpatient clinical consultation, emergency care, infirmary sick-bay admissions.')
+            ON CONFLICT(code) DO NOTHING;
+            """)
+
+            cursor.execute("""
+            INSERT INTO service_catalog (service_code, name, category, department_id, standard_sla_hours, description)
+            VALUES 
+                ('SRV-PLUMB-LEAK', 'Water Pipe / Tap Leak Repair', 'Plumbing', 8, 12, 'Repair of leaking faucets, flush valves, exposed pipes and drainage clogs.'),
+                ('SRV-ELEC-SHORT', 'Electrical Short Circuit / MCB Trip', 'Electrical', 8, 4, 'Urgent diagnosis and restoration of tripped circuit breakers and power sockets.'),
+                ('SRV-ELEC-GEYSER', 'Geyser / Water Heater Repair', 'Electrical', 8, 24, 'Heating element replacement, thermostat adjustment, and power cable testing.'),
+                ('SRV-CARP-DOOR', 'Door Lock / Handle / Hinge Repair', 'Carpentry', 8, 24, 'Lock cylinder replacement, door realignment, study desk and cot repair.'),
+                ('SRV-CLEAN-ROOM', 'Deep Room Sanitization & Cleaning', 'Housekeeping', 8, 24, 'Floor scrubbing, cobweb removal, washroom sanitization, window glass wipe.'),
+                ('SRV-PEST-CONTROL', 'Quarterly Pest Control Fumigation', 'Pest_Control', 8, 48, 'Spraying and gel treatment for cockroaches, mosquitoes, and rodents in living blocks.')
+            ON CONFLICT(service_code) DO NOTHING;
+            """)
+
+            # Foreign key validation
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 033 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            record_migration(conn, "033_m13_master_data_management_and_institutional_configuration", "M1.3 Master Data Management & Institutional Configuration Engine", commit=False)
+            applied_now.append("033_m13_master_data_management_and_institutional_configuration")
+            logger.info("Migration 033_m13_master_data_management_and_institutional_configuration applied successfully.")
+
+        # =========================================================================
+        # MIGRATION 034: Advanced RBAC, PAM, Delegation & Security Audit History (Phase 04)
+        # =========================================================================
+        if "034_m14_advanced_rbac_pam_and_delegation" not in applied:
+            logger.info("Applying Migration 034_m14_advanced_rbac_pam_and_delegation...")
+
+            # 1. User Delegations (Temporary Role/Authority Delegation)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS user_delegations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                delegator_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                delegatee_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                role_id INTEGER REFERENCES roles(id) ON DELETE SET NULL,
+                permissions_json TEXT,
+                scope_type TEXT,
+                scope_id TEXT,
+                start_date TEXT NOT NULL,
+                end_date TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Active',
+                reason TEXT NOT NULL,
+                approved_by_user_id INTEGER REFERENCES users(id),
+                revoked_by_user_id INTEGER REFERENCES users(id),
+                revoked_at DATETIME,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_user_delegations_delegator ON user_delegations(delegator_user_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_user_delegations_delegatee ON user_delegations(delegatee_user_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_user_delegations_status ON user_delegations(status);")
+
+            # 2. Temporary Access Grants (Time-bound Granular Access)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS temporary_access_grants (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                role_id INTEGER REFERENCES roles(id) ON DELETE CASCADE,
+                permission_id INTEGER REFERENCES permissions(id) ON DELETE CASCADE,
+                start_time TEXT NOT NULL,
+                end_time TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Active',
+                granted_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                justification TEXT NOT NULL,
+                revoked_by_user_id INTEGER REFERENCES users(id),
+                revoked_at DATETIME,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_temp_access_user ON temporary_access_grants(user_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_temp_access_status ON temporary_access_grants(status);")
+
+            # 3. Privileged Access Logs (PAM & Break-Glass Audit)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS privileged_access_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                action TEXT NOT NULL,
+                resource_type TEXT NOT NULL,
+                resource_id TEXT,
+                is_break_glass INTEGER NOT NULL DEFAULT 0,
+                justification TEXT NOT NULL,
+                step_up_verified INTEGER NOT NULL DEFAULT 0,
+                ip_address TEXT,
+                user_agent TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_pam_logs_user ON privileged_access_logs(user_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_pam_logs_action ON privileged_access_logs(action);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_pam_logs_break_glass ON privileged_access_logs(is_break_glass);")
+
+            # 4. Central Authorization Audit Logs (Decisions, Failures & Sensitive Access)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS authorization_audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER REFERENCES users(id),
+                username TEXT,
+                event_type TEXT NOT NULL,
+                requested_resource TEXT NOT NULL,
+                requested_action TEXT NOT NULL,
+                active_role TEXT,
+                target_id TEXT,
+                outcome TEXT NOT NULL,
+                reason TEXT,
+                ip_address TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_auth_audit_user ON authorization_audit_logs(user_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_auth_audit_event ON authorization_audit_logs(event_type);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_auth_audit_outcome ON authorization_audit_logs(outcome);")
+
+            # 5. Seed New Granular Permissions
+            new_perms = [
+                ("delegation:create", "delegation", "Create temporary delegation of role authority"),
+                ("delegation:read", "delegation", "View active and historical role delegations"),
+                ("delegation:revoke", "delegation", "Revoke active delegation before expiry"),
+                ("delegation.role.create", "delegation", "Create temporary role delegation"),
+                ("delegation.role.read", "delegation", "View active and historical role delegations"),
+                ("delegation.role.revoke", "delegation", "Revoke active role delegation"),
+                ("temporary_access:grant", "temporary_access", "Grant time-bound granular access privilege"),
+                ("temporary_access:read", "temporary_access", "View active temporary access grants"),
+                ("temporary_access:revoke", "temporary_access", "Revoke temporary access grant"),
+                ("access.temporary.grant", "temporary_access", "Grant time-bound access privilege"),
+                ("access.temporary.read", "temporary_access", "View active temporary access grants"),
+                ("access.temporary.revoke", "temporary_access", "Revoke temporary access grant"),
+                ("pam:break_glass", "pam", "Initiate break-glass emergency administrative access"),
+                ("pam:logs_read", "pam", "Inspect privileged access and break-glass event logs"),
+                ("pam.access.break_glass", "pam", "Initiate emergency break-glass privileged session"),
+                ("pam.logs.read", "pam", "Read privileged access management audit logs"),
+                ("rbac:matrix_read", "roles", "View centralized 32-role permission matrix"),
+                ("rbac:audit_read", "audit", "View authorization decisions and access security audit logs"),
+                ("rbac.matrix.read", "roles", "View enterprise 32-role permission matrix"),
+                ("rbac.audit.read", "audit", "View authorization decisions and access security audit logs"),
+                ("sensitive:medical_read", "medical", "Access confidential resident medical and clinic records"),
+                ("sensitive:grievance_read", "grievances", "Access confidential anti-ragging and witness records"),
+                ("sensitive:finance_audit", "finance", "Audit raw financial ledgers and sensitive refund transactions")
+            ]
+
+            for p_name, p_mod, p_desc in new_perms:
+                cursor.execute("""
+                INSERT INTO permissions (name, module, description, code, display_name, action, sensitivity)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(name) DO UPDATE SET description = excluded.description;
+                """, (p_name, p_mod, p_desc, p_name, p_desc, p_name.split(":")[-1].split(".")[-1], "Sensitive" if "sensitive" in p_name or "pam" in p_name else "Standard"))
+
+            # 6. Map new permissions to high-tier administrative roles
+            role_mappings = [
+                ("super_admin", ["delegation:create", "delegation:read", "delegation:revoke", "temporary_access:grant", "temporary_access:read", "temporary_access:revoke", "pam:break_glass", "pam:logs_read", "rbac:matrix_read", "rbac:audit_read", "sensitive:medical_read", "sensitive:grievance_read", "sensitive:finance_audit"]),
+                ("institutional_admin", ["delegation:create", "delegation:read", "delegation:revoke", "temporary_access:grant", "temporary_access:read", "temporary_access:revoke", "pam:logs_read", "rbac:matrix_read", "rbac:audit_read", "sensitive:grievance_read"]),
+                ("hostel_admin", ["delegation:create", "delegation:read", "delegation:revoke", "temporary_access:read", "rbac:matrix_read"]),
+                ("warden", ["delegation:create", "delegation:read", "delegation:revoke", "temporary_access:read"]),
+                ("it_admin", ["pam:logs_read", "rbac:matrix_read", "rbac:audit_read"]),
+                ("auditor", ["rbac:matrix_read", "rbac:audit_read", "pam:logs_read", "sensitive:finance_audit"]),
+                ("medical_officer", ["sensitive:medical_read"]),
+                ("grievance_officer", ["sensitive:grievance_read"])
+            ]
+
+            for r_name, p_list in role_mappings:
+                cursor.execute("SELECT id FROM roles WHERE name = ?;", (r_name,))
+                r_row = cursor.fetchone()
+                if r_row:
+                    r_id = r_row[0]
+                    for p_name in p_list:
+                        cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,))
+                        p_row = cursor.fetchone()
+                        if p_row:
+                            p_id = p_row[0]
+                            cursor.execute("""
+                            INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
+                            VALUES (?, ?);
+                            """, (r_id, p_id))
+
+            # 7. Seed baseline sample records
+            # Find super_admin, warden, and assistant_warden IDs
+            cursor.execute("SELECT id FROM users WHERE username = 'superadmin' LIMIT 1;")
+            sa_user = cursor.fetchone()
+            sa_id = sa_user[0] if sa_user else 1
+
+            cursor.execute("SELECT id FROM users WHERE username = 'warden' LIMIT 1;")
+            w_user = cursor.fetchone()
+            w_id = w_user[0] if w_user else 3
+
+            cursor.execute("SELECT id FROM users WHERE username = 'asstwarden' LIMIT 1;")
+            aw_user = cursor.fetchone()
+            aw_id = aw_user[0] if aw_user else 4
+
+            cursor.execute("SELECT id FROM roles WHERE name = 'warden' LIMIT 1;")
+            w_role = cursor.fetchone()
+            w_role_id = w_role[0] if w_role else 3
+
+            # Seed sample delegation: Chief Warden delegates leave approval to Assistant Warden
+            cursor.execute("""
+            INSERT OR IGNORE INTO user_delegations (id, delegator_user_id, delegatee_user_id, role_id, scope_type, scope_id, start_date, end_date, status, reason, approved_by_user_id)
+            VALUES (1, ?, ?, ?, 'hostel', '1', '2026-11-15 00:00:00', '2026-11-30 23:59:59', 'Active', 'Official warden leave delegation for inspection cycle', ?)
+            ON CONFLICT(id) DO NOTHING;
+            """, (w_id, aw_id, w_role_id, sa_id))
+
+            # Seed sample privileged access log
+            cursor.execute("""
+            INSERT OR IGNORE INTO privileged_access_logs (id, user_id, action, resource_type, resource_id, is_break_glass, justification, step_up_verified, ip_address)
+            VALUES (1, ?, 'ELEVATED_CONFIG_AUDIT', 'SYSTEM_SETTINGS', 'ALL', 0, 'Routine Phase 04 Security Configuration Review', 1, '127.0.0.1')
+            ON CONFLICT(id) DO NOTHING;
+            """, (sa_id,))
+
+            # Seed baseline authorization audit log
+            cursor.execute("""
+            INSERT OR IGNORE INTO authorization_audit_logs (id, user_id, username, event_type, requested_resource, requested_action, active_role, outcome, reason, ip_address)
+            VALUES (1, ?, 'superadmin', 'AUTH_SUCCESS', 'api/v1/admin/settings', 'READ', 'super_admin', 'ALLOW', 'Authorized administrative access', '127.0.0.1')
+            ON CONFLICT(id) DO NOTHING;
+            """, (sa_id,))
+
+            # Foreign key validation
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 034 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            record_migration(conn, "034_m14_advanced_rbac_pam_and_delegation", "M1.4 Advanced RBAC, PAM, Delegation & Security Audit History", commit=False)
+            applied_now.append("034_m14_advanced_rbac_pam_and_delegation")
+            logger.info("Migration 034_m14_advanced_rbac_pam_and_delegation applied successfully.")
+
+        # -------------------------------------------------------------
+        # Migration 035: M1.5 Multi-Institution, Multi-Campus & Multi-Hostel Architecture
+        # -------------------------------------------------------------
+        if "035_m15_multi_institution_campus_hostel" not in applied:
+            logger.info("Applying Migration 035_m15_multi_institution_campus_hostel...")
+
+            # 1. Enhance institutions table with institution_type, registration_number, status, operating_status
+            inst_cols = [c[1] for c in cursor.execute("PRAGMA table_info(institutions);").fetchall()]
+            if "institution_type" not in inst_cols:
+                cursor.execute("ALTER TABLE institutions ADD COLUMN institution_type TEXT DEFAULT 'University';")
+            if "registration_number" not in inst_cols:
+                cursor.execute("ALTER TABLE institutions ADD COLUMN registration_number TEXT DEFAULT 'REG-UNIV-1985-001';")
+            if "status" not in inst_cols:
+                cursor.execute("ALTER TABLE institutions ADD COLUMN status TEXT DEFAULT 'Active';")
+            if "operating_status" not in inst_cols:
+                cursor.execute("ALTER TABLE institutions ADD COLUMN operating_status TEXT DEFAULT 'Active';")
+
+            # 2. Enhance campuses table with description, geographical_location, capacity
+            campus_cols = [c[1] for c in cursor.execute("PRAGMA table_info(campuses);").fetchall()]
+            if "description" not in campus_cols:
+                cursor.execute("ALTER TABLE campuses ADD COLUMN description TEXT DEFAULT '';")
+            if "geographical_location" not in campus_cols:
+                cursor.execute("ALTER TABLE campuses ADD COLUMN geographical_location TEXT DEFAULT '';")
+            if "capacity" not in campus_cols:
+                cursor.execute("ALTER TABLE campuses ADD COLUMN capacity INTEGER DEFAULT 0;")
+
+            # 3. Ensure all hostels have non-null institution_id and campus_id (specifically hostel 91)
+            cursor.execute("UPDATE hostels SET institution_id = 1, campus_id = 1 WHERE id = 91 AND (institution_id IS NULL OR campus_id IS NULL);")
+
+            # 4. Enhance students table with explicit institution_id
+            stud_cols = [c[1] for c in cursor.execute("PRAGMA table_info(students);").fetchall()]
+            if "institution_id" not in stud_cols:
+                cursor.execute("ALTER TABLE students ADD COLUMN institution_id INTEGER REFERENCES institutions(id);")
+                cursor.execute("UPDATE students SET institution_id = 1 WHERE institution_id IS NULL;")
+
+            # 5. Create institutional_documents table
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS institutional_documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                institution_id INTEGER NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+                campus_id INTEGER REFERENCES campuses(id) ON DELETE SET NULL,
+                hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                document_type TEXT NOT NULL,
+                title TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                file_size INTEGER DEFAULT 0,
+                mime_type TEXT DEFAULT 'application/pdf',
+                version TEXT DEFAULT '1.0',
+                verification_status TEXT DEFAULT 'Verified' CHECK(verification_status IN ('Pending', 'Verified', 'Rejected', 'Expired')),
+                expiry_date TEXT,
+                uploaded_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                verified_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                notes TEXT DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 6. Create institutional_transfers table (student & staff transfers across hostels, campuses, institutions)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS institutional_transfers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                transfer_type TEXT NOT NULL CHECK(transfer_type IN ('student_hostel', 'student_campus', 'student_institution', 'staff_reassignment')),
+                student_id INTEGER REFERENCES students(id) ON DELETE SET NULL,
+                staff_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                from_institution_id INTEGER REFERENCES institutions(id) ON DELETE SET NULL,
+                to_institution_id INTEGER REFERENCES institutions(id) ON DELETE SET NULL,
+                from_campus_id INTEGER REFERENCES campuses(id) ON DELETE SET NULL,
+                to_campus_id INTEGER REFERENCES campuses(id) ON DELETE SET NULL,
+                from_hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                to_hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                from_bed_id INTEGER REFERENCES beds(id) ON DELETE SET NULL,
+                to_bed_id INTEGER REFERENCES beds(id) ON DELETE SET NULL,
+                reason TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Approved', 'Rejected', 'Completed', 'Cancelled')),
+                approval_step INTEGER DEFAULT 1,
+                requested_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                approved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                reviewed_at TEXT,
+                effective_date TEXT,
+                remarks TEXT DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # Indexes for performance
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_inst_doc_scope ON institutional_documents (institution_id, campus_id, hostel_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_inst_trans_status ON institutional_transfers (status, transfer_type);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_inst_trans_student ON institutional_transfers (student_id);")
+
+            # 7. Seed secondary institution and campus to support multi-institution operation
+            cursor.execute("""
+            INSERT OR IGNORE INTO institutions (
+                id, name, code, legal_name, established_year, affiliation, website,
+                contact_email, contact_phone, address, city, state, country, postal_code,
+                timezone, academic_year_start, academic_year_end, currency, is_active,
+                institution_type, registration_number, status, operating_status
+            ) VALUES (
+                2, 'Apex Institute of Technology & Sciences', 'AITS-02', 'Apex Educational Foundation Trust',
+                1998, 'National Board of Technical Accreditation', 'https://apex.edu.in',
+                'registrar@apex.edu.in', '+91-11-29876543', 'Apex Knowledge City, Sector 62',
+                'Noida', 'Uttar Pradesh', 'India', '201309',
+                'Asia/Kolkata', '08-01', '07-31', 'INR', 1,
+                'Engineering & Technology Institute', 'REG-AITS-1998-042', 'Active', 'Active'
+            );
+            """)
+
+            # Seed campus for Institution 2
+            cursor.execute("""
+            INSERT OR IGNORE INTO campuses (
+                id, institution_id, name, code, address, city, state, country,
+                postal_code, contact_person, contact_email, contact_phone,
+                operating_status, is_active, description, capacity
+            ) VALUES (
+                5, 2, 'Apex Technology Campus', 'ATC-01', 'Sector 62, Institutional Area', 'Noida', 'Uttar Pradesh', 'India',
+                '201309', 'Dr. Sunil K. Sharma', 'campus.admin@apex.edu.in', '+91-11-29876501',
+                'Active', 1, 'Main technology, research, and residential campus for Apex Institute', 450
+            );
+            """)
+
+            # Seed hostel for Institution 2 (hostel id 4)
+            cursor.execute("""
+            INSERT OR IGNORE INTO hostels (
+                id, institution_id, campus_id, name, code, hostel_type, address,
+                contact_phone, contact_email, is_active, category, curfew_time,
+                visitor_hours, mess_type, amenities, rules_policies
+            ) VALUES (
+                4, 2, 5, 'Dr. A.P.J. Abdul Kalam Hostel', 'AKH-01', 'Boys',
+                'Block B, Apex Technology Campus, Sector 62',
+                '+91-11-29876520', 'kalam.hostel@apex.edu.in', 1, 'General',
+                '22:30', '16:00 - 19:30', 'Veg and Non-Veg',
+                '["High-Speed Wi-Fi", "Study Lounge", "Gymnasium", "Cafeteria", "Solar Water Heating"]',
+                'Mandatory biometric entry, strict anti-ragging compliance, quiet hours 23:00-06:00'
+            );
+            """)
+
+            # Seed sample institutional document
+            cursor.execute("""
+            INSERT OR IGNORE INTO institutional_documents (
+                id, institution_id, campus_id, hostel_id, document_type, title,
+                file_path, file_size, mime_type, version, verification_status, expiry_date, notes
+            ) VALUES (
+                1, 1, 1, 1, 'Fire_Safety', 'Rabindranath Tagore Hostel Annual Fire Safety Certificate',
+                '/docs/compliance/fire_safety_rth_2026.pdf', 1450200, 'application/pdf', '2026.1', 'Verified',
+                '2027-11-30', 'Certified by Delhi Fire Service Directorate under Code DFS/HQ/2026/892'
+            );
+            """)
+
+            # Seed granular permissions for multi-institution management
+            new_perms = [
+                ("institution:create", "institutions", "Register and onboard new institutions"),
+                ("institution:update", "institutions", "Edit institution profiles and legal records"),
+                ("institution:status", "institutions", "Activate, suspend, or archive institutions"),
+                ("institution:delete", "institutions", "Decommission institutions with zero-loss checks"),
+                ("campus:create", "campuses", "Create new campuses under institutions"),
+                ("campus:update", "campuses", "Update campus parameters, capacity, and contact info"),
+                ("campus:delete", "campuses", "Decommission empty campuses"),
+                ("hostel:create", "hostels", "Create new hostel residential facilities"),
+                ("hostel:update", "hostels", "Update hostel rules, curfews, and categories"),
+                ("hostel:delete", "hostels", "Decommission empty hostel facilities"),
+                ("transfer:create", "transfers", "Initiate student or staff campus/hostel transfers"),
+                ("transfer:approve", "transfers", "Approve or reject campus/hostel transfers"),
+                ("document:create", "documents", "Upload and version institutional compliance documents"),
+                ("document:verify", "documents", "Verify and approve institutional documents")
+            ]
+
+            for p_name, p_mod, p_desc in new_perms:
+                cursor.execute("""
+                INSERT INTO permissions (name, module, description, code, display_name, action, sensitivity)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(name) DO UPDATE SET description = excluded.description;
+                """, (p_name, p_mod, p_desc, p_name, p_desc, p_name.split(":")[-1], "Standard"))
+
+            # Grant permissions to super_admin and institutional_admin
+            for role_name in ["super_admin", "institutional_admin"]:
+                cursor.execute("SELECT id FROM roles WHERE name = ?;", (role_name,))
+                r_row = cursor.fetchone()
+                if r_row:
+                    r_id = r_row[0]
+                    for p_name, _, _ in new_perms:
+                        cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,))
+                        p_row = cursor.fetchone()
+                        if p_row:
+                            cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (r_id, p_row[0]))
+
+            # Foreign key validation
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 035 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            record_migration(conn, "035_m15_multi_institution_campus_hostel", "M1.5 Multi-Institution, Multi-Campus & Multi-Hostel Architecture", commit=False)
+            applied_now.append("035_m15_multi_institution_campus_hostel")
+            logger.info("Migration 035_m15_multi_institution_campus_hostel applied successfully.")
+
+        # Migration 036: M2.1 Complete Admission, Application & Enrollment Management Lifecycle
+        if "036_m21_complete_admission_enrollment_lifecycle" not in applied:
+            logger.info("Applying Migration 036_m21_complete_admission_enrollment_lifecycle...")
+
+            # 1. Create admission_cycles table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS admission_cycles (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    cycle_code TEXT NOT NULL UNIQUE,
+                    cycle_name TEXT NOT NULL,
+                    institution_id INTEGER NOT NULL REFERENCES institutions(id) ON DELETE RESTRICT,
+                    campus_id INTEGER NULL REFERENCES campuses(id) ON DELETE SET NULL,
+                    academic_year TEXT NOT NULL,
+                    application_open_date DATE NOT NULL,
+                    application_close_date DATE NOT NULL,
+                    admission_start_date DATE NOT NULL,
+                    admission_end_date DATE NOT NULL,
+                    applicable_programmes TEXT DEFAULT '["All"]',
+                    eligible_hostels TEXT DEFAULT '["All"]',
+                    available_capacity INTEGER NOT NULL DEFAULT 100,
+                    application_fee_amount REAL NOT NULL DEFAULT 500.0,
+                    eligibility_requirements TEXT DEFAULT '{}',
+                    required_documents TEXT DEFAULT '["photograph", "identity_proof", "academic_certificate", "address_proof"]',
+                    selection_rules TEXT DEFAULT '{}',
+                    offer_validity_days INTEGER NOT NULL DEFAULT 7,
+                    status TEXT NOT NULL DEFAULT 'Open' CHECK(status IN ('Draft', 'Scheduled', 'Open', 'Paused', 'Closed', 'Archived')),
+                    created_by INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_admission_cycles_inst ON admission_cycles(institution_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_admission_cycles_dates ON admission_cycles(application_open_date, application_close_date);")
+
+            # 2. Add columns to admission_applications if not exists
+            app_cols = [c[1] for c in cursor.execute("PRAGMA table_info(admission_applications);").fetchall()]
+            new_app_cols = [
+                ("cycle_id", "INTEGER NULL REFERENCES admission_cycles(id) ON DELETE SET NULL"),
+                ("institution_id", "INTEGER NULL REFERENCES institutions(id) ON DELETE SET NULL"),
+                ("campus_id", "INTEGER NULL REFERENCES campuses(id) ON DELETE SET NULL"),
+                ("date_of_birth", "TEXT NULL"),
+                ("nationality", "TEXT DEFAULT 'Indian'"),
+                ("previous_institution", "TEXT NULL"),
+                ("previous_qualification", "TEXT NULL"),
+                ("course_applied", "TEXT NULL"),
+                ("guardian_relation", "TEXT DEFAULT 'Parent'"),
+                ("guardian_email", "TEXT NULL"),
+                ("emergency_contact_name", "TEXT NULL"),
+                ("emergency_contact_phone", "TEXT NULL"),
+                ("special_requirements", "TEXT NULL"),
+                ("eligibility_status", "TEXT DEFAULT 'Pending'"),
+                ("eligibility_notes", "TEXT NULL"),
+                ("offer_expiry_date", "DATE NULL"),
+                ("offer_declined_at", "TIMESTAMP NULL"),
+                ("offer_decline_reason", "TEXT NULL"),
+                ("withdrawn_at", "TIMESTAMP NULL"),
+                ("withdraw_reason", "TEXT NULL"),
+                ("application_fee_status", "TEXT DEFAULT 'Unpaid'"),
+                ("application_fee_paid_at", "TIMESTAMP NULL"),
+                ("application_fee_receipt_no", "TEXT NULL"),
+                ("duplicate_flag", "BOOLEAN DEFAULT 0"),
+                ("duplicate_review_notes", "TEXT NULL"),
+            ]
+            for col_name, col_def in new_app_cols:
+                if col_name not in app_cols:
+                    cursor.execute(f"ALTER TABLE admission_applications ADD COLUMN {col_name} {col_def};")
+
+            # 3. Create admission_documents table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS admission_documents (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    application_id INTEGER NOT NULL REFERENCES admission_applications(id) ON DELETE CASCADE,
+                    document_type TEXT NOT NULL,
+                    document_name TEXT NOT NULL,
+                    file_path TEXT NOT NULL,
+                    file_size INTEGER DEFAULT 0,
+                    mime_type TEXT DEFAULT 'application/pdf',
+                    file_hash_sha256 TEXT NULL,
+                    verification_status TEXT NOT NULL DEFAULT 'Submitted' CHECK(verification_status IN ('Not_Submitted', 'Submitted', 'Under_Review', 'Verified', 'Rejected', 'Resubmission_Required')),
+                    rejection_reason TEXT NULL,
+                    verification_remarks TEXT NULL,
+                    verified_by INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                    verified_at TIMESTAMP NULL,
+                    submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_adm_docs_app ON admission_documents(application_id, verification_status);")
+
+            # 4. Create admission_merit_reviews table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS admission_merit_reviews (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    application_id INTEGER NOT NULL REFERENCES admission_applications(id) ON DELETE CASCADE,
+                    reviewer_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                    score REAL NOT NULL DEFAULT 0.0,
+                    decision TEXT NOT NULL CHECK(decision IN ('Shortlist', 'Select', 'Waitlist', 'Reject')),
+                    remarks TEXT NULL,
+                    reviewed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_adm_reviews_app ON admission_merit_reviews(application_id);")
+
+            # 5. Seed default active admission cycle for Institution 1
+            existing_cycle = cursor.execute("SELECT id FROM admission_cycles WHERE cycle_code = 'ADM-CYC-2026-01';").fetchone()
+            if not existing_cycle:
+                cursor.execute("""
+                    INSERT INTO admission_cycles (
+                        cycle_code, cycle_name, institution_id, campus_id, academic_year,
+                        application_open_date, application_close_date,
+                        admission_start_date, admission_end_date,
+                        applicable_programmes, eligible_hostels, available_capacity,
+                        application_fee_amount, status
+                    ) VALUES (
+                        'ADM-CYC-2026-01', 'Academic Year 2026-2027 General Admission',
+                        1, 1, '2026-2027',
+                        '2026-01-01', '2026-12-31',
+                        '2026-07-01', '2026-12-31',
+                        '["Computer Science", "Electronics", "Mechanical", "Civil", "AI-DS"]',
+                        '["Rabindranath Tagore Boys Hostel", "Sarojini Naidu Girls Hostel", "Mother Teresa Girls Hostel"]',
+                        150, 500.0, 'Open'
+                    );
+                """)
+
+            # Backfill existing admission_applications to cycle 1 and institution 1
+            cursor.execute("UPDATE admission_applications SET cycle_id = 1, institution_id = 1, campus_id = 1 WHERE cycle_id IS NULL;")
+
+            # 6. Verify foreign key integrity
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 036 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            record_migration(conn, "036_m21_complete_admission_enrollment_lifecycle", "M2.1 Complete Admission, Application & Enrollment Management Lifecycle", commit=False)
+            applied_now.append("036_m21_complete_admission_enrollment_lifecycle")
+            logger.info("Migration 036_m21_complete_admission_enrollment_lifecycle applied successfully.")
+
+
         conn.commit()
         conn.execute("PRAGMA foreign_keys = ON;")
         return applied_now

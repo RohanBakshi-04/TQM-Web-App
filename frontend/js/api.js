@@ -618,6 +618,90 @@ const API = {
         return await response.json();
     },
 
+    async getAdmissionCycles(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions/cycles${qs ? '?' + qs : ''}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load admission cycles.");
+        return await response.json();
+    },
+
+    async createAdmissionCycle(data) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions/cycles`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to create admission cycle.");
+        return res;
+    },
+
+    async checkAdmissionDuplicates(params = {}) {
+        const qs = new URLSearchParams(params).toString();
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions/duplicates/check${qs ? '?' + qs : ''}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to check duplicates.");
+        return await response.json();
+    },
+
+    async getAdmissionDocuments(appId) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions/${appId}/documents`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load documents.");
+        return await response.json();
+    },
+
+    async evaluateAdmissionEligibility(appId) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions/${appId}/evaluate-eligibility`, {
+            method: "POST",
+            headers: this.getHeaders()
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to evaluate eligibility.");
+        return res;
+    },
+
+    async getMeritRankings(cycleId) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions/merit-list${cycleId ? '?cycle_id=' + cycleId : ''}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load merit list.");
+        return await response.json();
+    },
+
+    async getAdmissionWaitlist(cycleId) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions/waitlist${cycleId ? '?cycle_id=' + cycleId : ''}`, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to load waitlist.");
+        return await response.json();
+    },
+
+    async checkAdmissionCapacity(institutionId = 1, campusId = null) {
+        let url = `${this.baseUrl}/api/v1/admissions/capacity/check?institution_id=${institutionId}`;
+        if (campusId) url += `&campus_id=${campusId}`;
+        const response = await this.request(url, {
+            headers: this.getHeaders()
+        });
+        if (!response.ok) throw new Error((await response.json()).detail || "Failed to verify capacity.");
+        return await response.json();
+    },
+
+    async enrollApplicant(appId, data) {
+        const response = await this.request(`${this.baseUrl}/api/v1/admissions/${appId}/enroll`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const res = await response.json();
+        if (!response.ok) throw new Error(res.detail || "Failed to enroll student.");
+        return res;
+    },
+
     async getStudents(params = {}) {
         const qs = new URLSearchParams(params).toString();
         const response = await this.request(`${this.baseUrl}/api/v1/students${qs ? '?' + qs : ''}`, {
@@ -4559,6 +4643,448 @@ const API = {
         });
         const body = await res.json();
         if (!res.ok) throw new Error(body.detail || "Failed to fetch SLA escalations.");
+        return body;
+    },
+
+    // ==========================================
+    // PHASE 03: MASTER DATA MANAGEMENT (MDM) API
+    // ==========================================
+    async getMdmOverview() {
+        const res = await this.request(`${this.baseUrl}/api/v1/mdm/overview`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch MDM overview.");
+        return body;
+    },
+
+    async getMdmAcademicYears(activeOnly = false) {
+        const res = await this.request(`${this.baseUrl}/api/v1/mdm/academic-years?active_only=${activeOnly}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch academic years.");
+        return body;
+    },
+
+    async activateMdmAcademicYear(id) {
+        const res = await this.request(`${this.baseUrl}/api/v1/mdm/academic-years/${id}/activate`, {
+            method: "POST",
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to activate academic year.");
+        return body;
+    },
+
+    async getMdmAcademicSemesters(academicYearId = null) {
+        const q = academicYearId ? `?academic_year_id=${academicYearId}` : '';
+        const res = await this.request(`${this.baseUrl}/api/v1/mdm/academic-semesters${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch academic semesters.");
+        return body;
+    },
+
+    async getMdmAcademicProgrammes(departmentId = null) {
+        const q = departmentId ? `?department_id=${departmentId}` : '';
+        const res = await this.request(`${this.baseUrl}/api/v1/mdm/academic-programmes${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch academic programmes.");
+        return body;
+    },
+
+    async getMdmDesignations(departmentId = null) {
+        const q = departmentId ? `?department_id=${departmentId}` : '';
+        const res = await this.request(`${this.baseUrl}/api/v1/mdm/designations${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch designations.");
+        return body;
+    },
+
+    async getMdmServiceCatalog(trade = null) {
+        const q = trade ? `?trade=${encodeURIComponent(trade)}` : '';
+        const res = await this.request(`${this.baseUrl}/api/v1/mdm/service-catalog${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch service catalog.");
+        return body;
+    },
+
+    async getMdmHierarchyTree() {
+        const res = await this.request(`${this.baseUrl}/api/v1/mdm/hierarchy/tree`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch hierarchy tree.");
+        return body;
+    },
+
+    async detectMdmDuplicates(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/mdm/duplicates/detect`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to run duplicate detection.");
+        return body;
+    },
+
+    async searchMdm(query, entityTypes = null) {
+        let q = `?query=${encodeURIComponent(query)}`;
+        if (entityTypes && entityTypes.length > 0) {
+            entityTypes.forEach(t => q += `&entity_types=${encodeURIComponent(t)}`);
+        }
+        const res = await this.request(`${this.baseUrl}/api/v1/mdm/search${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to execute MDM search.");
+        return body;
+    },
+
+    // ==========================================
+    // PHASE 04: ADVANCED RBAC, PAM & DELEGATION
+    // ==========================================
+    async getRbacPermissionsCatalog(module = null, sensitivity = null) {
+        let q = '';
+        const params = [];
+        if (module) params.push(`module=${encodeURIComponent(module)}`);
+        if (sensitivity) params.push(`sensitivity=${encodeURIComponent(sensitivity)}`);
+        if (params.length > 0) q = '?' + params.join('&');
+
+        const res = await this.request(`${this.baseUrl}/api/v1/rbac/permissions/catalog${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch permissions catalog.");
+        return body;
+    },
+
+    async getRbacMatrix() {
+        const res = await this.request(`${this.baseUrl}/api/v1/rbac/matrix`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch 32-role permission matrix.");
+        return body;
+    },
+
+    async compareRbacRoles(roleNames) {
+        const res = await this.request(`${this.baseUrl}/api/v1/rbac/roles/compare`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify({ role_names: roleNames })
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to compare roles.");
+        return body;
+    },
+
+    async getUserRbacPermissions(userId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/rbac/users/${userId}/permissions`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch user permissions.");
+        return body;
+    },
+
+    async createRbacDelegation(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/rbac/delegations`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create delegation.");
+        return body;
+    },
+
+    async listRbacDelegations(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/rbac/delegations${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list delegations.");
+        return body;
+    },
+
+    async revokeRbacDelegation(delegationId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/rbac/delegations/${delegationId}/revoke`, {
+            method: "POST",
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to revoke delegation.");
+        return body;
+    },
+
+    async grantRbacTemporaryAccess(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/rbac/temporary-access`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to grant temporary access.");
+        return body;
+    },
+
+    async listRbacTemporaryAccess(userId = null) {
+        const q = userId ? `?user_id=${userId}` : '';
+        const res = await this.request(`${this.baseUrl}/api/v1/rbac/temporary-access${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list temporary access grants.");
+        return body;
+    },
+
+    async revokeRbacTemporaryAccess(grantId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/rbac/temporary-access/${grantId}/revoke`, {
+            method: "POST",
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to revoke temporary access.");
+        return body;
+    },
+
+    async requestBreakGlassAccess(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/rbac/pam/break-glass`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to execute break-glass request.");
+        return body;
+    },
+
+    async listPrivilegedAccessLogs(isBreakGlass = null) {
+        const q = isBreakGlass !== null ? `?is_break_glass=${isBreakGlass}` : '';
+        const res = await this.request(`${this.baseUrl}/api/v1/rbac/pam/logs${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list privileged access logs.");
+        return body;
+    },
+
+    async listAuthorizationAuditLogs(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/rbac/audit-logs${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list authorization audit logs.");
+        return body;
+    },
+
+    async getRbacSodRules() {
+        const res = await this.request(`${this.baseUrl}/api/v1/rbac/sod/rules`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to fetch Separation of Duties rules.");
+        return body;
+    },
+
+    // =============================================================
+    // PHASE 05: MULTI-INSTITUTION, CAMPUS & TENANCY API CLIENT
+    // =============================================================
+
+    async getTenantContext() {
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/context`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to resolve tenant context.");
+        return body;
+    },
+
+    async listTenancyInstitutions(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/institutions${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list institutions.");
+        return body;
+    },
+
+    async getTenancyInstitution(id) {
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/institutions/${id}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || `Failed to fetch institution #${id}.`);
+        return body;
+    },
+
+    async createTenancyInstitution(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/institutions`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to register institution.");
+        return body;
+    },
+
+    async updateTenancyInstitution(id, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/institutions/${id}`, {
+            method: "PUT",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update institution.");
+        return body;
+    },
+
+    async updateTenancyInstitutionStatus(id, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/institutions/${id}/status`, {
+            method: "PATCH",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update institution status.");
+        return body;
+    },
+
+    async checkTenancyInstitutionReadiness(id) {
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/institutions/${id}/readiness`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to audit institution readiness.");
+        return body;
+    },
+
+    async listTenancyCampuses(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/campuses${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list campuses.");
+        return body;
+    },
+
+    async createTenancyCampus(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/campuses`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create campus.");
+        return body;
+    },
+
+    async listTenancyHostels(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/hostels${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list hostels.");
+        return body;
+    },
+
+    async createTenancyHostel(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/hostels`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create hostel.");
+        return body;
+    },
+
+    async getTenancyHierarchy(instId = null) {
+        const url = instId ? `${this.baseUrl}/api/v1/tenancy/hierarchy?institution_id=${instId}` : `${this.baseUrl}/api/v1/tenancy/hierarchy`;
+        const res = await this.request(url, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load hierarchy tree.");
+        return body;
+    },
+
+    async createTenancyTransfer(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/transfers`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to initiate transfer.");
+        return body;
+    },
+
+    async listTenancyTransfers(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/transfers${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list transfers.");
+        return body;
+    },
+
+    async reviewTenancyTransfer(id, data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/transfers/${id}/review`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to review transfer.");
+        return body;
+    },
+
+    async getTenancyComparativeAnalytics(entityType = "institution", ids = "") {
+        const url = ids ? `${this.baseUrl}/api/v1/tenancy/analytics/comparative?entity_type=${entityType}&entity_ids=${ids}` : `${this.baseUrl}/api/v1/tenancy/analytics/comparative?entity_type=${entityType}`;
+        const res = await this.request(url, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load comparative analytics.");
+        return body;
+    },
+
+    async listTenancyDocuments(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/documents${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list documents.");
+        return body;
+    },
+
+    async createTenancyDocument(data) {
+        const res = await this.request(`${this.baseUrl}/api/v1/tenancy/documents`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(data)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to upload document.");
         return body;
     }
 };
