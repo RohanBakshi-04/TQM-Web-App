@@ -1,7 +1,7 @@
 {
-  "name": "Hostel Management System - Enterprise TQM",
-  "short_name": "HMS TQM",
-  "description": "Enterprise Hostel Management Platform with Total Quality Management, defect-proof operations, real-time allocation, and role-based workflows.",
+  "name": "Hostel Management System - Enterprise Edition",
+  "short_name": "Hostel Management",
+  "description": "Enterprise Hostel Management Platform with defect-proof operations, real-time allocation, and role-based workflows.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -21,6 +21,12 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ]
 }

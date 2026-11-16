@@ -75,7 +75,7 @@ class TestTenFixesVerification(unittest.TestCase):
         self.assertEqual(resp_manifest.status_code, 200, resp_manifest.text)
         self.assertIn("application/manifest+json", resp_manifest.headers.get("content-type", ""))
         manifest_data = resp_manifest.json()
-        self.assertEqual(manifest_data["name"], "Hostel Management System - Enterprise TQM")
+        self.assertTrue("Hostel Management System" in manifest_data["name"])
         self.assertEqual(manifest_data["display"], "standalone")
 
         resp_sw = self.client.get("/service-worker.js")

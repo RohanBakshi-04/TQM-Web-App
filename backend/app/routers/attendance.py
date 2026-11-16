@@ -47,6 +47,7 @@ def correct_attendance(
 
 
 @router.get("", status_code=status.HTTP_200_OK)
+@router.get("/records", status_code=status.HTTP_200_OK)
 def get_attendance_records(
     date: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     start_date: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),

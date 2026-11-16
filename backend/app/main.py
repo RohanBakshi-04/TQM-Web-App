@@ -160,6 +160,39 @@ def serve_pwa_manifest():
     return JSONResponse(status_code=404, content={"detail": "Manifest not found"})
 
 
+@app.get("/favicon.ico")
+def serve_favicon():
+    """Serve project favicon icon."""
+    favicon_path = os.path.join(FRONTEND_DIR, "favicon.ico")
+    if os.path.exists(favicon_path):
+        return FileResponse(
+            favicon_path,
+            media_type="image/x-icon",
+            headers={"Cache-Control": "no-cache, must-revalidate"}
+        )
+    icon_png = os.path.join(FRONTEND_DIR, "icons", "icon-192.png")
+    if os.path.exists(icon_png):
+        return FileResponse(
+            icon_png,
+            media_type="image/png",
+            headers={"Cache-Control": "no-cache, must-revalidate"}
+        )
+    return Response(status_code=404, content="Favicon not found")
+
+
+@app.get("/favicon.svg")
+def serve_favicon_svg():
+    """Serve scalable SVG favicon icon."""
+    svg_path = os.path.join(FRONTEND_DIR, "favicon.svg")
+    if os.path.exists(svg_path):
+        return FileResponse(
+            svg_path,
+            media_type="image/svg+xml",
+            headers={"Cache-Control": "no-cache, must-revalidate"}
+        )
+    return Response(status_code=404, content="SVG Favicon not found")
+
+
 @app.get("/service-worker.js")
 def serve_service_worker():
     """Serve Progressive Web App service worker with root scope."""

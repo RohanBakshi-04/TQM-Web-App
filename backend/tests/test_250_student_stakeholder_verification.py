@@ -35,7 +35,8 @@ class Test250StudentStakeholderVerification(unittest.TestCase):
 
     def test_01_database_persistence_250_distinct_students(self):
         """Verify that exactly 250 distinct students exist persistently in SQLite database."""
-        conn = sqlite3.connect("data/hostel_web.db")
+        db_path = os.path.join(os.path.dirname(__file__), "..", "..", "data", "hostel_web.db")
+        conn = sqlite3.connect(db_path)
         cur = conn.cursor()
         
         # Verify 250 cohort students

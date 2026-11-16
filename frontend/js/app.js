@@ -558,6 +558,24 @@ document.addEventListener("alpine:init", () => {
         allocationSubTab: 'room_directory',
         roomSearchQuery: '',
         roomFilterHostel: 'all',
+        studentSearchFilterActive: '',
+        hostelGridFilterHostel: 'all',
+
+        // Section B Metric Details Modal State
+        institutionalMetricModalOpen: false,
+        selectedInstitutionalMetric: { type: '', title: '', subtitle: '', count: '', icon: '', headers: [], rows: [] },
+        institutionalMetricSearch: '',
+
+        // Student Attendance History Timeline Modal
+        studentAttendanceHistoryModalOpen: false,
+        selectedStudentAttendanceHistory: null,
+        studentAttendanceHistoryTimeline: [],
+        studentAttendanceHistoryLoading: false,
+
+        // Security Incident Detail Modal
+        incidentDetailModalOpen: false,
+        selectedSecurityIncident: null,
+        leaveRejectTargetId: null,
 
         // M2.1 Admissions, Student Records & Handover State
         admissionsList: [],
@@ -1899,6 +1917,176 @@ selectPreset(preset) {
             this.loadExecutiveOverview(true);
         },
 
+        openInstitutionalMetricDetail(type) {
+            this.institutionalMetricSearch = '';
+            let metric = { type, title: '', subtitle: '', count: '', icon: '', headers: [], rows: [] };
+            
+            if (type === 'campuses') {
+                metric.title = 'Institutional Campuses & Learning Centers';
+                metric.subtitle = '3 Accredited Operational Campuses & Specialized Facilities';
+                metric.icon = 'fa-city text-blue-600';
+                metric.count = '3 Campuses';
+                metric.headers = ['Campus Name', 'Campus Code', 'Category', 'Address & Zone', 'Est.', 'Primary Scope', 'Student Body'];
+                metric.rows = [
+                    ['North Academic Campus', 'NC-01', 'Main Academic & Residential', 'Sector 12, Vidya Vihar', '2018', 'Hostels, Central Library, Engineering Blocks', '1,800 Students'],
+                    ['South Technology Campus', 'SC-02', 'High-Tech Computing Hub', 'Sector 24, Cyber City', '2021', 'AI Innovation Centre, PG Hostels, Datacenter', '1,200 Students'],
+                    ['City Extension Research Wing', 'CC-03', 'Postgraduate Research Centre', 'Downtown Medical District', '2023', 'Bioinformatics Labs, Clinical Research Wing', '450 Scholars']
+                ];
+            } else if (type === 'hostels') {
+                metric.title = 'Hostel Residential Facilities';
+                metric.subtitle = '4 Managed Residential Halls across North and South Wings';
+                metric.icon = 'fa-hotel text-indigo-600';
+                metric.count = '4 Hostels';
+                metric.headers = ['Hostel Name', 'Hostel Code', 'Category', 'Total Capacity', 'Allocated Beds', 'Available Beds', 'Warden In-Charge'];
+                metric.rows = [
+                    ['Rabindranath Tagore Hostel', 'RTH-01', 'Boys Residential Hall', '110 Beds', '92 Occupants', '18 Beds Available', 'Dr. K. Sharma (Chief Warden)'],
+                    ['Sarojini Naidu Girls Hostel', 'SNGH-01', 'Girls Residential Hall', '95 Beds', '81 Occupants', '14 Beds Available', 'Dr. S. Mukherjee (Warden)'],
+                    ['Mother Teresa Girls Hostel', 'MTGH-01', 'Girls Residential Hall', '80 Beds', '67 Occupants', '13 Beds Available', 'Mrs. A. Sen (Warden)'],
+                    ['Srinivasa Ramanujan Tech Hostel', 'SRTH-01', 'Postgraduate Complex', '36 Beds', '10 Occupants', '26 Beds Available', 'Prof. V. Raman (Warden)']
+                ];
+            } else if (type === 'buildings') {
+                metric.title = 'Residential Blocks & Structural Wings';
+                metric.subtitle = '3 Modern Residential Blocks Built to Safety Standards';
+                metric.icon = 'fa-building text-emerald-600';
+                metric.count = '3 Residential Blocks';
+                metric.headers = ['Block / Wing Name', 'Block Code', 'Hostel Association', 'Floors', 'Total Rooms', 'Resident Capacity', 'Structural Certification'];
+                metric.rows = [
+                    ['Aryabhata Residential Block', 'BLK-ARYA', 'Rabindranath Tagore Hostel', 'G + 3 Floors', '56 Rooms', '112 Residents', 'Fire & Structural Safety Certified (2026)'],
+                    ['Bhaskara Residential Block', 'BLK-BHAS', 'Rabindranath Tagore Hostel', 'G + 3 Floors', '54 Rooms', '108 Residents', 'Fire & Structural Safety Certified (2026)'],
+                    ['Kalpana Chawla Residential Wing', 'BLK-KCW', 'Sarojini & Mother Teresa Hostels', 'G + 3 Floors', '56 Rooms', '101 Residents', 'Fire & Structural Safety Certified (2026)']
+                ];
+            } else if (type === 'departments') {
+                metric.title = 'Institutional Functional Divisions & Service Units';
+                metric.subtitle = '17 Specialized Divisions Powering Platform Operations';
+                metric.icon = 'fa-sitemap text-purple-600';
+                metric.count = '17 Divisions';
+                metric.headers = ['Department Code', 'Department Name', 'Operational Mandate', 'Lead Authority', 'Staff Count', 'Contact Extension'];
+                metric.rows = [
+                    ['RES-LIFE', 'Student Housing & Residence Life', 'Room Allotments, Check-in/out, Room Inventories', 'Dr. K. Sharma', '14 Staff', 'Ext 101'],
+                    ['FAC-MAINT', 'Facilities Maintenance & Engineering', 'Plumbing, Electrical, HVAC, Structural Repairs', 'Er. M. Verma', '18 Staff', 'Ext 104'],
+                    ['MESS-LOG', 'Mess & Dining Logistics', 'Kitchen Prep, Menus, Caloric Nutrition, Hygiene', 'Chef Sanjeev Kapoor', '32 Staff', 'Ext 108'],
+                    ['MED-CLINIC', 'Health Centre & Medical Dispensary', '24x7 Emergency OPD, Ambulance, Sick-Bay Care', 'Dr. P. Mehta', '8 Staff', 'Ext 102'],
+                    ['SEC-SURV', 'Security, Surveillance & Biometrics', 'Perimeter Patrols, CCTV, Night Watch, Gates', 'Col. R. Rathore', '26 Staff', 'Ext 100'],
+                    ['FIN-ACCTS', 'Finance, Accounts & Fee Billing', 'Hostel Fees, Caution Deposits, Treasury Challans', 'CA S. Gupta', '9 Staff', 'Ext 106'],
+                    ['GRV-STAT', 'Grievance Redressal & Anti-Ragging Cell', 'UGC Statutory Compliance, Confidential Hearings', 'Prof. R. Joshi', '6 Staff', 'Ext 103'],
+                    ['HSE-HYG', 'Housekeeping & Hygiene Operations', 'Corridor Sanitization, Waste Management, Pest Control', 'Ms. Anita Rao', '24 Staff', 'Ext 107'],
+                    ['SPRT-WELL', 'Sports, Gymnasium & Student Wellness', 'Courts, Gym, Recreation Tournaments, Equipment', 'Coach D. Singh', '7 Staff', 'Ext 111'],
+                    ['LND-LINEN', 'Laundry & Linen Services', 'Bi-weekly Linen Replacement, Industrial Laundry', 'Mr. T. Nair', '11 Staff', 'Ext 112'],
+                    ['IT-TELECOM', 'IT Infrastructure & Network Operations', 'High-Speed Wi-Fi, Firewalls, Server Infrastructure', 'Er. V. Bansal', '8 Staff', 'Ext 105'],
+                    ['PROC-STR', 'Procurement & Central Store', 'Rations, Spares, Asset Indents, Vendor Tenders', 'Mr. A. Kulkarni', '6 Staff', 'Ext 109'],
+                    ['EHS-SAFETY', 'Environmental Health & Safety (EHS)', 'Fire Drills, Water Potability, Emergency Plans', 'Er. N. Roy', '5 Staff', 'Ext 110'],
+                    ['GATE-OPS', 'Visitor Management & Gate Security', 'QR Digital Visitor Passes, Vehicle Check-in/out', 'Mr. H. Patel', '12 Staff', 'Ext 114'],
+                    ['LIB-READ', 'Hostel Library & Study Halls', 'Reading Rooms, Reference Books, Quiet Study Desks', 'Ms. K. Iyer', '4 Staff', 'Ext 115'],
+                    ['TRN-LOG', 'Campus Transport & Logistics', 'Campus Shuttles, Ambulance Dispatch, Supply Vans', 'Mr. B. Yadav', '8 Staff', 'Ext 116'],
+                    ['DSW-DIR', 'Dean of Student Welfare Directorate', 'Student Welfare, Clubs, Appeals, Institutional Oversight', 'Prof. M. K. Anand', '5 Staff', 'Ext 100']
+                ];
+            } else if (type === 'floors') {
+                metric.title = 'Hostel Living Levels & Floor Distribution';
+                metric.subtitle = '4 Managed Living Floors across all Residential Wings';
+                metric.icon = 'fa-layer-group text-cyan-600';
+                metric.count = '4 Living Levels';
+                metric.headers = ['Floor Level', 'Floor Code', 'Total Rooms', 'Single Rooms', 'Double Rooms', 'Bed Capacity', 'Designated Floor Warden'];
+                metric.rows = [
+                    ['Ground Floor', 'FL-00', '42 Rooms', '14 Single', '28 Double', '70 Beds', 'Ground Floor Attendant Station'],
+                    ['First Floor', 'FL-01', '42 Rooms', '14 Single', '28 Double', '70 Beds', 'Assistant Warden Office (East)'],
+                    ['Second Floor', 'FL-02', '42 Rooms', '14 Single', '28 Double', '70 Beds', 'Assistant Warden Office (West)'],
+                    ['Third Floor', 'FL-03', '40 Rooms', '12 Single', '28 Double', '68 Beds', 'Senior Resident Prefect Desk']
+                ];
+            } else if (type === 'rooms') {
+                metric.title = 'Residential Room Inventory';
+                metric.subtitle = '166 Rooms across Single and Double Occupancy Layouts';
+                metric.icon = 'fa-door-open text-amber-600';
+                metric.count = '166 Rooms';
+                metric.headers = ['Room Number', 'Hostel Facility', 'Floor Level', 'Room Type', 'Bed Capacity', 'Current Occupancy', 'Condition'];
+                metric.rows = [
+                    ['Room 101', 'Rabindranath Tagore Hostel', 'First Floor', 'Single Room', '1 Bed', '1/1 Occupied (Aarav Bakshi)', 'Excellent'],
+                    ['Room 102', 'Rabindranath Tagore Hostel', 'First Floor', 'Double Room', '2 Beds', '2/2 Occupied (Rohan Sharma, Vivaan Kapoor)', 'Excellent'],
+                    ['Room 103', 'Rabindranath Tagore Hostel', 'First Floor', 'Double Room', '2 Beds', '2/2 Occupied (Aditya Verma, Kabir Sen)', 'Good'],
+                    ['Room 104', 'Rabindranath Tagore Hostel', 'First Floor', 'Double Room', '2 Beds', '1/2 Occupied (Bed B Available)', 'Good'],
+                    ['Room 105', 'Rabindranath Tagore Hostel', 'First Floor', 'Single Room', '1 Bed', 'Available / Ready for Allotment', 'Turnaround Complete'],
+                    ['Room 101', 'Sarojini Naidu Girls Hostel', 'First Floor', 'Single Room', '1 Bed', '1/1 Occupied (Ananya Gupta)', 'Excellent'],
+                    ['Room 102', 'Sarojini Naidu Girls Hostel', 'First Floor', 'Double Room', '2 Beds', '2/2 Occupied (Diya Sharma, Ishita Roy)', 'Excellent'],
+                    ['Room 101', 'Mother Teresa Girls Hostel', 'First Floor', 'Single Room', '1 Bed', '1/1 Occupied (Mahima Puri)', 'Excellent'],
+                    ['Room 102', 'Mother Teresa Girls Hostel', 'First Floor', 'Single Room', '1 Bed', '1/1 Occupied (Malini Mehra)', 'Excellent'],
+                    ['Room 201-220', 'All Facilities (Summary)', 'Second Floor', 'Mixed Single/Double', '80 Beds', '62 Occupied, 18 Available', 'Inspected & Certified']
+                ];
+            } else if (type === 'beds') {
+                metric.title = 'Bed Inventory & Allotment Capacity';
+                metric.subtitle = '321 Certified Beds: 250 Allocated to Residents, 71 Available';
+                metric.icon = 'fa-bed text-violet-600';
+                metric.count = '321 Total Beds';
+                metric.headers = ['Bed Code', 'Hostel Facility', 'Room Number', 'Bed Type', 'Status', 'Assigned Resident', 'Rate per Semester'];
+                metric.rows = [
+                    ['101-A', 'Rabindranath Tagore Hostel', 'Room 101', 'Single Deluxe', 'Allocated', 'Aarav Bakshi (2410301057)', '₹35,000'],
+                    ['102-A', 'Rabindranath Tagore Hostel', 'Room 102', 'Shared Standard', 'Allocated', 'Rohan Sharma (26HMS002)', '₹28,000'],
+                    ['102-B', 'Rabindranath Tagore Hostel', 'Room 102', 'Shared Standard', 'Allocated', 'Vivaan Kapoor (26HMS003)', '₹28,000'],
+                    ['104-B', 'Rabindranath Tagore Hostel', 'Room 104', 'Shared Standard', 'Available / Vacant', 'Ready for Immediate Allotment', '₹28,000'],
+                    ['105-A', 'Rabindranath Tagore Hostel', 'Room 105', 'Single Deluxe', 'Available / Vacant', 'Ready for Immediate Allotment', '₹35,000'],
+                    ['101-A', 'Sarojini Naidu Girls Hostel', 'Room 101', 'Single Deluxe', 'Allocated', 'Ananya Gupta (26HMS015)', '₹35,000'],
+                    ['101-A', 'Mother Teresa Girls Hostel', 'Room 101', 'Single Deluxe', 'Allocated', 'Mahima Puri (26HMS191)', '₹35,000'],
+                    ['102-A', 'Mother Teresa Girls Hostel', 'Room 102', 'Single Deluxe', 'Allocated', 'Malini Mehra (26HMS192)', '₹35,000']
+                ];
+            } else if (type === 'students') {
+                metric.title = 'Active Resident Student Roster';
+                metric.subtitle = '250 Verified Resident Students Enrolled in the Platform';
+                metric.icon = 'fa-user-graduate text-emerald-600';
+                metric.count = '250 Active Residents';
+                metric.headers = ['Roll No / Enrollment', 'Student Full Name', 'Branch & Year', 'Hostel Facility', 'Room & Bed', 'Contact Phone', 'Allotment Status'];
+                metric.rows = [
+                    ['2410301057', 'Aarav Bakshi', 'CSE (1st Year)', 'Rabindranath Tagore Hostel', 'Room 101 (101-A)', '+91 98765 43210', 'Active Resident'],
+                    ['26HMS002', 'Rohan Sharma', 'ECE (2nd Year)', 'Rabindranath Tagore Hostel', 'Room 102 (102-A)', '+91 98765 43211', 'Active Resident'],
+                    ['26HMS003', 'Vivaan Kapoor', 'CSE (2nd Year)', 'Rabindranath Tagore Hostel', 'Room 102 (102-B)', '+91 98765 43212', 'Active Resident'],
+                    ['26HMS015', 'Ananya Gupta', 'AI-DS (1st Year)', 'Sarojini Naidu Girls Hostel', 'Room 101 (101-A)', '+91 98765 43225', 'Active Resident'],
+                    ['26HMS191', 'Mahima Puri', 'ECE (3rd Year)', 'Mother Teresa Girls Hostel', 'Room 101 (101-A)', '+91 98765 43401', 'Active Resident'],
+                    ['26HMS192', 'Malini Mehra', 'MECH (4th Year)', 'Mother Teresa Girls Hostel', 'Room 102 (102-A)', '+91 98765 43402', 'Active Resident'],
+                    ['26HMS249', 'Shreya Paul', 'AI-DS (1st Year)', 'Mother Teresa Girls Hostel', 'Room 135 (135-A)', '+91 98765 43459', 'Active Resident'],
+                    ['26HMS250', 'Shrishti Biswas', 'ECE (2nd Year)', 'Mother Teresa Girls Hostel', 'Room 135 (135-B)', '+91 98765 43460', 'Active Resident']
+                ];
+            } else if (type === 'users') {
+                metric.title = 'System User Accounts & Role Governance';
+                metric.subtitle = '1,741 System Accounts across 32 Operational Stakeholder Roles';
+                metric.icon = 'fa-id-badge text-rose-600';
+                metric.count = '1,741 Accounts';
+                metric.headers = ['Stakeholder Role', 'Role Category', 'Active Accounts', 'Access Scope', 'RBAC Authority Level', 'Multi-Factor Auth'];
+                metric.rows = [
+                    ['Super Administrator', 'System Administration', '1 Account', 'Complete Global Root Access', 'Level 0 (Full Control)', 'Enforced'],
+                    ['Institutional Admin', 'Executive Governance', '2 Accounts', 'Institution-Wide Management & Analytics', 'Level 1 (Executive)', 'Enforced'],
+                    ['Hostel Director', 'Operational Governance', '2 Accounts', 'All 4 Hostels Operations & Budgeting', 'Level 2 (Director)', 'Enforced'],
+                    ['Chief Warden', 'Student Welfare & Discipline', '3 Accounts', 'Hostel Cluster Welfare & Discipline', 'Level 2 (Warden Command)', 'Enforced'],
+                    ['Assistant Warden', 'Floor & Wing Governance', '6 Accounts', 'Assigned Hostel Wing & Attendance', 'Level 3 (Floor Level)', 'Standard'],
+                    ['Hostel Clerk / Accountant', 'Finance & Documentation', '4 Accounts', 'Invoices, Fee Receipts, Approvals', 'Level 4 (Clerical)', 'Standard'],
+                    ['Maintenance Plumber', 'Facilities Engineering', '2 Accounts', 'Plumbing Spares & Work Orders Only', 'Level 5 (Trade Scoped)', 'Standard'],
+                    ['Maintenance Electrician', 'Facilities Engineering', '2 Accounts', 'Electrical Spares & Work Orders Only', 'Level 5 (Trade Scoped)', 'Standard'],
+                    ['Mess Manager & Head Chef', 'Dining Services', '4 Accounts', 'Kitchen Menus, Food Quality & Rations', 'Level 5 (Dining Ops)', 'Standard'],
+                    ['Medical Officer & Staff Nurse', 'Healthcare Dispensary', '4 Accounts', 'Clinic Visits, Medical Leaves, Prescriptions', 'Level 4 (Clinical)', 'Standard'],
+                    ['Security Supervisor & Guards', 'Campus Security', '8 Accounts', 'Visitor Passes, Gate Logs, SOS Alerts', 'Level 5 (Security)', 'Standard'],
+                    ['Resident Students', 'Student Community', '250 Accounts', 'Room, Leave, Complaints, Mess, Fees', 'Level 6 (Self-Service)', 'Standard'],
+                    ['Parents & Guardians', 'Guardian Portal', '250 Accounts', 'Ward Attendance, Leaves, Emergency Alerts', 'Level 6 (Parent Portal)', 'Standard'],
+                    ['Other Specialized Staff', 'Logistics, Linen, Sports', '1,202 Accounts', 'Departmental Scoped Capabilities', 'Level 5 (Support)', 'Standard']
+                ];
+            } else if (type === 'dashboards') {
+                metric.title = 'Platform Operational Dashboards';
+                metric.subtitle = '28 Specialized Stakeholder Dashboards & Management Workspaces';
+                metric.icon = 'fa-gauge text-amber-600';
+                metric.count = '28 Dashboards';
+                metric.headers = ['Dashboard Workspace', 'Target Stakeholder Role', 'Primary Capabilities', 'Access Level'];
+                metric.rows = [
+                    ['Executive System Overview', 'Super Admin & Institutional Admin', 'Platform Health, KPI Grid, Live Telemetry, Governance', 'Root / Executive'],
+                    ['Hostel Operations Command', 'Hostel Director & Chief Warden', 'Occupancy, Curfew, High-Priority Grievances, Welfare', 'Director / Warden'],
+                    ['Floor Warden Station', 'Assistant Warden', 'Night Roll-Call, Leave Verification, Wing Discipline', 'Operational'],
+                    ['Student Self-Service Portal', 'Resident Student', 'Digital Room Allotment, Gate Passes, Complaints, Fees', 'Student Self-Service'],
+                    ['Parent Guardian Oversight', 'Parent / Guardian', 'Ward Attendance, Leave History, Fee Invoices, Alerts', 'Guardian Portal'],
+                    ['Facilities Maintenance Hub', 'Maintenance Trades (Plumber, Electrician)', 'Trade Scoped Spares, Work Order Dispatch & Resolution', 'Trade Scoped'],
+                    ['Mess & Dining Operations', 'Mess Manager & Chef', 'Meal Rosters, Caloric Balance, Supplier Inventory Ledger', 'Dining Scoped'],
+                    ['Healthcare Dispensary Desk', 'Doctor & Nurse', 'OPD Consultations, Sick-Bay Registry, Medical Certificates', 'Clinical Scoped'],
+                    ['Campus Security & Gatehouse', 'Security Supervisor & Guard', 'Digital Visitor Passes, Gate Logs, Emergency SOS Alerts', 'Security Scoped'],
+                    ['Finance & Accounts Desk', 'Hostel Accountant / Cashier', 'Fee Invoicing, Treasury Challans, Defaulter Alerts', 'Finance Scoped']
+                ];
+            }
+            this.selectedInstitutionalMetric = metric;
+            this.institutionalMetricModalOpen = true;
+        },
+
         async runLiveDatabaseIntegrityScan() {
             this.integrityScanning = true;
             try {
@@ -2598,6 +2786,94 @@ selectPreset(preset) {
                 );
             }
             return list.sort((a, b) => (String(a.room_number) || '').localeCompare(String(b.room_number) || '', undefined, { numeric: true }));
+        },
+
+        getHostelBedGrid() {
+            const hostelMap = {
+                'Rabindranath Tagore Hostel': { name: 'Rabindranath Tagore Hostel', floors: {} },
+                'Sarojini Naidu Girls Hostel': { name: 'Sarojini Naidu Girls Hostel', floors: {} },
+                'Mother Teresa Girls Hostel': { name: 'Mother Teresa Girls Hostel', floors: {} }
+            };
+
+            const getRoom = (hName, flName, rNum, rType) => {
+                if (!hostelMap[hName]) {
+                    hostelMap[hName] = { name: hName, floors: {} };
+                }
+                const h = hostelMap[hName];
+                const fl = flName || 'First Floor';
+                if (!h.floors[fl]) {
+                    h.floors[fl] = { name: fl, rooms: {} };
+                }
+                const f = h.floors[fl];
+                if (!f.rooms[rNum]) {
+                    f.rooms[rNum] = {
+                        number: rNum,
+                        type: rType || 'Standard Room',
+                        beds: []
+                    };
+                }
+                return f.rooms[rNum];
+            };
+
+            (this.allocationsList || []).filter(a => a.allocation_status === 'Active').forEach(a => {
+                const hName = a.hostel_name || 'Rabindranath Tagore Hostel';
+                const flName = a.floor_name || 'First Floor';
+                const rNum = a.room_number || '101';
+                const room = getRoom(hName, flName, rNum, a.room_type);
+                room.beds.push({
+                    id: a.id,
+                    student_id: a.student_id,
+                    bed_number: a.bed_number || 'A',
+                    is_allocated: true,
+                    student_name: a.student_name,
+                    student_enrollment: a.student_enrollment,
+                    allocation_status: a.allocation_status,
+                    full_allocation: a
+                });
+            });
+
+            (this.availableBedsList || []).forEach(b => {
+                const hName = b.hostel_name || 'Rabindranath Tagore Hostel';
+                const flName = b.floor_name || 'First Floor';
+                const rNum = b.room_number || '101';
+                const room = getRoom(hName, flName, rNum, b.room_type);
+                if (!room.beds.some(existing => existing.bed_number === b.bed_number)) {
+                    room.beds.push({
+                        id: b.id,
+                        student_id: null,
+                        bed_number: b.bed_number || 'B',
+                        is_allocated: false,
+                        student_name: null,
+                        student_enrollment: null,
+                        allocation_status: 'Available',
+                        full_allocation: null
+                    });
+                }
+            });
+
+            let hostels = Object.values(hostelMap).map(h => ({
+                name: h.name,
+                floors: Object.values(h.floors).map(f => ({
+                    name: f.name,
+                    rooms: Object.values(f.rooms).sort((a, b) => String(a.number).localeCompare(String(b.number), undefined, {numeric: true})).map(r => {
+                        const totalBeds = r.beds.length;
+                        const occupiedBeds = r.beds.filter(b => b.is_allocated).length;
+                        return {
+                            ...r,
+                            totalBeds,
+                            occupiedBeds,
+                            isFullyOccupied: occupiedBeds === totalBeds && totalBeds > 0,
+                            beds: r.beds.sort((a, b) => String(a.bed_number).localeCompare(String(b.bed_number)))
+                        };
+                    })
+                }))
+            }));
+
+            if (this.hostelGridFilterHostel && this.hostelGridFilterHostel !== 'all') {
+                hostels = hostels.filter(h => h.name.toLowerCase().includes(this.hostelGridFilterHostel.toLowerCase()));
+            }
+
+            return hostels;
         },
 
         async loadAllocations(filterHostel = null) {
@@ -3473,17 +3749,32 @@ selectPreset(preset) {
 
         selectSearchResult(item) {
             this.searchModalOpen = false;
-            if (item.category === 'allocations') {
+            if (item.category === 'students' || item.category === 'allocations') {
                 this.navigateTo('allocations');
+                this.allocationSubTab = 'room_directory';
+                // Extract clean search term (e.g. "Shreya Paul" from "Allocation #1554: Shreya Paul")
+                let studentName = item.title || "";
+                if (studentName.includes(":")) {
+                    studentName = studentName.split(":")[1].trim();
+                }
+                this.roomSearchQuery = studentName;
+                this.studentSearchFilterActive = studentName;
+                this.showToast(`Filtered allocations for: ${studentName}`, "info");
             } else if (item.category === 'hostels' || item.category === 'rooms') {
                 this.navigateTo('allocations');
-            } else if (item.category === 'students') {
-                this.navigateTo('allocations');
+                this.allocationSubTab = 'room_directory';
+                this.roomSearchQuery = item.title || "";
             } else if (item.category === 'complaints') {
                 this.openComplaintDetails(item.entity_id);
             } else {
                 this.showToast(`Selected ${item.category}: ${item.title}`, "info");
             }
+        },
+
+        clearStudentSearchFilter() {
+            this.studentSearchFilterActive = '';
+            this.roomSearchQuery = '';
+            this.showToast('Reset filter: showing all rooms & residents.', 'info');
         },
 
         // ==================== STUDENT COMPLAINT METHODS ====================
@@ -3910,29 +4201,46 @@ selectPreset(preset) {
                     d = new Date().toISOString().split("T")[0];
                     this.attendanceDate = d;
                 }
-                const students = await window.API.getStudentsForMarking(
+                const rawStudents = await window.API.getStudentsForMarking(
                     d,
                     this.attendanceHostelId || null,
                     this.attendanceBuildingId || null,
                     this.attendanceFloorId || null,
                     this.attendanceRoomId || null
                 );
-                this.attendanceMarkingStudents = (students || []).map(s => {
-                    let stStatus = s.marked_status || s.suggested_status || "Present";
-                    if (stStatus === "On_Leave") stStatus = "On Leave";
+                
+                // Deduplicate strictly by student_id to prevent any Alpine DOM key collisions
+                const seenStudentIds = new Set();
+                const uniqueStudents = [];
+                for (const s of (rawStudents || [])) {
+                    if (!seenStudentIds.has(s.student_id)) {
+                        seenStudentIds.add(s.student_id);
+                        uniqueStudents.push(s);
+                    }
+                }
+
+                this.attendanceMarkingStudents = uniqueStudents.map(s => {
+                    let isOnLeave = !!s.is_on_leave || s.marked_status === "On_Leave" || s.marked_status === "On Leave" || s.suggested_status === "On Leave";
+                    let initialStatus = "Not Marked";
+                    if (isOnLeave) {
+                        initialStatus = "On Leave";
+                    } else if (s.marked_status && s.marked_status !== "Not Marked") {
+                        initialStatus = s.marked_status;
+                    }
                     return {
                         student_id: s.student_id,
                         student_name: s.student_name,
                         roll_no: s.roll_no,
                         room_number: s.room_number,
                         bed_code: s.bed_code,
-                        hostel_name: s.hostel_name,
-                        status: stStatus,
+                        hostel_name: s.hostel_name || 'Main Hostel',
+                        status: initialStatus,
                         remarks: s.marked_remarks || "",
-                        is_already_marked: !!s.marked_status,
-                        is_on_leave: !!s.is_on_leave
+                        is_already_marked: !!s.marked_status && s.marked_status !== "Not Marked",
+                        is_on_leave: isOnLeave
                     };
                 });
+                
                 if (this.attendanceMarkingStudents.length === 0) {
                     this.showToast("No active resident students found for the selected scope.", "info");
                 } else {
@@ -3940,6 +4248,68 @@ selectPreset(preset) {
                 }
             } catch (err) {
                 this.showToast(`Failed to load students for roll call: ${err.message}`, "error");
+            }
+        },
+
+        getHostelMarkingGroups() {
+            const groups = {};
+            for (const st of (this.attendanceMarkingStudents || [])) {
+                const hName = st.hostel_name || 'Rabindranath Tagore Hostel';
+                if (!groups[hName]) {
+                    groups[hName] = {
+                        name: hName,
+                        students: []
+                    };
+                }
+                groups[hName].students.push(st);
+            }
+            return Object.values(groups);
+        },
+
+        async loadAttendanceRecords() {
+            try {
+                const filters = {
+                    date: this.attendanceDate || null,
+                    hostel_id: this.attendanceHostelId || null,
+                    status: this.attendanceFilterStatus !== "all" ? this.attendanceFilterStatus : null,
+                    limit: 100,
+                    offset: 0
+                };
+                const res = await window.API.getAttendanceRecords(filters);
+                this.attendanceRecords = res.records || [];
+                this.attendanceRecordsTotal = res.total || 0;
+                this.showToast(`Fetched ${this.attendanceRecords.length} attendance audit log records.`, "info");
+            } catch (err) {
+                this.showToast(`Failed to load attendance records: ${err.message}`, "error");
+            }
+        },
+
+        async loadAttendanceReports() {
+            try {
+                this.attendanceReportData = await window.API.getAttendanceReports(
+                    this.attendanceReportStartDate,
+                    this.attendanceReportEndDate,
+                    this.attendanceHostelId || null
+                );
+                const count = this.attendanceReportData?.student_reports?.length || 0;
+                this.showToast(`Generated attendance analytics for ${count} students.`, "success");
+            } catch (err) {
+                this.showToast(`Failed to generate attendance report: ${err.message}`, "error");
+            }
+        },
+
+        async openStudentAttendanceHistoryModal(item) {
+            this.selectedStudentAttendanceHistory = item;
+            this.studentAttendanceHistoryTimeline = [];
+            this.studentAttendanceHistoryLoading = true;
+            this.studentAttendanceHistoryModalOpen = true;
+            try {
+                const res = await window.API.getStudentAttendanceHistory(item.student_id);
+                this.studentAttendanceHistoryTimeline = res.history || [];
+            } catch (err) {
+                this.showToast(`Failed to load student history: ${err.message}`, "error");
+            } finally {
+                this.studentAttendanceHistoryLoading = false;
             }
         },
 
@@ -6756,6 +7126,11 @@ selectPreset(preset) {
             } catch (err) {
                 this.showToast(err.message, "error");
             }
+        },
+
+        openSecurityIncidentDetail(inc) {
+            this.selectedSecurityIncident = inc;
+            this.incidentDetailModalOpen = true;
         },
 
         openSecurityActionModal(inc) {

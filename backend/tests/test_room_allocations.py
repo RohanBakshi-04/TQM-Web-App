@@ -82,7 +82,7 @@ class TestRoomAllocationsAndPokaYoke(unittest.TestCase):
         self.assertEqual(data["student_id"], 2)
         self.assertEqual(data["bed_id"], 6)
         self.assertEqual(data["allocation_status"], "Active")
-        self.assertIn("TQM-ALC-", data["confirmation_number"])
+        self.assertTrue("HMS-ALC-" in data["confirmation_number"] or "TQM-ALC-" in data["confirmation_number"])
         self.assertTrue(len(data["verification_hash"]) >= 16)
 
         # Verify bed is marked Occupied

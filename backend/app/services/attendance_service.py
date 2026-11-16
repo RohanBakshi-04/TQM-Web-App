@@ -751,30 +751,35 @@ class AttendanceService:
                 # Enforce strictly: hostel_id must be user_hostel_id (or -1 if none assigned)
                 hostel_id = int(user_hostel_id) if user_hostel_id else -1
             where_clauses = ["ra.allocation_status = 'Active'"]
-            params: List[Any] = [target_date, target_date]
+            filter_params: List[Any] = []
 
-            if hostel_id:
+            if hostel_id and hostel_id != -1:
                 where_clauses.append("bld.hostel_id = ?")
-                params.append(hostel_id)
+                filter_params.append(hostel_id)
             if building_id:
                 where_clauses.append("f.building_id = ?")
-                params.append(building_id)
+                filter_params.append(building_id)
             if floor_id:
                 where_clauses.append("r.floor_id = ?")
-                params.append(floor_id)
+                filter_params.append(floor_id)
             if room_id:
                 where_clauses.append("ra.room_id = ?")
-                params.append(room_id)
+                filter_params.append(room_id)
 
             where_str = " AND ".join(where_clauses)
 
-            # Check if student is on approved leave
+            # Check if student is on approved leave (EXISTS prevents duplicates from multiple leave rows)
             query = f"""
                 SELECT s.id as student_id, s.first_name || ' ' || s.last_name as student_name,
-                       s.student_id as roll_no, h.name as hostel_name, bld.hostel_id,
+                       s.student_id as roll_no, COALESCE(h.name, 'Main Hostel') as hostel_name, bld.hostel_id,
                        r.room_number, b.bed_number as bed_code,
                        att.id as attendance_id, att.status as marked_status, att.remarks as marked_remarks,
-                       CASE WHEN lr.id IS NOT NULL THEN 1 ELSE 0 END as is_on_leave
+                       CASE WHEN EXISTS (
+                           SELECT 1 FROM leave_requests lr 
+                           WHERE lr.student_id = s.id 
+                             AND lr.status = 'Approved' 
+                             AND lr.start_date <= ? AND lr.end_date >= ?
+                       ) THEN 1 ELSE 0 END as is_on_leave
                 FROM students s
                 JOIN room_allocations ra ON ra.student_id = s.id
                 JOIN rooms r ON r.id = ra.room_id
@@ -783,13 +788,11 @@ class AttendanceService:
                 LEFT JOIN hostels h ON h.id = bld.hostel_id
                 LEFT JOIN beds b ON b.id = ra.bed_id
                 LEFT JOIN attendance att ON att.student_id = s.id AND att.date = ?
-                LEFT JOIN leave_requests lr ON lr.student_id = s.id 
-                     AND lr.status = 'Approved' 
-                     AND lr.start_date <= ? AND lr.end_date >= ?
                 WHERE {where_str}
-                ORDER BY r.room_number, b.bed_number, s.first_name;
+                GROUP BY s.id
+                ORDER BY h.name, r.room_number, b.bed_number, s.first_name;
             """
-            cursor.execute(query, [target_date] + params)
+            cursor.execute(query, [target_date, target_date, target_date] + filter_params)
             rows = cursor.fetchall()
 
             result = []
@@ -797,11 +800,13 @@ class AttendanceService:
                 item = dict(r)
                 if item.get("marked_status") == "On_Leave":
                     item["marked_status"] = "On Leave"
-                # If not marked yet and on approved leave, suggest 'On Leave'
-                if not item["marked_status"] and item["is_on_leave"]:
+                # If student is on approved leave, lock status to 'On Leave'
+                if item.get("is_on_leave"):
                     item["suggested_status"] = "On Leave"
-                elif not item["marked_status"]:
-                    item["suggested_status"] = "Present"
+                    if not item.get("marked_status"):
+                        item["marked_status"] = "On Leave"
+                elif not item.get("marked_status"):
+                    item["suggested_status"] = "Not Marked"
                 else:
                     item["suggested_status"] = item["marked_status"]
                 result.append(item)

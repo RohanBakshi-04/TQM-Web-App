@@ -311,7 +311,7 @@ class AllocationService:
 
         # Generate cryptographic verification hash for confirmation slip
         hash_payload = f"ALLOC-{result['id']}-{result['student_enrollment']}-{result['bed_number']}-{result['created_at']}"
-        result["confirmation_number"] = f"TQM-ALC-{result['id']:06d}"
+        result["confirmation_number"] = f"HMS-ALC-{result['id']:06d}"
         result["verification_hash"] = hashlib.sha256(hash_payload.encode()).hexdigest()[:16].upper()
 
         return result
