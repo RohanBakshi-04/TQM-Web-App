@@ -5340,6 +5340,185 @@ const API = {
         const body = await res.json();
         if (!res.ok) throw new Error(body.detail || "Failed to load lifecycle dashboard KPIs.");
         return body;
+    },
+
+    // --- Phase 08 (M3.1): Advanced Infrastructure & Facility Management ---
+
+    async getInfrastructureCategories() {
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/categories`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load infrastructure categories.");
+        return body;
+    },
+
+    async createInfrastructureCategory(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/categories`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create infrastructure category.");
+        return body;
+    },
+
+    async createFacilityBlock(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/blocks`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to block facility.");
+        return body;
+    },
+
+    async resolveFacilityBlock(blockId, payload = {}) {
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/blocks/${blockId}/resolve`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to resolve facility block.");
+        return body;
+    },
+
+    async getFacilityBlocks(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/blocks${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load facility blocks.");
+        return body;
+    },
+
+    async getFacilityOperationalStatusHistory(entityType, entityId, limit = 50) {
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/status-history?entity_type=${entityType}&entity_id=${entityId}&limit=${limit}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load operational status history.");
+        return body;
+    },
+
+    async recordInfrastructureInspection(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/inspections`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to record infrastructure inspection.");
+        return body;
+    },
+
+    async getInfrastructureInspections(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/inspections${q ? '?' + q : ''}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load inspections.");
+        return body;
+    },
+
+    async getInfrastructureInspection(inspectionId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/inspections/${inspectionId}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load inspection details.");
+        return body;
+    },
+
+    async getRoomAmenities(roomId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/rooms/${roomId}/amenities`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load room amenities.");
+        return body;
+    },
+
+    async addRoomAmenity(roomId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/rooms/${roomId}/amenities`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to add room amenity.");
+        return body;
+    },
+
+    async updateRoomAmenity(amenityId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/amenities/${amenityId}`, {
+            method: "PUT",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update room amenity.");
+        return body;
+    },
+
+    async deleteRoomAmenity(amenityId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/amenities/${amenityId}`, {
+            method: "DELETE",
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to delete room amenity.");
+        return body;
+    },
+
+    async configureRoom(roomId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/rooms/${roomId}/configure`, {
+            method: "PATCH",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to configure room.");
+        return body;
+    },
+
+    async configureBed(bedId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/beds/${bedId}/configure`, {
+            method: "PATCH",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to configure bed.");
+        return body;
+    },
+
+    async getInfrastructureAnalyticsOverview() {
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/analytics/overview`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load infrastructure analytics overview.");
+        return body;
+    },
+
+    async getInfrastructureReport(reportType, format = "json") {
+        const res = await this.request(`${this.baseUrl}/api/v1/infrastructure/reports/${reportType}?format=${format}`, {
+            headers: this.getHeaders()
+        });
+        if (format.toLowerCase() === "csv") {
+            const csvText = await res.text();
+            if (!res.ok) throw new Error("Failed to generate CSV report.");
+            return csvText;
+        }
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to generate infrastructure report.");
+        return body;
     }
 };
 

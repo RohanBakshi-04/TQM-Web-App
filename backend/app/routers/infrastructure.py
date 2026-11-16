@@ -35,8 +35,21 @@ from backend.app.models.infrastructure_dto import (
     RoomMaintenanceUpdate,
     RoomUpdate,
 )
-from backend.app.services.auth_dependencies import get_current_user, require_permissions, verify_infrastructure_scope
+from backend.app.models.facility_management_dto import (
+    BedConfigurationUpdate,
+    FacilityBlockCreate,
+    FacilityBlockResolve,
+    InfrastructureCategoryCreate,
+    InfrastructureCategoryUpdate,
+    InfrastructureInspectionCreate,
+    InfrastructureInspectionUpdate,
+    RoomAmenityCreate,
+    RoomAmenityUpdate,
+    RoomConfigurationUpdate,
+)
+from backend.app.services.auth_dependencies import get_current_user, require_any_permission, require_permissions, verify_infrastructure_scope
 from backend.app.services.infrastructure_service import InfrastructureService
+from backend.app.services.facility_management_service import FacilityManagementService
 
 router = APIRouter(prefix="/api/v1", tags=["Infrastructure & Campus Management"])
 
@@ -825,5 +838,288 @@ def bulk_export(
                 headers={"Content-Disposition": f"attachment; filename={entity_type}_export.csv"},
             )
         return data
+    finally:
+        conn.close()
+
+
+# =============================================================
+# Phase 08 (M3.1): Advanced Infrastructure & Facility Management
+# =============================================================
+
+# --- 1. Infrastructure Categories ---
+
+@router.get("/infrastructure/categories", summary="List All Infrastructure Categories")
+def list_infrastructure_categories(
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:read", "rooms:read")),
+):
+    try:
+        return FacilityManagementService.list_categories(conn)
+    finally:
+        conn.close()
+
+
+@router.post("/infrastructure/categories", summary="Create Infrastructure Category", status_code=status.HTTP_201_CREATED)
+def create_infrastructure_category(
+    payload: InfrastructureCategoryCreate,
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:manage", "admin:access", "superadmin:access")),
+):
+    try:
+        return FacilityManagementService.create_category(conn, data=payload)
+    finally:
+        conn.close()
+
+
+@router.put("/infrastructure/categories/{category_id}", summary="Update Infrastructure Category")
+def update_infrastructure_category(
+    category_id: int,
+    payload: InfrastructureCategoryUpdate,
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:manage", "admin:access", "superadmin:access")),
+):
+    try:
+        return FacilityManagementService.update_category(conn, category_id=category_id, data=payload)
+    finally:
+        conn.close()
+
+
+# --- 2. Facility Blocking & Operational Status Control ---
+
+@router.post("/infrastructure/blocks", summary="Block Facility (Room, Bed, Floor, Building, Hostel)", status_code=status.HTTP_201_CREATED)
+def create_facility_block(
+    payload: FacilityBlockCreate,
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:manage", "rooms:update", "maintenance:manage", "admin:access", "superadmin:access", "warden:access")),
+):
+    try:
+        user_id = current_user.get("id") or 1
+        return FacilityManagementService.block_facility(conn, data=payload, actor_user_id=user_id)
+    finally:
+        conn.close()
+
+
+@router.post("/infrastructure/blocks/{block_id}/resolve", summary="Resolve Facility Block & Restore Status")
+def resolve_facility_block(
+    block_id: int,
+    payload: FacilityBlockResolve,
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:manage", "rooms:update", "maintenance:manage", "admin:access", "superadmin:access", "warden:access")),
+):
+    try:
+        user_id = current_user.get("id") or 1
+        return FacilityManagementService.unblock_facility(conn, block_id=block_id, data=payload, actor_user_id=user_id)
+    finally:
+        conn.close()
+
+
+@router.get("/infrastructure/blocks", summary="List Facility Blocks")
+def list_facility_blocks(
+    entity_type: Optional[str] = Query(None, description="hostel | building | floor | room | bed"),
+    block_status: Optional[str] = Query(None, alias="status", description="Active | Resolved | Cancelled"),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:read", "rooms:read", "maintenance:read")),
+):
+    try:
+        return FacilityManagementService.list_facility_blocks(
+            conn, entity_type=entity_type, status_filter=block_status, limit=limit, offset=offset
+        )
+    finally:
+        conn.close()
+
+
+@router.get("/infrastructure/status-history", summary="Get Operational Status History for Facility Entity")
+def get_operational_status_history(
+    entity_type: str = Query(..., description="hostel | building | floor | room | bed"),
+    entity_id: int = Query(...),
+    limit: int = Query(50, ge=1, le=200),
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:read", "rooms:read", "maintenance:read")),
+):
+    try:
+        return FacilityManagementService.get_facility_status_history(
+            conn, entity_type=entity_type, entity_id=entity_id, limit=limit
+        )
+    finally:
+        conn.close()
+
+
+# --- 3. Infrastructure Inspections ---
+
+@router.post("/infrastructure/inspections", summary="Record Infrastructure Inspection", status_code=status.HTTP_201_CREATED)
+def record_infrastructure_inspection(
+    payload: InfrastructureInspectionCreate,
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:manage", "maintenance:manage", "admin:access", "superadmin:access", "warden:access", "rooms:read")),
+):
+    try:
+        user_id = current_user.get("id") or 1
+        return FacilityManagementService.create_inspection(conn, data=payload, actor_user_id=user_id)
+    finally:
+        conn.close()
+
+
+@router.get("/infrastructure/inspections", summary="List Infrastructure Inspections")
+def list_infrastructure_inspections(
+    entity_type: Optional[str] = Query(None),
+    condition_rating: Optional[str] = Query(None),
+    inspection_status: Optional[str] = Query(None, alias="status"),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:read", "maintenance:read", "rooms:read")),
+):
+    try:
+        return FacilityManagementService.list_inspections(
+            conn, entity_type=entity_type, condition_rating=condition_rating, status_filter=inspection_status, limit=limit, offset=offset
+        )
+    finally:
+        conn.close()
+
+
+@router.get("/infrastructure/inspections/{inspection_id}", summary="Get Inspection Details")
+def get_infrastructure_inspection(
+    inspection_id: int,
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:read", "maintenance:read", "rooms:read")),
+):
+    try:
+        return FacilityManagementService.get_inspection_details(conn, inspection_id=inspection_id)
+    finally:
+        conn.close()
+
+
+@router.put("/infrastructure/inspections/{inspection_id}", summary="Update Infrastructure Inspection")
+def update_infrastructure_inspection(
+    inspection_id: int,
+    payload: InfrastructureInspectionUpdate,
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:manage", "maintenance:manage", "admin:access", "superadmin:access", "warden:access")),
+):
+    try:
+        user_id = current_user.get("id") or 1
+        return FacilityManagementService.update_inspection(conn, inspection_id=inspection_id, data=payload, actor_user_id=user_id)
+    finally:
+        conn.close()
+
+
+# --- 4. Room Amenities Inventory ---
+
+@router.get("/infrastructure/rooms/{room_id}/amenities", summary="List Room Amenities")
+def list_room_amenities(
+    room_id: int,
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:read", "rooms:read")),
+):
+    try:
+        return FacilityManagementService.list_room_amenities(conn, room_id=room_id)
+    finally:
+        conn.close()
+
+
+@router.post("/infrastructure/rooms/{room_id}/amenities", summary="Add Room Amenity", status_code=status.HTTP_201_CREATED)
+def add_room_amenity(
+    room_id: int,
+    payload: RoomAmenityCreate,
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:manage", "rooms:update", "maintenance:manage", "admin:access", "superadmin:access")),
+):
+    try:
+        user_id = current_user.get("id") or 1
+        return FacilityManagementService.add_room_amenity(conn, room_id=room_id, data=payload, actor_user_id=user_id)
+    finally:
+        conn.close()
+
+
+@router.put("/infrastructure/amenities/{amenity_id}", summary="Update Room Amenity")
+def update_room_amenity(
+    amenity_id: int,
+    payload: RoomAmenityUpdate,
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:manage", "rooms:update", "maintenance:manage", "admin:access", "superadmin:access")),
+):
+    try:
+        user_id = current_user.get("id") or 1
+        return FacilityManagementService.update_room_amenity(conn, amenity_id=amenity_id, data=payload, actor_user_id=user_id)
+    finally:
+        conn.close()
+
+
+@router.delete("/infrastructure/amenities/{amenity_id}", summary="Deactivate/Delete Room Amenity")
+def delete_room_amenity(
+    amenity_id: int,
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:manage", "rooms:update", "admin:access", "superadmin:access")),
+):
+    try:
+        user_id = current_user.get("id") or 1
+        return FacilityManagementService.delete_room_amenity(conn, amenity_id=amenity_id, actor_user_id=user_id)
+    finally:
+        conn.close()
+
+
+# --- 5. Room & Bed Advanced Configuration ---
+
+@router.patch("/infrastructure/rooms/{room_id}/configure", summary="Advanced Room Configuration & Poka-Yoke Capacity Update")
+def configure_room(
+    room_id: int,
+    payload: RoomConfigurationUpdate,
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:manage", "rooms:update", "admin:access", "superadmin:access")),
+):
+    try:
+        user_id = current_user.get("id") or 1
+        return FacilityManagementService.configure_room(conn, room_id=room_id, data=payload, actor_user_id=user_id)
+    finally:
+        conn.close()
+
+
+@router.patch("/infrastructure/beds/{bed_id}/configure", summary="Advanced Bed Configuration & Operational State Update")
+def configure_bed(
+    bed_id: int,
+    payload: BedConfigurationUpdate,
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:manage", "beds:update", "admin:access", "superadmin:access")),
+):
+    try:
+        user_id = current_user.get("id") or 1
+        return FacilityManagementService.configure_bed(conn, bed_id=bed_id, data=payload, actor_user_id=user_id)
+    finally:
+        conn.close()
+
+
+# --- 6. Capacity & Utilization Analytics Engine ---
+
+@router.get("/infrastructure/analytics/overview", summary="Real-Time Infrastructure Capacity, Occupancy & Condition Analytics")
+def get_infrastructure_analytics_overview(
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:read", "reports:read", "dashboard:read")),
+):
+    try:
+        return FacilityManagementService.get_infrastructure_analytics(conn)
+    finally:
+        conn.close()
+
+
+# --- 7. Standard Infrastructure Reports ---
+
+@router.get("/infrastructure/reports/{report_type}", summary="Generate Standard Infrastructure Report (JSON or CSV)")
+def generate_infrastructure_report(
+    report_type: str,
+    format: str = Query("json", description="json or csv"),
+    conn=Depends(get_db_connection),
+    current_user: Dict[str, Any] = Depends(require_any_permission("infrastructure:read", "reports:read", "admin:access", "superadmin:access")),
+):
+    try:
+        res = FacilityManagementService.generate_report(conn, report_type=report_type, export_format=format)
+        if format.lower() == "csv":
+            return PlainTextResponse(
+                content=res,
+                media_type="text/csv",
+                headers={"Content-Disposition": f"attachment; filename={report_type}_report.csv"},
+            )
+        return {"report_type": report_type, "row_count": len(res), "rows": res}
     finally:
         conn.close()

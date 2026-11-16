@@ -7337,6 +7337,259 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             applied_now.append("037_m22_student_lifecycle_progression_exit")
             logger.info("Migration 037_m22_student_lifecycle_progression_exit applied successfully.")
 
+        # Migration 038: M3.1 Advanced Room, Bed, Infrastructure & Facility Management
+        if "038_m31_advanced_infrastructure_facility_management" not in applied:
+            logger.info("Applying Migration 038_m31_advanced_infrastructure_facility_management...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. Update rooms table schema (expand status CHECK constraint, add code, accessibility, occupancy_type, special_purpose)
+            cursor.execute("""
+                CREATE TABLE rooms_v2 (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    floor_id INTEGER NOT NULL REFERENCES floors(id) ON DELETE CASCADE,
+                    room_number TEXT NOT NULL,
+                    room_type TEXT NOT NULL CHECK(room_type IN ('Single', 'Double', 'Triple', 'Dormitory')),
+                    capacity INTEGER NOT NULL CHECK(capacity BETWEEN 1 AND 10),
+                    base_fee REAL NOT NULL CHECK(base_fee >= 0),
+                    status TEXT NOT NULL DEFAULT 'Available' CHECK(status IN (
+                        'Available', 'Partially_Occupied', 'Full', 'Maintenance', 
+                        'Under Maintenance', 'Blocked', 'Decommissioned', 'Out of Service'
+                    )),
+                    is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    maintenance_status TEXT NOT NULL DEFAULT 'Operational',
+                    condition_rating TEXT DEFAULT 'Good',
+                    amenities TEXT DEFAULT '[]',
+                    is_ac INTEGER NOT NULL DEFAULT 0,
+                    attached_washroom INTEGER NOT NULL DEFAULT 0,
+                    code TEXT NULL,
+                    accessibility_type TEXT DEFAULT 'Standard' CHECK(accessibility_type IN ('Standard', 'Wheelchair_Accessible', 'Ground_Floor_Priority', 'Sensory_Adapted')),
+                    occupancy_type TEXT DEFAULT 'General' CHECK(occupancy_type IN ('General', 'Single_Occupancy', 'Shared', 'Special_Needs', 'Guest_Faculty', 'Quarantine')),
+                    special_purpose TEXT NULL,
+                    UNIQUE(floor_id, room_number)
+                );
+            """)
+
+            cursor.execute("""
+                INSERT INTO rooms_v2 (
+                    id, floor_id, room_number, room_type, capacity, base_fee, status, is_active, 
+                    created_at, updated_at, maintenance_status, condition_rating, amenities, is_ac, attached_washroom,
+                    code, accessibility_type, occupancy_type, special_purpose
+                )
+                SELECT 
+                    id, floor_id, room_number, room_type, capacity, base_fee, status, is_active, 
+                    created_at, updated_at, maintenance_status, condition_rating, amenities, is_ac, attached_washroom,
+                    'RM-' || room_number, 'Standard', 'General', NULL
+                FROM rooms;
+            """)
+
+            cursor.execute("DROP TABLE rooms;")
+            cursor.execute("ALTER TABLE rooms_v2 RENAME TO rooms;")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_rooms_floor ON rooms(floor_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_rooms_status ON rooms(status);")
+
+            # 2. Update beds table schema (expand status CHECK constraint, add bed_code, bed_category, bed_condition)
+            cursor.execute("""
+                CREATE TABLE beds_v2 (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+                    bed_number TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Available' CHECK(status IN (
+                        'Available', 'Occupied', 'Maintenance', 'Under Maintenance', 
+                        'Reserved', 'Blocked', 'Out of Service', 'Temporarily Unavailable'
+                    )),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    maintenance_status TEXT NOT NULL DEFAULT 'Operational',
+                    monthly_rate REAL DEFAULT 0.0,
+                    bed_code TEXT NULL,
+                    bed_category TEXT DEFAULT 'Standard' CHECK(bed_category IN ('Standard', 'Bunk_Lower', 'Bunk_Upper', 'Single_Cot', 'Orthopedic', 'Special_Access')),
+                    bed_condition TEXT DEFAULT 'Good' CHECK(bed_condition IN ('Excellent', 'Good', 'Fair', 'Poor', 'Damaged', 'Under_Repair')),
+                    UNIQUE(room_id, bed_number)
+                );
+            """)
+
+            cursor.execute("""
+                INSERT INTO beds_v2 (
+                    id, room_id, bed_number, status, created_at, updated_at, is_active, 
+                    maintenance_status, monthly_rate, bed_code, bed_category, bed_condition
+                )
+                SELECT 
+                    id, room_id, bed_number, status, created_at, updated_at, is_active, 
+                    maintenance_status, monthly_rate, 'BED-' || id, 'Standard', 'Good'
+                FROM beds;
+            """)
+
+            cursor.execute("DROP TABLE beds;")
+            cursor.execute("ALTER TABLE beds_v2 RENAME TO beds;")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_beds_room ON beds(room_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_beds_status ON beds(status);")
+
+            # Recreate partial unique index on room_allocations
+            cursor.execute("DROP INDEX IF EXISTS uq_active_bed_allocation;")
+            cursor.execute("""
+                CREATE UNIQUE INDEX uq_active_bed_allocation 
+                ON room_allocations(bed_id) 
+                WHERE allocation_status = 'Active';
+            """)
+
+            # 3. Create infrastructure_categories
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS infrastructure_categories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    code TEXT UNIQUE NOT NULL,
+                    name TEXT NOT NULL,
+                    description TEXT NULL,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            categories = [
+                ("HOSTEL", "Hostel Facilities", "Student residential accommodations and dormitories"),
+                ("ACADEMIC", "Academic Buildings", "Lecture halls, classrooms, laboratories, and departmental offices"),
+                ("ADMIN", "Administrative Buildings", "Central administration, registrar, and dean offices"),
+                ("DINING", "Dining Facilities", "Central mess halls, cafeterias, and food courts"),
+                ("MEDICAL", "Medical Facilities", "Campus health center, infirmary, and pharmacy"),
+                ("SPORTS", "Sports Facilities", "Gymnasiums, indoor sports complex, and sports arenas"),
+                ("RECREATION", "Recreation Facilities", "Student activity center, music club, and hobby rooms"),
+                ("UTILITY", "Utility Buildings", "Power substations, water treatment plants, and maintenance depots"),
+                ("COMMON_AREA", "Common Areas", "Study gazebos, courtyards, and open-air amphitheatres"),
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO infrastructure_categories (code, name, description)
+                VALUES (?, ?, ?);
+            """, categories)
+
+            # 4. Create facility_blocks
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS facility_blocks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    block_reference TEXT UNIQUE NOT NULL,
+                    entity_type TEXT NOT NULL CHECK(entity_type IN ('hostel', 'building', 'floor', 'room', 'bed')),
+                    entity_id INTEGER NOT NULL,
+                    reason TEXT NOT NULL,
+                    block_type TEXT NOT NULL DEFAULT 'Maintenance' CHECK(block_type IN ('Maintenance', 'Damage', 'Renovation', 'Disciplinary', 'Pest_Control', 'Administrative_Hold', 'Safety_Hazard')),
+                    effective_date TEXT NOT NULL,
+                    expected_restoration_date TEXT NULL,
+                    actual_restoration_date TEXT NULL,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Resolved', 'Cancelled')),
+                    blocked_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    unblocked_by_user_id INTEGER NULL REFERENCES users(id),
+                    unblock_remarks TEXT NULL,
+                    has_active_allocations_impact INTEGER NOT NULL DEFAULT 0,
+                    affected_students_count INTEGER NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_fac_blocks_entity ON facility_blocks(entity_type, entity_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_fac_blocks_status ON facility_blocks(status);")
+
+            # 5. Create facility_operational_status_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS facility_operational_status_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    entity_type TEXT NOT NULL CHECK(entity_type IN ('institution', 'campus', 'hostel', 'building', 'floor', 'room', 'bed')),
+                    entity_id INTEGER NOT NULL,
+                    previous_status TEXT NULL,
+                    new_status TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    remarks TEXT NULL,
+                    changed_by_user_id INTEGER NULL REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_fac_status_hist ON facility_operational_status_history(entity_type, entity_id);")
+
+            # 6. Create infrastructure_inspections
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS infrastructure_inspections (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    inspection_code TEXT UNIQUE NOT NULL,
+                    entity_type TEXT NOT NULL CHECK(entity_type IN ('hostel', 'building', 'floor', 'room', 'bed', 'common_area')),
+                    entity_id INTEGER NOT NULL,
+                    inspection_date TEXT NOT NULL,
+                    inspector_user_id INTEGER NOT NULL REFERENCES users(id),
+                    condition_rating TEXT NOT NULL CHECK(condition_rating IN ('Excellent', 'Good', 'Fair', 'Poor', 'Critical', 'Not Inspected')),
+                    risk_level TEXT NOT NULL DEFAULT 'Low' CHECK(risk_level IN ('Low', 'Medium', 'High', 'Critical')),
+                    cleanliness_score INTEGER NULL CHECK(cleanliness_score BETWEEN 1 AND 5),
+                    safety_compliance_score INTEGER NULL CHECK(safety_compliance_score BETWEEN 1 AND 5),
+                    findings TEXT NULL,
+                    defects_identified TEXT NULL,
+                    recommended_action TEXT NULL,
+                    checklist_json TEXT DEFAULT '[]',
+                    evidence_urls_json TEXT DEFAULT '[]',
+                    maintenance_task_id INTEGER NULL REFERENCES maintenance_tasks(id),
+                    next_inspection_date TEXT NULL,
+                    status TEXT NOT NULL DEFAULT 'Completed' CHECK(status IN ('Scheduled', 'In_Progress', 'Completed', 'Follow_Up_Required', 'Closed')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_infra_insp_entity ON infrastructure_inspections(entity_type, entity_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_infra_insp_status ON infrastructure_inspections(status);")
+
+            # 7. Create room_amenities_inventory
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS room_amenities_inventory (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+                    item_code TEXT NOT NULL,
+                    item_name TEXT NOT NULL,
+                    category TEXT NOT NULL CHECK(category IN ('Furniture', 'Bedding', 'Electrical', 'Fixtures', 'HVAC', 'Safety', 'Networking', 'Plumbing')),
+                    quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity >= 1),
+                    condition_rating TEXT NOT NULL DEFAULT 'Good' CHECK(condition_rating IN ('Excellent', 'Good', 'Fair', 'Poor', 'Damaged', 'Missing')),
+                    installation_date TEXT NULL,
+                    responsible_department TEXT DEFAULT 'Maintenance',
+                    asset_tag TEXT NULL,
+                    maintenance_status TEXT DEFAULT 'Operational',
+                    notes TEXT NULL,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(room_id, item_code)
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_room_amenities_room ON room_amenities_inventory(room_id);")
+
+            # Seed baseline room amenities for rooms
+            cursor.execute("""
+                INSERT OR IGNORE INTO room_amenities_inventory (room_id, item_code, item_name, category, quantity, condition_rating, installation_date, asset_tag)
+                SELECT id, 'AMN-BED-01', 'Single Steel Cot Frame', 'Furniture', 1, 'Good', '2026-07-01', 'AST-BED-' || id FROM rooms;
+            """)
+            cursor.execute("""
+                INSERT OR IGNORE INTO room_amenities_inventory (room_id, item_code, item_name, category, quantity, condition_rating, installation_date, asset_tag)
+                SELECT id, 'AMN-MAT-01', 'Coir Orthopedic Mattress', 'Bedding', 1, 'Good', '2026-07-01', 'AST-MAT-' || id FROM rooms;
+            """)
+            cursor.execute("""
+                INSERT OR IGNORE INTO room_amenities_inventory (room_id, item_code, item_name, category, quantity, condition_rating, installation_date, asset_tag)
+                SELECT id, 'AMN-TAB-01', 'Engineered Wood Study Desk', 'Furniture', 1, 'Good', '2026-07-01', 'AST-TAB-' || id FROM rooms;
+            """)
+            cursor.execute("""
+                INSERT OR IGNORE INTO room_amenities_inventory (room_id, item_code, item_name, category, quantity, condition_rating, installation_date, asset_tag)
+                SELECT id, 'AMN-FAN-01', 'Ceiling Fan 1200mm 5-Speed', 'Electrical', 1, 'Good', '2026-07-01', 'AST-FAN-' || id FROM rooms;
+            """)
+            cursor.execute("""
+                INSERT OR IGNORE INTO room_amenities_inventory (room_id, item_code, item_name, category, quantity, condition_rating, installation_date, asset_tag)
+                SELECT id, 'AMN-LGT-01', 'LED Batten 20W DayWhite', 'Electrical', 2, 'Good', '2026-07-01', 'AST-LGT-' || id FROM rooms;
+            """)
+
+            # Verify foreign key integrity
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 038 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "038_m31_advanced_infrastructure_facility_management", "M3.1 Advanced Room, Bed, Infrastructure & Facility Management", commit=False)
+            applied_now.append("038_m31_advanced_infrastructure_facility_management")
+            logger.info("Migration 038_m31_advanced_infrastructure_facility_management applied successfully.")
+
 
         conn.commit()
         conn.execute("PRAGMA foreign_keys = ON;")

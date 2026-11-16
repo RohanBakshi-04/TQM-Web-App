@@ -6536,6 +6536,49 @@ selectPreset(preset) {
         infraSelectedHostelId: '',
         infraSearchQuery: '',
 
+        // Phase 08 Advanced Facility Management State
+        infraCategoriesList: [],
+        infraFacilityBlocksList: [],
+        infraInspectionsList: [],
+        infraAmenitiesList: [],
+        infraSelectedRoomForAmenities: null,
+        infraAnalyticsOverview: null,
+        infraBlockModalOpen: false,
+        infraBlockForm: {
+            entity_type: 'room',
+            entity_id: null,
+            reason: '',
+            block_type: 'Maintenance',
+            effective_date: new Date().toISOString().split('T')[0],
+            expected_restoration_date: ''
+        },
+        infraInspectionModalOpen: false,
+        infraInspectionForm: {
+            entity_type: 'room',
+            entity_id: null,
+            inspection_date: new Date().toISOString().split('T')[0],
+            condition_rating: 'Good',
+            risk_level: 'Low',
+            cleanliness_score: 5,
+            safety_compliance_score: 5,
+            findings: '',
+            defects_identified: '',
+            recommended_action: ''
+        },
+        infraAmenityModalOpen: false,
+        infraAmenityForm: {
+            room_id: null,
+            item_code: '',
+            item_name: '',
+            category: 'Furniture',
+            quantity: 1,
+            condition_rating: 'Good',
+            responsible_department: 'Maintenance',
+            asset_tag: '',
+            maintenance_status: 'Operational',
+            notes: ''
+        },
+
         // Modals state
         infraCampusModalOpen: false,
         infraCampusForm: {
@@ -6896,6 +6939,120 @@ selectPreset(preset) {
                 this.showToast(`Exported ${entityType} successfully!`, "success");
             } catch (err) {
                 this.showToast(`Export failed: ${err.message}`, "error");
+            }
+        },
+
+        async loadInfraPhase08Data() {
+            try {
+                const [cats, blocks, insp, analytics] = await Promise.all([
+                    window.API.getInfrastructureCategories().catch(() => []),
+                    window.API.getFacilityBlocks().catch(() => []),
+                    window.API.getInfrastructureInspections().catch(() => []),
+                    window.API.getInfrastructureAnalyticsOverview().catch(() => null)
+                ]);
+                this.infraCategoriesList = cats || [];
+                this.infraFacilityBlocksList = blocks || [];
+                this.infraInspectionsList = insp || [];
+                this.infraAnalyticsOverview = analytics || null;
+            } catch (err) {
+                console.error("Error loading Phase 08 infrastructure data:", err);
+            }
+        },
+
+        async handleCreateFacilityBlock() {
+            try {
+                await window.API.createFacilityBlock(this.infraBlockForm);
+                this.showToast("Facility blocked successfully.", "success");
+                this.infraBlockModalOpen = false;
+                await this.loadInfraPhase08Data();
+                await this.loadInfrastructureData();
+            } catch (err) {
+                this.showToast(`Block error: ${err.message}`, "error");
+            }
+        },
+
+        async handleResolveFacilityBlock(blockId) {
+            try {
+                await window.API.resolveFacilityBlock(blockId, { unblock_remarks: "Resolved by administrator." });
+                this.showToast("Facility block resolved and status restored.", "success");
+                await this.loadInfraPhase08Data();
+                await this.loadInfrastructureData();
+            } catch (err) {
+                this.showToast(`Resolve error: ${err.message}`, "error");
+            }
+        },
+
+        async handleRecordInspection() {
+            try {
+                await window.API.recordInfrastructureInspection(this.infraInspectionForm);
+                this.showToast("Inspection recorded successfully.", "success");
+                this.infraInspectionModalOpen = false;
+                await this.loadInfraPhase08Data();
+            } catch (err) {
+                this.showToast(`Inspection error: ${err.message}`, "error");
+            }
+        },
+
+        async handleLoadRoomAmenities(roomId) {
+            try {
+                this.infraSelectedRoomForAmenities = roomId;
+                this.infraAmenitiesList = await window.API.getRoomAmenities(roomId);
+            } catch (err) {
+                this.showToast(`Amenities error: ${err.message}`, "error");
+            }
+        },
+
+        async handleAddRoomAmenity() {
+            try {
+                await window.API.addRoomAmenity(this.infraAmenityForm.room_id, this.infraAmenityForm);
+                this.showToast("Room amenity item added.", "success");
+                this.infraAmenityModalOpen = false;
+                if (this.infraSelectedRoomForAmenities) {
+                    await this.handleLoadRoomAmenities(this.infraSelectedRoomForAmenities);
+                }
+            } catch (err) {
+                this.showToast(`Add amenity error: ${err.message}`, "error");
+            }
+        },
+
+        async handleDeleteRoomAmenity(amenityId) {
+            try {
+                await window.API.deleteRoomAmenity(amenityId);
+                this.showToast("Amenity item removed.", "success");
+                if (this.infraSelectedRoomForAmenities) {
+                    await this.handleLoadRoomAmenities(this.infraSelectedRoomForAmenities);
+                }
+            } catch (err) {
+                this.showToast(`Delete amenity error: ${err.message}`, "error");
+            }
+        },
+
+        async handleDownloadInfraReport(reportType, format = "csv") {
+            try {
+                if (format === "csv") {
+                    const csv = await window.API.getInfrastructureReport(reportType, "csv");
+                    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement("a");
+                    link.setAttribute("href", url);
+                    link.setAttribute("download", `${reportType}_report.csv`);
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                } else {
+                    const data = await window.API.getInfrastructureReport(reportType, "json");
+                    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement("a");
+                    link.setAttribute("href", url);
+                    link.setAttribute("download", `${reportType}_report.json`);
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                }
+                this.showToast(`Report ${reportType} downloaded.`, "success");
+            } catch (err) {
+                this.showToast(`Report error: ${err.message}`, "error");
             }
         },
 

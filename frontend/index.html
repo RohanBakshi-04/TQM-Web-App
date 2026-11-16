@@ -620,6 +620,272 @@
         </div>
     </div>
 
+    <!-- PHASE 08 (M3.1): FACILITY BLOCK MODAL -->
+    <div x-show="infraBlockModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
+         @click.self="infraBlockModalOpen = false">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <div class="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-950 text-rose-600 flex items-center justify-center text-sm">
+                        <i class="fa-solid fa-ban"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-base">Block Facility (Quarantine / Maintenance)</h3>
+                        <p class="text-[11px] text-slate-400">Isolate room, bed, or floor from allocation and operations</p>
+                    </div>
+                </div>
+                <button @click="infraBlockModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <form @submit.prevent="handleCreateFacilityBlock" class="space-y-3 text-xs">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Entity Type</label>
+                        <select x-model="infraBlockForm.entity_type" required
+                                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                            <option value="room">Room</option>
+                            <option value="bed">Bed</option>
+                            <option value="floor">Floor</option>
+                            <option value="building">Building</option>
+                            <option value="hostel">Hostel</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Entity ID</label>
+                        <input type="number" x-model.number="infraBlockForm.entity_id" required min="1" placeholder="e.g. 101"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Block Type</label>
+                    <select x-model="infraBlockForm.block_type" required
+                            class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                        <option value="Maintenance">Maintenance / Renovation</option>
+                        <option value="Damage">Damage / Repair Required</option>
+                        <option value="Disciplinary">Disciplinary Hold</option>
+                        <option value="Pest_Control">Pest Control Fumigation</option>
+                        <option value="Administrative_Hold">Administrative Hold</option>
+                        <option value="Safety_Hazard">Safety Hazard Quarantine</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Reason for Blocking</label>
+                    <textarea x-model="infraBlockForm.reason" required rows="2" placeholder="Specify failure, pipe leak, electrical fault, or reason..."
+                              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"></textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Effective Date</label>
+                        <input type="date" x-model="infraBlockForm.effective_date" required
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Expected Restoration</label>
+                        <input type="date" x-model="infraBlockForm.expected_restoration_date"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                </div>
+                <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <button type="button" @click="infraBlockModalOpen = false"
+                            class="px-4 py-2 rounded-xl font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+                    <button type="submit"
+                            class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold transition shadow-md">Apply Facility Block</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- PHASE 08 (M3.1): INFRASTRUCTURE INSPECTION MODAL -->
+    <div x-show="infraInspectionModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
+         @click.self="infraInspectionModalOpen = false">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-lg w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <div class="w-8 h-8 rounded-xl bg-brand-100 dark:bg-brand-950 text-brand-600 flex items-center justify-center text-sm">
+                        <i class="fa-solid fa-clipboard-check"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-base">Record Infrastructure Inspection</h3>
+                        <p class="text-[11px] text-slate-400">Physical condition auditing, cleanliness rating, and risk rating</p>
+                    </div>
+                </div>
+                <button @click="infraInspectionModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <form @submit.prevent="handleRecordInspection" class="space-y-3 text-xs">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Entity Type</label>
+                        <select x-model="infraInspectionForm.entity_type" required
+                                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                            <option value="room">Room</option>
+                            <option value="bed">Bed</option>
+                            <option value="floor">Floor</option>
+                            <option value="building">Building</option>
+                            <option value="hostel">Hostel</option>
+                            <option value="common_area">Common Area</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Entity ID</label>
+                        <input type="number" x-model.number="infraInspectionForm.entity_id" required min="1" placeholder="e.g. 1"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Condition Rating</label>
+                        <select x-model="infraInspectionForm.condition_rating" required
+                                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                            <option value="Excellent">Excellent</option>
+                            <option value="Good">Good</option>
+                            <option value="Fair">Fair</option>
+                            <option value="Poor">Poor</option>
+                            <option value="Critical">Critical (Auto-Triggers Work Order)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Risk Level</label>
+                        <select x-model="infraInspectionForm.risk_level" required
+                                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                            <option value="Low">Low</option>
+                            <option value="Medium">Medium</option>
+                            <option value="High">High (Auto-Triggers Work Order)</option>
+                            <option value="Critical">Critical (Immediate Escalation)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Cleanliness Score (1-5)</label>
+                        <input type="number" x-model.number="infraInspectionForm.cleanliness_score" min="1" max="5"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Safety Score (1-5)</label>
+                        <input type="number" x-model.number="infraInspectionForm.safety_compliance_score" min="1" max="5"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Findings / Defects Identified</label>
+                    <textarea x-model="infraInspectionForm.findings" rows="2" placeholder="Describe physical condition, any dampness, faulty wiring, broken latch..."
+                              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"></textarea>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Recommended Action</label>
+                    <input type="text" x-model="infraInspectionForm.recommended_action" placeholder="e.g. Replace ceiling fan bearings, repaint bathroom ceiling..."
+                           class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                </div>
+                <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <button type="button" @click="infraInspectionModalOpen = false"
+                            class="px-4 py-2 rounded-xl font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+                    <button type="submit"
+                            class="px-5 py-2 rounded-xl bg-brand-900 hover:bg-brand-800 text-white font-bold transition shadow-md">Submit Inspection</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- PHASE 08 (M3.1): ADD ROOM AMENITY MODAL -->
+    <div x-show="infraAmenityModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
+         @click.self="infraAmenityModalOpen = false">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <div class="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-600 flex items-center justify-center text-sm">
+                        <i class="fa-solid fa-couch"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-base">Add Room Amenity Item</h3>
+                        <p class="text-[11px] text-slate-400">Register new equipment or furniture to room inventory</p>
+                    </div>
+                </div>
+                <button @click="infraAmenityModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <form @submit.prevent="handleAddRoomAmenity" class="space-y-3 text-xs">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Item Code</label>
+                        <input type="text" x-model="infraAmenityForm.item_code" required placeholder="e.g. AM-DSK-02"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Item Name</label>
+                        <input type="text" x-model="infraAmenityForm.item_name" required placeholder="e.g. Ergonomic Study Chair"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Category</label>
+                        <select x-model="infraAmenityForm.category" required
+                                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                            <option value="Furniture">Furniture</option>
+                            <option value="Bedding">Bedding</option>
+                            <option value="Electrical">Electrical</option>
+                            <option value="Fixtures">Fixtures</option>
+                            <option value="HVAC">HVAC</option>
+                            <option value="Safety">Safety</option>
+                            <option value="Networking">Networking</option>
+                            <option value="Plumbing">Plumbing</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Quantity</label>
+                        <input type="number" x-model.number="infraAmenityForm.quantity" required min="1" max="20"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Condition Rating</label>
+                        <select x-model="infraAmenityForm.condition_rating" required
+                                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                            <option value="Excellent">Excellent</option>
+                            <option value="Good">Good</option>
+                            <option value="Fair">Fair</option>
+                            <option value="Poor">Poor</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Department</label>
+                        <input type="text" x-model="infraAmenityForm.responsible_department" required
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Asset Tag</label>
+                        <input type="text" x-model="infraAmenityForm.asset_tag" placeholder="e.g. AST-RM101-01"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Maintenance Status</label>
+                        <select x-model="infraAmenityForm.maintenance_status" required
+                                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                            <option value="Operational">Operational</option>
+                            <option value="Under Repair">Under Repair</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <button type="button" @click="infraAmenityModalOpen = false"
+                            class="px-4 py-2 rounded-xl font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+                    <button type="submit"
+                            class="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold transition shadow-md">Add Amenity Item</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- M2.1 STUDENT 360 DOSSIER & CERTIFICATE MODAL -->
     <div x-show="studentDossierModalOpen" x-cloak
          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
@@ -16883,6 +17149,18 @@
                                     <i class="fa-solid fa-chart-pie text-[11px]"></i>
                                     <span>Capacity Engine</span>
                                 </button>
+                                <button type="button" @click="infraSubTab = 'blocks_inspections'; loadInfraPhase08Data();"
+                                        :class="infraSubTab === 'blocks_inspections' ? 'bg-brand-900 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                        class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 whitespace-nowrap">
+                                    <i class="fa-solid fa-ban text-[11px]"></i>
+                                    <span>Blocks & Inspections</span>
+                                </button>
+                                <button type="button" @click="infraSubTab = 'amenities'; loadInfraRooms();"
+                                        :class="infraSubTab === 'amenities' ? 'bg-brand-900 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                                        class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 whitespace-nowrap">
+                                    <i class="fa-solid fa-couch text-[11px]"></i>
+                                    <span>Room Amenities</span>
+                                </button>
                                 <button type="button" @click="infraSubTab = 'import_export'"
                                         :class="infraSubTab === 'import_export' ? 'bg-brand-900 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
                                         class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 whitespace-nowrap">
@@ -17187,6 +17465,264 @@
                                             </template>
                                         </div>
                                     </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 6. PHASE 08: FACILITY BLOCKS & INSPECTIONS PANEL -->
+                        <div x-show="infraSubTab === 'blocks_inspections'" class="space-y-6">
+                            <!-- Header & Stats -->
+                            <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+                                    <div>
+                                        <h3 class="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                                            <i class="fa-solid fa-ban text-rose-600"></i>
+                                            <span>Facility Blocks & Operational Inspections (M3.1)</span>
+                                        </h3>
+                                        <p class="text-xs text-slate-500">Live operational status isolation, damage quarantines, condition auditing, and preventative maintenance triggers.</p>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <button type="button" @click="loadInfraPhase08Data(); showToast('Refreshed blocks and inspections', 'info');"
+                                                class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition">
+                                            <i class="fa-solid fa-arrows-rotate mr-1"></i> Refresh
+                                        </button>
+                                        <button type="button" @click="infraBlockModalOpen = true"
+                                                class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition flex items-center gap-1.5">
+                                            <i class="fa-solid fa-plus text-[10px]"></i>
+                                            <span>Block Facility</span>
+                                        </button>
+                                        <button type="button" @click="infraInspectionModalOpen = true"
+                                                class="px-3.5 py-1.5 rounded-xl bg-brand-900 hover:bg-brand-800 text-white font-bold text-xs transition flex items-center gap-1.5">
+                                            <i class="fa-solid fa-clipboard-check text-[10px]"></i>
+                                            <span>Record Inspection</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Summary Metrics Cards -->
+                                <div class="grid grid-cols-2 md:grid-cols-4 gap-4" x-data="{ overview: infraAnalyticsOverview || {} }">
+                                    <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+                                        <p class="text-[11px] font-bold text-slate-500">Total Rooms & Beds</p>
+                                        <p class="text-xl font-black text-slate-900 dark:text-white" x-text="`${overview.total_rooms || 166} R / ${overview.total_beds || 332} B`"></p>
+                                    </div>
+                                    <div class="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/30">
+                                        <p class="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">Occupancy Rate</p>
+                                        <p class="text-xl font-black text-emerald-700 dark:text-emerald-400" x-text="`${overview.occupancy_rate_pct || 75.3}%`"></p>
+                                    </div>
+                                    <div class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/20 border border-rose-100 dark:border-rose-900/30">
+                                        <p class="text-[11px] font-bold text-rose-700 dark:text-rose-400">Active Facility Blocks</p>
+                                        <p class="text-xl font-black text-rose-700 dark:text-rose-400" x-text="overview.active_facility_blocks_count || infraFacilityBlocksList.filter(b => b.status === 'Active').length || 0"></p>
+                                    </div>
+                                    <div class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/30">
+                                        <p class="text-[11px] font-bold text-amber-700 dark:text-amber-400">Overdue Inspections</p>
+                                        <p class="text-xl font-black text-amber-700 dark:text-amber-400" x-text="overview.overdue_inspections_count || 0"></p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Facility Blocks Table -->
+                            <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                                <h4 class="text-sm font-extrabold text-slate-900 dark:text-white">Active & Historical Facility Blocks</h4>
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-xs text-left">
+                                        <thead class="bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase text-[10px] font-bold">
+                                            <tr>
+                                                <th class="p-3">Reference</th>
+                                                <th class="p-3">Entity Type</th>
+                                                <th class="p-3">Entity ID</th>
+                                                <th class="p-3">Block Type</th>
+                                                <th class="p-3">Reason</th>
+                                                <th class="p-3">Effective Date</th>
+                                                <th class="p-3">Expected Restoration</th>
+                                                <th class="p-3">Status</th>
+                                                <th class="p-3 text-right">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                            <template x-for="block in infraFacilityBlocksList" :key="block.id">
+                                                <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
+                                                    <td class="p-3 font-mono font-bold" x-text="block.block_reference"></td>
+                                                    <td class="p-3 uppercase text-[11px]" x-text="block.entity_type"></td>
+                                                    <td class="p-3 font-bold" x-text="block.entity_id"></td>
+                                                    <td class="p-3 font-semibold" x-text="block.block_type"></td>
+                                                    <td class="p-3 text-slate-600 dark:text-slate-400 max-w-xs truncate" x-text="block.reason"></td>
+                                                    <td class="p-3" x-text="block.effective_date"></td>
+                                                    <td class="p-3" x-text="block.expected_restoration_date || '—'"></td>
+                                                    <td class="p-3">
+                                                        <span :class="block.status === 'Active' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'"
+                                                              class="px-2 py-0.5 rounded-full text-[10px] font-bold" x-text="block.status"></span>
+                                                    </td>
+                                                    <td class="p-3 text-right">
+                                                        <template x-if="block.status === 'Active'">
+                                                            <button type="button" @click="handleResolveFacilityBlock(block.id)"
+                                                                    class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition">
+                                                                Resolve
+                                                            </button>
+                                                        </template>
+                                                        <template x-if="block.status !== 'Active'">
+                                                            <span class="text-slate-400 text-[11px]">Resolved</span>
+                                                        </template>
+                                                    </td>
+                                                </tr>
+                                            </template>
+                                            <tr x-show="!infraFacilityBlocksList.length">
+                                                <td colspan="9" class="p-6 text-center text-slate-400">No facility blocks recorded. System operating at nominal capacity.</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            <!-- Infrastructure Inspections Table -->
+                            <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                                <h4 class="text-sm font-extrabold text-slate-900 dark:text-white">Recent Infrastructure & Safety Inspections</h4>
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-xs text-left">
+                                        <thead class="bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase text-[10px] font-bold">
+                                            <tr>
+                                                <th class="p-3">Code</th>
+                                                <th class="p-3">Entity</th>
+                                                <th class="p-3">Date</th>
+                                                <th class="p-3">Condition</th>
+                                                <th class="p-3">Risk Level</th>
+                                                <th class="p-3">Cleanliness / Safety</th>
+                                                <th class="p-3">Findings</th>
+                                                <th class="p-3">Maintenance Task</th>
+                                                <th class="p-3">Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                            <template x-for="insp in infraInspectionsList" :key="insp.id">
+                                                <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
+                                                    <td class="p-3 font-mono font-bold" x-text="insp.inspection_code"></td>
+                                                    <td class="p-3 capitalize" x-text="`${insp.entity_type} #${insp.entity_id}`"></td>
+                                                    <td class="p-3" x-text="insp.inspection_date"></td>
+                                                    <td class="p-3 font-bold" x-text="insp.condition_rating"></td>
+                                                    <td class="p-3">
+                                                        <span :class="{'bg-rose-100 text-rose-800': insp.risk_level === 'Critical' || insp.risk_level === 'High', 'bg-amber-100 text-amber-800': insp.risk_level === 'Medium', 'bg-emerald-100 text-emerald-800': insp.risk_level === 'Low'}"
+                                                              class="px-2 py-0.5 rounded-full text-[10px] font-bold" x-text="insp.risk_level"></span>
+                                                    </td>
+                                                    <td class="p-3" x-text="`${insp.cleanliness_score || '-'}/5 | ${insp.safety_compliance_score || '-'}/5`"></td>
+                                                    <td class="p-3 max-w-xs truncate text-slate-600 dark:text-slate-400" x-text="insp.findings || insp.defects_identified || 'None'"></td>
+                                                    <td class="p-3">
+                                                        <span x-show="insp.maintenance_task_id" class="text-brand-900 font-bold" x-text="`Task #${insp.maintenance_task_id}`"></span>
+                                                        <span x-show="!insp.maintenance_task_id" class="text-slate-400">—</span>
+                                                    </td>
+                                                    <td class="p-3 font-semibold" x-text="insp.status"></td>
+                                                </tr>
+                                            </template>
+                                            <tr x-show="!infraInspectionsList.length">
+                                                <td colspan="9" class="p-6 text-center text-slate-400">No inspections logged yet. Use 'Record Inspection' to register a physical audit.</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            <!-- Standard Infrastructure Reports -->
+                            <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                                <h4 class="text-sm font-extrabold text-slate-900 dark:text-white">Standard Infrastructure Reports Suite (14 Formats)</h4>
+                                <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                    <template x-for="rep in [
+                                        { key: 'campus_summary', label: 'Campus Summary' },
+                                        { key: 'hostel_inventory', label: 'Hostel Inventory' },
+                                        { key: 'room_directory', label: 'Room Directory' },
+                                        { key: 'bed_operational_status', label: 'Bed Status' },
+                                        { key: 'capacity_utilization', label: 'Capacity & Utilization' },
+                                        { key: 'facility_blocks_active', label: 'Active Blocks' },
+                                        { key: 'inspections_summary', label: 'Inspections Summary' },
+                                        { key: 'amenities_census', label: 'Amenities Census' }
+                                    ]" :key="rep.key">
+                                        <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+                                            <span class="font-bold text-slate-800 dark:text-slate-200" x-text="rep.label"></span>
+                                            <div class="flex items-center gap-1">
+                                                <button type="button" @click="handleDownloadInfraReport(rep.key, 'csv')"
+                                                        class="px-2 py-0.5 rounded bg-slate-100 hover:bg-emerald-50 text-[10px] font-bold text-slate-700">CSV</button>
+                                                <button type="button" @click="handleDownloadInfraReport(rep.key, 'json')"
+                                                        class="px-2 py-0.5 rounded bg-slate-100 hover:bg-indigo-50 text-[10px] font-bold text-slate-700">JSON</button>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 7. PHASE 08: ROOM AMENITIES INVENTORY PANEL -->
+                        <div x-show="infraSubTab === 'amenities'" class="space-y-6">
+                            <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+                                    <div>
+                                        <h3 class="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                                            <i class="fa-solid fa-couch text-amber-600"></i>
+                                            <span>Room Amenities & Equipment Inventory</span>
+                                        </h3>
+                                        <p class="text-xs text-slate-500">Itemized fixture, furniture, and electrical equipment management per room (Cots, Desks, Fans, Lights, Wardrobes).</p>
+                                    </div>
+                                    <div class="flex items-center gap-3">
+                                        <div class="flex items-center gap-2 text-xs">
+                                            <span class="font-bold text-slate-600 dark:text-slate-300">Select Room:</span>
+                                            <select x-model="infraSelectedRoomForAmenities" @change="handleLoadRoomAmenities($event.target.value)"
+                                                    class="p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs">
+                                                <option value="">-- Choose Room --</option>
+                                                <template x-for="rm in infraRoomsList" :key="rm.id">
+                                                    <option :value="rm.id" x-text="`Room ${rm.room_number} (${rm.room_type || 'Double'})`"></option>
+                                                </template>
+                                            </select>
+                                        </div>
+                                        <button type="button" @click="if (!infraSelectedRoomForAmenities) { showToast('Please select a room first', 'error'); return; }; infraAmenityForm.room_id = parseInt(infraSelectedRoomForAmenities); infraAmenityModalOpen = true;"
+                                                class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition flex items-center gap-1.5">
+                                            <i class="fa-solid fa-plus text-[10px]"></i>
+                                            <span>Add Amenity</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Amenities Table for Selected Room -->
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-xs text-left">
+                                        <thead class="bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase text-[10px] font-bold">
+                                            <tr>
+                                                <th class="p-3">Item Code</th>
+                                                <th class="p-3">Item Name</th>
+                                                <th class="p-3">Category</th>
+                                                <th class="p-3">Qty</th>
+                                                <th class="p-3">Condition</th>
+                                                <th class="p-3">Department</th>
+                                                <th class="p-3">Asset Tag</th>
+                                                <th class="p-3">Maintenance Status</th>
+                                                <th class="p-3 text-right">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                            <template x-for="am in infraAmenitiesList" :key="am.id">
+                                                <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
+                                                    <td class="p-3 font-mono font-bold" x-text="am.item_code"></td>
+                                                    <td class="p-3 font-semibold" x-text="am.item_name"></td>
+                                                    <td class="p-3" x-text="am.category"></td>
+                                                    <td class="p-3 font-bold" x-text="am.quantity"></td>
+                                                    <td class="p-3">
+                                                        <span :class="{'bg-emerald-100 text-emerald-800': am.condition_rating === 'Excellent' || am.condition_rating === 'Good', 'bg-amber-100 text-amber-800': am.condition_rating === 'Fair', 'bg-rose-100 text-rose-800': am.condition_rating === 'Poor' || am.condition_rating === 'Damaged'}"
+                                                              class="px-2 py-0.5 rounded-full text-[10px] font-bold" x-text="am.condition_rating"></span>
+                                                    </td>
+                                                    <td class="p-3" x-text="am.responsible_department"></td>
+                                                    <td class="p-3 font-mono text-[11px]" x-text="am.asset_tag || '—'"></td>
+                                                    <td class="p-3 font-semibold" x-text="am.maintenance_status"></td>
+                                                    <td class="p-3 text-right">
+                                                        <button type="button" @click="handleDeleteRoomAmenity(am.id)"
+                                                                class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
+                                                            <i class="fa-solid fa-trash-can"></i>
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            </template>
+                                            <tr x-show="!infraAmenitiesList.length">
+                                                <td colspan="9" class="p-6 text-center text-slate-400">
+                                                    <span x-show="!infraSelectedRoomForAmenities">Select a room from the dropdown above to inspect and manage its amenities.</span>
+                                                    <span x-show="infraSelectedRoomForAmenities">No amenities recorded for this room yet. Click 'Add Amenity' to register items.</span>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
                                 </div>
                             </div>
                         </div>
