@@ -242,7 +242,9 @@ CREATE TABLE IF NOT EXISTS meal_attendance (
 CREATE TABLE IF NOT EXISTS inventory_categories (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE,
+    code TEXT DEFAULT NULL,
     description TEXT DEFAULT '',
+    is_active INTEGER DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
