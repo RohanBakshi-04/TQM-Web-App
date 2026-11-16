@@ -7590,6 +7590,181 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             applied_now.append("038_m31_advanced_infrastructure_facility_management")
             logger.info("Migration 038_m31_advanced_infrastructure_facility_management applied successfully.")
 
+        # --- MIGRATION 039: M3.2 Room Reservation, Transfer, Inspection & Occupancy Management ---
+        if "039_m32_room_reservation_transfer_occupancy_management" not in applied:
+            logger.info("Applying Migration 039_m32_room_reservation_transfer_occupancy_management...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. Create room_reservations
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS room_reservations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    reservation_code TEXT UNIQUE NOT NULL,
+                    student_id INTEGER NOT NULL REFERENCES students(id),
+                    institution_id INTEGER NULL REFERENCES institutions(id),
+                    campus_id INTEGER NULL REFERENCES campuses(id),
+                    hostel_id INTEGER NOT NULL REFERENCES hostels(id),
+                    building_id INTEGER NULL REFERENCES buildings(id),
+                    floor_id INTEGER NULL REFERENCES floors(id),
+                    room_id INTEGER NOT NULL REFERENCES rooms(id),
+                    bed_id INTEGER NOT NULL REFERENCES beds(id),
+                    reservation_category TEXT NOT NULL CHECK(reservation_category IN (
+                        'New Admission', 'Returning Student', 'Temporary', 'Priority', 'Special Accommodation', 'General'
+                    )),
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NULL,
+                    expiration_date TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN (
+                        'Draft', 'Pending Approval', 'Approved', 'Confirmed', 'Waitlisted', 
+                        'Converted to Allocation', 'Rejected', 'Cancelled', 'Expired'
+                    )),
+                    priority INTEGER NOT NULL DEFAULT 3 CHECK(priority BETWEEN 1 AND 5),
+                    allocation_id INTEGER NULL REFERENCES room_allocations(id),
+                    created_by_user_id INTEGER NULL REFERENCES users(id),
+                    reviewed_by_user_id INTEGER NULL REFERENCES users(id),
+                    reviewed_at TEXT NULL,
+                    review_remarks TEXT NULL,
+                    rejection_reason TEXT NULL,
+                    cancellation_reason TEXT NULL,
+                    notes TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_reservations_bed ON room_reservations(bed_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_reservations_student ON room_reservations(student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_reservations_status ON room_reservations(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_reservations_dates ON room_reservations(start_date, end_date, expiration_date);")
+
+            # 2. Create reservation_status_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS reservation_status_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    reservation_id INTEGER NOT NULL REFERENCES room_reservations(id) ON DELETE CASCADE,
+                    previous_status TEXT NULL,
+                    new_status TEXT NOT NULL,
+                    reason TEXT NULL,
+                    changed_by_user_id INTEGER NULL REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_res_history_res ON reservation_status_history(reservation_id);")
+
+            # 3. Create accommodation_waitlist
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS accommodation_waitlist (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    waitlist_code TEXT UNIQUE NOT NULL,
+                    student_id INTEGER NOT NULL REFERENCES students(id),
+                    institution_id INTEGER NULL REFERENCES institutions(id),
+                    campus_id INTEGER NULL REFERENCES campuses(id),
+                    hostel_id INTEGER NOT NULL REFERENCES hostels(id),
+                    preferred_room_type TEXT NULL,
+                    priority INTEGER NOT NULL DEFAULT 3 CHECK(priority BETWEEN 1 AND 5),
+                    request_date TEXT NOT NULL,
+                    position INTEGER NOT NULL DEFAULT 1,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN (
+                        'Active', 'Offered', 'Allocated', 'Expired', 'Cancelled'
+                    )),
+                    offered_bed_id INTEGER NULL REFERENCES beds(id),
+                    offer_expires_at TEXT NULL,
+                    decision_notes TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_waitlist_hostel ON accommodation_waitlist(hostel_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_waitlist_student ON accommodation_waitlist(student_id);")
+
+            # 4. Enhance room_transfers table with enterprise columns if not present
+            existing_rt_cols = [r[1] for r in cursor.execute("PRAGMA table_info(room_transfers);").fetchall()]
+            if "transfer_code" not in existing_rt_cols:
+                cursor.execute("ALTER TABLE room_transfers ADD COLUMN transfer_code TEXT;")
+            if "transfer_type" not in existing_rt_cols:
+                cursor.execute("ALTER TABLE room_transfers ADD COLUMN transfer_type TEXT DEFAULT 'Room Change';")
+            if "category" not in existing_rt_cols:
+                cursor.execute("ALTER TABLE room_transfers ADD COLUMN category TEXT DEFAULT 'Student Preference';")
+            if "priority" not in existing_rt_cols:
+                cursor.execute("ALTER TABLE room_transfers ADD COLUMN priority INTEGER DEFAULT 3;")
+            if "requested_effective_date" not in existing_rt_cols:
+                cursor.execute("ALTER TABLE room_transfers ADD COLUMN requested_effective_date TEXT;")
+            if "supporting_documents" not in existing_rt_cols:
+                cursor.execute("ALTER TABLE room_transfers ADD COLUMN supporting_documents TEXT;")
+            if "destination_hostel_id" not in existing_rt_cols:
+                cursor.execute("ALTER TABLE room_transfers ADD COLUMN destination_hostel_id INTEGER REFERENCES hostels(id);")
+            if "destination_room_id" not in existing_rt_cols:
+                cursor.execute("ALTER TABLE room_transfers ADD COLUMN destination_room_id INTEGER REFERENCES rooms(id);")
+            if "execution_allocation_id" not in existing_rt_cols:
+                cursor.execute("ALTER TABLE room_transfers ADD COLUMN execution_allocation_id INTEGER REFERENCES room_allocations(id);")
+
+            # 5. Create transfer_approval_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transfer_approval_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    transfer_id INTEGER NOT NULL REFERENCES room_transfers(id) ON DELETE CASCADE,
+                    stage TEXT NOT NULL DEFAULT 'Initial Review',
+                    action TEXT NOT NULL CHECK(action IN ('Submitted', 'Approved', 'Rejected', 'Executed', 'Cancelled')),
+                    reviewed_by_user_id INTEGER NULL REFERENCES users(id),
+                    remarks TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_trf_history_trf ON transfer_approval_history(transfer_id);")
+
+            # 6. Create occupancy_snapshots
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS occupancy_snapshots (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    snapshot_date TEXT NOT NULL,
+                    institution_id INTEGER NULL REFERENCES institutions(id),
+                    campus_id INTEGER NULL REFERENCES campuses(id),
+                    hostel_id INTEGER NULL REFERENCES hostels(id),
+                    total_rooms INTEGER NOT NULL DEFAULT 0,
+                    total_beds INTEGER NOT NULL DEFAULT 0,
+                    operational_beds INTEGER NOT NULL DEFAULT 0,
+                    occupied_beds INTEGER NOT NULL DEFAULT 0,
+                    reserved_beds INTEGER NOT NULL DEFAULT 0,
+                    available_beds INTEGER NOT NULL DEFAULT 0,
+                    blocked_beds INTEGER NOT NULL DEFAULT 0,
+                    under_maintenance_beds INTEGER NOT NULL DEFAULT 0,
+                    occupancy_rate_pct REAL NOT NULL DEFAULT 0.0,
+                    utilization_rate_pct REAL NOT NULL DEFAULT 0.0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_occ_snapshots_date ON occupancy_snapshots(snapshot_date);")
+
+            # 7. Create checkin_confirmations
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS checkin_confirmations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    allocation_id INTEGER NOT NULL REFERENCES room_allocations(id),
+                    student_id INTEGER NOT NULL REFERENCES students(id),
+                    expected_checkin_date TEXT NULL,
+                    actual_checkin_date TEXT NULL,
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Checked In', 'Temporarily Absent', 'Checked Out')),
+                    verified_by_user_id INTEGER NULL REFERENCES users(id),
+                    inspection_id INTEGER NULL REFERENCES infrastructure_inspections(id),
+                    remarks TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_checkin_alloc ON checkin_confirmations(allocation_id);")
+
+            # Verify foreign key integrity
+            violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if violations:
+                violation_summary = [f"table={v[0]}, rowid={v[1]}, target={v[2]}, fkid={v[3]}" for v in violations]
+                err_msg = f"Migration 039 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "039_m32_room_reservation_transfer_occupancy_management", "M3.2 Room Reservation, Transfer, Inspection & Occupancy Management", commit=False)
+            applied_now.append("039_m32_room_reservation_transfer_occupancy_management")
+            logger.info("Migration 039_m32_room_reservation_transfer_occupancy_management applied successfully.")
+
 
         conn.commit()
         conn.execute("PRAGMA foreign_keys = ON;")

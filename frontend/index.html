@@ -620,6 +620,249 @@
         </div>
     </div>
 
+    <!-- PHASE 09 (M3.2): ACCOMMODATION RESERVATION MODAL -->
+    <div x-show="accommodationResModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
+         @click.self="accommodationResModalOpen = false">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <div class="w-8 h-8 rounded-xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 flex items-center justify-center text-sm">
+                        <i class="fa-solid fa-calendar-check"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-base">New Bed Reservation</h3>
+                        <p class="text-[11px] text-slate-400">Reserve accommodation with date overlap protection</p>
+                    </div>
+                </div>
+                <button @click="accommodationResModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <form @submit.prevent="handleCreateAccommodationReservation" class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Student ID / Enrollment</label>
+                    <input type="text" x-model="accommodationResForm.student_id" required placeholder="e.g. 2410301057 or 26HMS002"
+                           class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Hostel ID</label>
+                        <input type="number" x-model.number="accommodationResForm.hostel_id" required min="1"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Room ID</label>
+                        <input type="number" x-model.number="accommodationResForm.room_id" required min="1"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Bed ID</label>
+                        <input type="number" x-model.number="accommodationResForm.bed_id" required min="1"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Category</label>
+                        <select x-model="accommodationResForm.reservation_category" required
+                                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                            <option value="General">General</option>
+                            <option value="New Admission">New Admission</option>
+                            <option value="Returning Student">Returning Student</option>
+                            <option value="Temporary">Temporary</option>
+                            <option value="Priority">Priority</option>
+                            <option value="Special Accommodation">Special Accommodation</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Priority</label>
+                        <select x-model.number="accommodationResForm.priority" required
+                                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                            <option value="1">1 - Urgent / High Priority</option>
+                            <option value="2">2 - High Priority</option>
+                            <option value="3" selected>3 - Standard</option>
+                            <option value="4">4 - Low Priority</option>
+                            <option value="5">5 - Discretionary</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Start Date</label>
+                        <input type="date" x-model="accommodationResForm.start_date" required
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">End Date (Opt)</label>
+                        <input type="date" x-model="accommodationResForm.end_date"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Notes</label>
+                    <textarea x-model="accommodationResForm.notes" rows="2" placeholder="Reservation justification or notes..."
+                              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"></textarea>
+                </div>
+                <div class="flex justify-end space-x-2 pt-2">
+                    <button type="button" @click="accommodationResModalOpen = false"
+                            class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700 shadow-sm transition">
+                        Create Reservation
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- PHASE 09 (M3.2): ACCOMMODATION TRANSFER MODAL -->
+    <div x-show="accommodationTrfModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
+         @click.self="accommodationTrfModalOpen = false">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <div class="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-600 flex items-center justify-center text-sm">
+                        <i class="fa-solid fa-arrow-right-arrow-left"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-base">Request Bed/Room Transfer</h3>
+                        <p class="text-[11px] text-slate-400">Atomic reallocation with zero dual allocation window</p>
+                    </div>
+                </div>
+                <button @click="accommodationTrfModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <form @submit.prevent="handleCreateAccommodationTransfer" class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Student ID / Enrollment</label>
+                    <input type="text" x-model="accommodationTrfForm.student_id" required placeholder="e.g. 2410301057 or 26HMS002"
+                           class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Destination Bed ID</label>
+                    <input type="number" x-model.number="accommodationTrfForm.to_bed_id" required min="1" placeholder="e.g. 205"
+                           class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Transfer Type</label>
+                        <select x-model="accommodationTrfForm.transfer_type" required
+                                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                            <option value="Room Change">Room Change</option>
+                            <option value="Bed Change">Bed Change</option>
+                            <option value="Hostel Transfer">Hostel Transfer</option>
+                            <option value="Building Transfer">Building Transfer</option>
+                            <option value="Campus Transfer">Campus Transfer</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Category</label>
+                        <select x-model="accommodationTrfForm.category" required
+                                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                            <option value="Student Preference">Student Preference</option>
+                            <option value="Medical requirement">Medical Requirement</option>
+                            <option value="Maintenance issue">Maintenance Issue</option>
+                            <option value="Roommate conflict">Roommate Conflict</option>
+                            <option value="Accessibility requirement">Accessibility Requirement</option>
+                            <option value="Administrative decision">Administrative Decision</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Reason for Transfer</label>
+                    <textarea x-model="accommodationTrfForm.reason" required rows="2" placeholder="Specify clinical reason, allergy, floor preference, or justification..."
+                              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"></textarea>
+                </div>
+                <div class="flex justify-end space-x-2 pt-2">
+                    <button type="button" @click="accommodationTrfModalOpen = false"
+                            class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 rounded-xl bg-amber-600 text-white font-semibold hover:bg-amber-700 shadow-sm transition">
+                        Submit Transfer Request
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- PHASE 09 (M3.2): ACCOMMODATION WAITLIST MODAL -->
+    <div x-show="accommodationWtlModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
+         @click.self="accommodationWtlModalOpen = false">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <div class="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-600 flex items-center justify-center text-sm">
+                        <i class="fa-solid fa-list-ol"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-base">Add to Accommodation Waitlist</h3>
+                        <p class="text-[11px] text-slate-400">Queue accommodation request for filled hostels</p>
+                    </div>
+                </div>
+                <button @click="accommodationWtlModalOpen = false" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <form @submit.prevent="handleAddAccommodationWaitlist" class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Student ID / Enrollment</label>
+                    <input type="text" x-model="accommodationWtlForm.student_id" required placeholder="e.g. 2410301057 or 26HMS002"
+                           class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Preferred Hostel ID</label>
+                        <input type="number" x-model.number="accommodationWtlForm.hostel_id" required min="1"
+                               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Preferred Room Type</label>
+                        <select x-model="accommodationWtlForm.preferred_room_type"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                            <option value="Single">Single</option>
+                            <option value="Double" selected>Double</option>
+                            <option value="Triple">Triple</option>
+                            <option value="Dormitory">Dormitory</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Priority</label>
+                    <select x-model.number="accommodationWtlForm.priority" required
+                            class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                        <option value="1">1 - Special Accommodation Priority</option>
+                        <option value="2">2 - High Need / Seniority</option>
+                        <option value="3" selected>3 - Standard FIFO Queue</option>
+                        <option value="4">4 - Low Priority</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Notes</label>
+                    <textarea x-model="accommodationWtlForm.notes" rows="2" placeholder="Specific accommodation notes..."
+                              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"></textarea>
+                </div>
+                <div class="flex justify-end space-x-2 pt-2">
+                    <button type="button" @click="accommodationWtlModalOpen = false"
+                            class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 shadow-sm transition">
+                        Add to Waitlist
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- PHASE 08 (M3.1): FACILITY BLOCK MODAL -->
     <div x-show="infraBlockModalOpen" x-cloak
          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"

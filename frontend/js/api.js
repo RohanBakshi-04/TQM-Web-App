@@ -5519,6 +5519,186 @@ const API = {
         const body = await res.json();
         if (!res.ok) throw new Error(body.detail || "Failed to generate infrastructure report.");
         return body;
+    },
+
+    // --- Phase 09: Accommodation & Reservation Management ---
+    async getAccommodationReservations(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/accommodation/reservations?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load reservations.");
+        return body;
+    },
+
+    async createAccommodationReservation(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/accommodation/reservations`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create reservation.");
+        return body;
+    },
+
+    async reviewAccommodationReservation(reservationId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/accommodation/reservations/${reservationId}/review`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to review reservation.");
+        return body;
+    },
+
+    async cancelAccommodationReservation(reservationId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/accommodation/reservations/${reservationId}/cancel`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to cancel reservation.");
+        return body;
+    },
+
+    async convertAccommodationReservation(reservationId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/accommodation/reservations/${reservationId}/convert`, {
+            method: "POST",
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to convert reservation to allocation.");
+        return body;
+    },
+
+    async validateAccommodationAvailability(bedId, startDate, endDate) {
+        let url = `${this.baseUrl}/api/v1/accommodation/availability/validate?start_date=${encodeURIComponent(startDate)}`;
+        if (bedId) url += `&bed_id=${bedId}`;
+        if (endDate) url += `&end_date=${encodeURIComponent(endDate)}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to validate availability.");
+        return body;
+    },
+
+    async discoverAccommodationVacancies(hostelId = null, roomType = null) {
+        let url = `${this.baseUrl}/api/v1/accommodation/vacancies?`;
+        if (hostelId) url += `hostel_id=${hostelId}&`;
+        if (roomType) url += `room_type=${encodeURIComponent(roomType)}`;
+        const res = await this.request(url, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to discover vacancies.");
+        return body;
+    },
+
+    async getAccommodationTransfers(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/accommodation/transfers?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load accommodation transfers.");
+        return body;
+    },
+
+    async createAccommodationTransfer(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/accommodation/transfers`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to submit transfer request.");
+        return body;
+    },
+
+    async reviewAccommodationTransfer(transferId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/accommodation/transfers/${transferId}/review`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to review transfer request.");
+        return body;
+    },
+
+    async executeAccommodationTransfer(transferId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/accommodation/transfers/${transferId}/execute`, {
+            method: "POST",
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to execute transfer.");
+        return body;
+    },
+
+    async getAccommodationOccupancyOverview() {
+        const res = await this.request(`${this.baseUrl}/api/v1/accommodation/occupancy/overview`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load occupancy overview.");
+        return body;
+    },
+
+    async getAccommodationRoommates(roomId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/accommodation/occupancy/roommates/${roomId}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load roommate directory.");
+        return body;
+    },
+
+    async getAccommodationWaitlist(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/accommodation/waitlist?${q}`, {
+            headers: this.getHeaders()
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to load waitlist.");
+        return body;
+    },
+
+    async addAccommodationWaitlist(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/accommodation/waitlist`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to add waitlist entry.");
+        return body;
+    },
+
+    async confirmAccommodationCheckin(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/accommodation/checkin`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to confirm check-in.");
+        return body;
+    },
+
+    async getAccommodationReport(reportType, format = "json") {
+        const res = await this.request(`${this.baseUrl}/api/v1/accommodation/reports/${reportType}?format=${format}`, {
+            headers: this.getHeaders()
+        });
+        if (format.toLowerCase() === "csv") {
+            const csvText = await res.text();
+            if (!res.ok) throw new Error("Failed to generate CSV report.");
+            return csvText;
+        }
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to generate accommodation report.");
+        return body;
     }
 };
 

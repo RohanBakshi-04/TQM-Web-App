@@ -6579,6 +6579,47 @@ selectPreset(preset) {
             notes: ''
         },
 
+        // --- Phase 09: Accommodation & Reservation Management State ---
+        accommodationReservationsList: [],
+        accommodationTransfersList: [],
+        accommodationWaitlist: [],
+        accommodationOccupancyOverview: null,
+        accommodationVacancies: null,
+        accommodationSelectedRoomForRoommates: 1,
+        accommodationRoommatesData: null,
+        accommodationActiveSubTab: 'reservations',
+        accommodationResModalOpen: false,
+        accommodationResForm: {
+            student_id: '',
+            hostel_id: 1,
+            room_id: 1,
+            bed_id: 1,
+            reservation_category: 'General',
+            start_date: new Date().toISOString().split('T')[0],
+            end_date: '',
+            expiration_date: '',
+            priority: 3,
+            notes: ''
+        },
+        accommodationTrfModalOpen: false,
+        accommodationTrfForm: {
+            student_id: '',
+            to_bed_id: 1,
+            transfer_type: 'Room Change',
+            category: 'Student Preference',
+            reason: '',
+            priority: 3,
+            requested_effective_date: new Date().toISOString().split('T')[0]
+        },
+        accommodationWtlModalOpen: false,
+        accommodationWtlForm: {
+            student_id: '',
+            hostel_id: 1,
+            preferred_room_type: 'Double',
+            priority: 3,
+            notes: ''
+        },
+
         // Modals state
         infraCampusModalOpen: false,
         infraCampusForm: {
@@ -7053,6 +7094,153 @@ selectPreset(preset) {
                 this.showToast(`Report ${reportType} downloaded.`, "success");
             } catch (err) {
                 this.showToast(`Report error: ${err.message}`, "error");
+            }
+        },
+
+        // --- Phase 09: Accommodation & Reservation Handlers ---
+        async loadAccommodationData() {
+            try {
+                const [res, trf, wtl, occ, vac] = await Promise.all([
+                    window.API.getAccommodationReservations().catch(() => []),
+                    window.API.getAccommodationTransfers().catch(() => []),
+                    window.API.getAccommodationWaitlist().catch(() => []),
+                    window.API.getAccommodationOccupancyOverview().catch(() => null),
+                    window.API.discoverAccommodationVacancies().catch(() => null)
+                ]);
+                this.accommodationReservationsList = res || [];
+                this.accommodationTransfersList = trf || [];
+                this.accommodationWaitlist = wtl || [];
+                this.accommodationOccupancyOverview = occ || null;
+                this.accommodationVacancies = vac || null;
+            } catch (err) {
+                console.error("Error loading accommodation data:", err);
+            }
+        },
+
+        async handleCreateAccommodationReservation() {
+            try {
+                await window.API.createAccommodationReservation(this.accommodationResForm);
+                this.showToast("Accommodation reservation created successfully.", "success");
+                this.accommodationResModalOpen = false;
+                await this.loadAccommodationData();
+            } catch (err) {
+                this.showToast(`Reservation error: ${err.message}`, "error");
+            }
+        },
+
+        async handleReviewAccommodationReservation(resId, decision) {
+            try {
+                const remarks = prompt(`Enter remarks for ${decision}:`) || `${decision} by administrator`;
+                const payload = { decision, remarks };
+                if (decision === "Reject") payload.rejection_reason = remarks;
+                await window.API.reviewAccommodationReservation(resId, payload);
+                this.showToast(`Reservation marked as ${decision}.`, "success");
+                await this.loadAccommodationData();
+            } catch (err) {
+                this.showToast(`Review error: ${err.message}`, "error");
+            }
+        },
+
+        async handleCancelAccommodationReservation(resId) {
+            try {
+                const reason = prompt("Enter formal reason for reservation cancellation:") || "Cancelled by user request";
+                await window.API.cancelAccommodationReservation(resId, { cancellation_reason: reason });
+                this.showToast("Reservation cancelled.", "success");
+                await this.loadAccommodationData();
+            } catch (err) {
+                this.showToast(`Cancel error: ${err.message}`, "error");
+            }
+        },
+
+        async handleConvertAccommodationReservation(resId) {
+            try {
+                const result = await window.API.convertAccommodationReservation(resId);
+                this.showToast(`Converted to Allocation! Ref: ${result.confirmation_number}`, "success");
+                await this.loadAccommodationData();
+                if (this.loadAllocations) await this.loadAllocations();
+            } catch (err) {
+                this.showToast(`Conversion error: ${err.message}`, "error");
+            }
+        },
+
+        async handleCreateAccommodationTransfer() {
+            try {
+                await window.API.createAccommodationTransfer(this.accommodationTrfForm);
+                this.showToast("Accommodation transfer request submitted.", "success");
+                this.accommodationTrfModalOpen = false;
+                await this.loadAccommodationData();
+            } catch (err) {
+                this.showToast(`Transfer error: ${err.message}`, "error");
+            }
+        },
+
+        async handleReviewAccommodationTransfer(trfId, action) {
+            try {
+                const remarks = prompt(`Enter remarks for transfer ${action}:`) || `${action} by administration`;
+                await window.API.reviewAccommodationTransfer(trfId, { action, remarks });
+                this.showToast(`Transfer request marked as ${action}.`, "success");
+                await this.loadAccommodationData();
+            } catch (err) {
+                this.showToast(`Review error: ${err.message}`, "error");
+            }
+        },
+
+        async handleExecuteAccommodationTransfer(trfId) {
+            try {
+                const result = await window.API.executeAccommodationTransfer(trfId);
+                this.showToast("Transfer executed atomically with zero dual allocations!", "success");
+                await this.loadAccommodationData();
+                if (this.loadAllocations) await this.loadAllocations();
+            } catch (err) {
+                this.showToast(`Execute error: ${err.message}`, "error");
+            }
+        },
+
+        async handleLoadRoommatesSafe(roomId) {
+            try {
+                this.accommodationSelectedRoomForRoommates = roomId;
+                this.accommodationRoommatesData = await window.API.getAccommodationRoommates(roomId);
+            } catch (err) {
+                this.showToast(`Roommates error: ${err.message}`, "error");
+            }
+        },
+
+        async handleAddAccommodationWaitlist() {
+            try {
+                await window.API.addAccommodationWaitlist(this.accommodationWtlForm);
+                this.showToast("Student added to waitlist.", "success");
+                this.accommodationWtlModalOpen = false;
+                await this.loadAccommodationData();
+            } catch (err) {
+                this.showToast(`Waitlist error: ${err.message}`, "error");
+            }
+        },
+
+        async handleDownloadAccommodationReport(reportType, format = "csv") {
+            try {
+                if (format === "csv") {
+                    const csv = await window.API.getAccommodationReport(reportType, "csv");
+                    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement("a");
+                    link.setAttribute("href", url);
+                    link.setAttribute("download", `${reportType}_report.csv`);
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                } else {
+                    const data = await window.API.getAccommodationReport(reportType, "json");
+                    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement("a");
+                    link.setAttribute("href", url);
+                    link.setAttribute("download", `${reportType}_report.json`);
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                }
+            } catch (err) {
+                this.showToast(`Report export error: ${err.message}`, "error");
             }
         },
 
