@@ -4342,23 +4342,6 @@ selectPreset(preset) {
             }
         },
 
-        async loadAttendanceRecords() {
-            try {
-                const filters = {
-                    date: this.attendanceDate,
-                    hostel_id: this.attendanceHostelId || null,
-                    status: this.attendanceFilterStatus !== "all" ? this.attendanceFilterStatus : null,
-                    limit: 50,
-                    offset: 0
-                };
-                const res = await window.API.getAttendanceRecords(filters);
-                this.attendanceRecords = res.records || [];
-                this.attendanceRecordsTotal = res.total || 0;
-            } catch (err) {
-                this.showToast(`Failed to load attendance records: ${err.message}`, "error");
-            }
-        },
-
         openAttendanceCorrectionModal(rec) {
             this.attendanceCorrectionModal = {
                 open: true,
@@ -4388,18 +4371,6 @@ selectPreset(preset) {
                 await this.loadAttendanceSummary();
             } catch (err) {
                 this.showToast(`Correction failed: ${err.message}`, "error");
-            }
-        },
-
-        async loadAttendanceReports() {
-            try {
-                this.attendanceReportData = await window.API.getAttendanceReports(
-                    this.attendanceReportStartDate,
-                    this.attendanceReportEndDate,
-                    this.attendanceHostelId || null
-                );
-            } catch (err) {
-                this.showToast(`Failed to generate attendance report: ${err.message}`, "error");
             }
         },
 

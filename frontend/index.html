@@ -7849,7 +7849,8 @@
                                     class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
                                 <i class="fa-solid fa-list-check mr-1.5"></i>Applications
                             </button>
-                            <button @click="leaveSubTab = 'apply'"
+                            <button x-show="!['super_admin', 'institutional_admin'].includes(activeRoleView)"
+                                    @click="leaveSubTab = 'apply'"
                                     :class="leaveSubTab === 'apply' ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-300 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'"
                                     class="px-3.5 py-1.5 rounded-xl transition whitespace-nowrap">
                                 <i class="fa-solid fa-pen mr-1.5"></i>Apply for Leave
