@@ -5898,6 +5898,301 @@ const API = {
         const body = await res.json();
         if (!res.ok) throw new Error(body.detail || "Failed to generate clearance report.");
         return body;
+    },
+
+    // ==========================================
+    // PHASE 11: ADVANCED FEE BILLING & INVOICING
+    // ==========================================
+
+    async listFeeCategories(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/categories${q ? '?' + q : ''}`, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list fee categories.");
+        return body;
+    },
+
+    async createFeeCategory(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/categories`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create fee category.");
+        return body;
+    },
+
+    async updateFeeCategory(catId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/categories/${catId}`, {
+            method: "PUT",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update fee category.");
+        return body;
+    },
+
+    async listAdvancedFeeStructures(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/structures${q ? '?' + q : ''}`, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list fee structures.");
+        return body;
+    },
+
+    async createAdvancedFeeStructure(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/structures`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create fee structure.");
+        return body;
+    },
+
+    async getAdvancedFeeStructure(fsId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/structures/${fsId}`, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to get fee structure details.");
+        return body;
+    },
+
+    async updateAdvancedFeeStructure(fsId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/structures/${fsId}`, {
+            method: "PUT",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update fee structure.");
+        return body;
+    },
+
+    async assignStudentFee(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/assignments`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to assign student fee.");
+        return body;
+    },
+
+    async bulkAssignStudentFee(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/assignments/bulk`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to bulk assign student fees.");
+        return body;
+    },
+
+    async listStudentFeeAssignments(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/assignments${q ? '?' + q : ''}`, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list student fee assignments.");
+        return body;
+    },
+
+    async createBillingPeriod(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/periods`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create billing period.");
+        return body;
+    },
+
+    async listBillingPeriods(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/periods${q ? '?' + q : ''}`, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list billing periods.");
+        return body;
+    },
+
+    async previewBillingRun(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/runs/preview`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to preview billing run.");
+        return body;
+    },
+
+    async executeBillingRun(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/runs/execute`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to execute billing run.");
+        return body;
+    },
+
+    async createInvoiceInstallments(invoiceId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/invoices/${invoiceId}/installments`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create installment schedule.");
+        return body;
+    },
+
+    async getInvoiceInstallments(invoiceId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/invoices/${invoiceId}/installments`, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to get invoice installments.");
+        return body;
+    },
+
+    async createLateFeeRule(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/late-fees/rules`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to create late fee rule.");
+        return body;
+    },
+
+    async listLateFeeRules() {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/late-fees/rules`, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list late fee rules.");
+        return body;
+    },
+
+    async assessLateFees(payload = {}) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/late-fees/assess`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to assess late fees.");
+        return body;
+    },
+
+    async waiveLateFee(assessmentId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/late-fees/assessments/${assessmentId}/waive`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to waive late fee.");
+        return body;
+    },
+
+    async requestFeeAdjustment(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/adjustments`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to request fee adjustment.");
+        return body;
+    },
+
+    async listFeeAdjustments(params = {}) {
+        const q = new URLSearchParams(params).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/adjustments${q ? '?' + q : ''}`, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to list fee adjustments.");
+        return body;
+    },
+
+    async decideFeeAdjustment(adjId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/adjustments/${adjId}/decision`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to record adjustment decision.");
+        return body;
+    },
+
+    async allocatePayment(payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/allocations`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to allocate payment.");
+        return body;
+    },
+
+    async updateInvoiceStatus(invoiceId, payload) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/invoices/${invoiceId}/status`, {
+            method: "POST",
+            headers: this.getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to update invoice status.");
+        return body;
+    },
+
+    async getStudentFeePortalSummary() {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/portal/summary`, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to get student fee portal summary.");
+        return body;
+    },
+
+    async getStudentFeeStatement(studentId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/portal/statement/${studentId}`, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to get student fee statement.");
+        return body;
+    },
+
+    async checkStudentFinancialClearance(studentId) {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/clearance/check/${studentId}`, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to check financial clearance.");
+        return body;
+    },
+
+    async getFeeBillingDashboardMetrics() {
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/dashboard/metrics`, { headers: this.getHeaders() });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to get fee billing dashboard metrics.");
+        return body;
+    },
+
+    async getFeeBillingReport(reportType, format = "json", params = {}) {
+        const qParams = new URLSearchParams({ format, ...params }).toString();
+        const res = await this.request(`${this.baseUrl}/api/v1/billing/reports/${encodeURIComponent(reportType)}?${qParams}`, {
+            headers: this.getHeaders()
+        });
+        if (format.toLowerCase() === "csv") {
+            const csvText = await res.text();
+            if (!res.ok) throw new Error("Failed to generate CSV report.");
+            return csvText;
+        }
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || "Failed to generate billing report.");
+        return body;
     }
 };
 

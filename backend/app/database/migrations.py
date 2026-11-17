@@ -7949,6 +7949,323 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             applied_now.append("040_m33_checkin_checkout_clearance_nodues_management")
             logger.info("Migration 040_m33_checkin_checkout_clearance_nodues_management applied successfully.")
 
+        # --- Migration 041: Advanced Fee Structure, Billing & Invoice Management ---
+        if "041_m34_fee_structure_billing_invoice_management" not in applied:
+            logger.info("Applying migration 041_m34_fee_structure_billing_invoice_management...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. Augment fee_structures safely
+            fs_cols = [col[1] for col in cursor.execute("PRAGMA table_info(fee_structures)").fetchall()]
+            new_fs_cols = [
+                ("code", "TEXT"),
+                ("institution_id", "INTEGER"),
+                ("campus_id", "INTEGER"),
+                ("programme", "TEXT"),
+                ("student_category", "TEXT"),
+                ("effective_start_date", "DATE"),
+                ("effective_end_date", "DATE"),
+                ("version", "INTEGER DEFAULT 1"),
+                ("approval_status", "TEXT DEFAULT 'Active'"),
+                ("created_by_user_id", "INTEGER")
+            ]
+            for col_name, col_type in new_fs_cols:
+                if col_name not in fs_cols:
+                    cursor.execute(f"ALTER TABLE fee_structures ADD COLUMN {col_name} {col_type};")
+
+            # 2. Augment invoices safely
+            inv_cols = [col[1] for col in cursor.execute("PRAGMA table_info(invoices)").fetchall()]
+            new_inv_cols = [
+                ("institution_id", "INTEGER"),
+                ("campus_id", "INTEGER"),
+                ("programme", "TEXT"),
+                ("academic_year", "TEXT"),
+                ("semester", "TEXT"),
+                ("billing_period_id", "INTEGER"),
+                ("tax_amount_paise", "INTEGER DEFAULT 0"),
+                ("installment_plan_active", "INTEGER DEFAULT 0")
+            ]
+            for col_name, col_type in new_inv_cols:
+                if col_name not in inv_cols:
+                    cursor.execute(f"ALTER TABLE invoices ADD COLUMN {col_name} {col_type};")
+
+            # 3. fee_categories
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS fee_categories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    category_code TEXT UNIQUE NOT NULL,
+                    name TEXT NOT NULL,
+                    category_type TEXT NOT NULL,
+                    description TEXT,
+                    accounting_code TEXT,
+                    institution_id INTEGER,
+                    campus_id INTEGER,
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. fee_structure_versions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS fee_structure_versions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    fee_structure_id INTEGER NOT NULL,
+                    version_number INTEGER NOT NULL,
+                    name TEXT NOT NULL,
+                    total_amount_paise INTEGER NOT NULL,
+                    components_json TEXT NOT NULL,
+                    effective_start_date DATE,
+                    effective_end_date DATE,
+                    created_by_user_id INTEGER,
+                    change_summary TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (fee_structure_id) REFERENCES fee_structures(id) ON DELETE CASCADE
+                );
+            """)
+
+            # 5. fee_components
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS fee_components (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    fee_structure_id INTEGER NOT NULL,
+                    category_id INTEGER,
+                    name TEXT NOT NULL,
+                    amount_paise INTEGER NOT NULL,
+                    currency TEXT DEFAULT 'INR',
+                    billing_frequency TEXT NOT NULL,
+                    is_mandatory INTEGER DEFAULT 1,
+                    is_refundable INTEGER DEFAULT 0,
+                    is_taxable INTEGER DEFAULT 0,
+                    tax_rate_percent REAL DEFAULT 0.0,
+                    late_fee_applicable INTEGER DEFAULT 1,
+                    installment_eligible INTEGER DEFAULT 1,
+                    description TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (fee_structure_id) REFERENCES fee_structures(id) ON DELETE CASCADE,
+                    FOREIGN KEY (category_id) REFERENCES fee_categories(id) ON DELETE SET NULL
+                );
+            """)
+
+            # 6. student_fee_assignments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS student_fee_assignments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    assignment_code TEXT UNIQUE NOT NULL,
+                    student_id INTEGER NOT NULL,
+                    fee_structure_id INTEGER NOT NULL,
+                    academic_year TEXT NOT NULL,
+                    semester TEXT,
+                    billing_period_id INTEGER,
+                    status TEXT DEFAULT 'Active',
+                    assigned_by_user_id INTEGER,
+                    assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE RESTRICT,
+                    FOREIGN KEY (fee_structure_id) REFERENCES fee_structures(id) ON DELETE RESTRICT
+                );
+            """)
+
+            # 7. billing_periods
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS billing_periods (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    period_code TEXT UNIQUE NOT NULL,
+                    name TEXT NOT NULL,
+                    institution_id INTEGER,
+                    campus_id INTEGER,
+                    academic_year TEXT NOT NULL,
+                    cycle_type TEXT NOT NULL,
+                    start_date DATE NOT NULL,
+                    end_date DATE NOT NULL,
+                    invoice_generation_date DATE,
+                    payment_due_date DATE NOT NULL,
+                    status TEXT DEFAULT 'Open',
+                    created_by_user_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 8. billing_runs
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS billing_runs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    run_code TEXT UNIQUE NOT NULL,
+                    billing_period_id INTEGER,
+                    executed_by_user_id INTEGER,
+                    filter_criteria_json TEXT,
+                    total_eligible INTEGER DEFAULT 0,
+                    total_generated INTEGER DEFAULT 0,
+                    total_skipped INTEGER DEFAULT 0,
+                    total_billed_paise INTEGER DEFAULT 0,
+                    status TEXT DEFAULT 'Completed',
+                    execution_log_json TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (billing_period_id) REFERENCES billing_periods(id) ON DELETE SET NULL
+                );
+            """)
+
+            # 9. invoice_installments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS invoice_installments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    installment_reference TEXT UNIQUE NOT NULL,
+                    invoice_id INTEGER NOT NULL,
+                    student_id INTEGER NOT NULL,
+                    installment_number INTEGER NOT NULL,
+                    due_date DATE NOT NULL,
+                    amount_due_paise INTEGER NOT NULL,
+                    amount_paid_paise INTEGER DEFAULT 0,
+                    status TEXT DEFAULT 'Scheduled',
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
+                    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE RESTRICT
+                );
+            """)
+
+            # 10. late_fee_rules
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS late_fee_rules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    rule_name TEXT NOT NULL,
+                    institution_id INTEGER,
+                    calculation_type TEXT NOT NULL,
+                    rate_paise_or_percent REAL NOT NULL,
+                    grace_period_days INTEGER DEFAULT 0,
+                    maximum_cap_paise INTEGER DEFAULT 0,
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. late_fee_assessments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS late_fee_assessments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    assessment_code TEXT UNIQUE NOT NULL,
+                    invoice_id INTEGER NOT NULL,
+                    student_id INTEGER NOT NULL,
+                    assessed_date DATE NOT NULL,
+                    days_overdue INTEGER NOT NULL,
+                    amount_paise INTEGER NOT NULL,
+                    calculation_basis TEXT,
+                    status TEXT DEFAULT 'Applied',
+                    waived_by_user_id INTEGER,
+                    waiver_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
+                    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE RESTRICT
+                );
+            """)
+
+            # 12. fee_adjustments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS fee_adjustments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    adjustment_code TEXT UNIQUE NOT NULL,
+                    invoice_id INTEGER NOT NULL,
+                    student_id INTEGER NOT NULL,
+                    adjustment_type TEXT NOT NULL,
+                    amount_paise INTEGER NOT NULL,
+                    reason TEXT NOT NULL,
+                    supporting_document_ref TEXT,
+                    requested_by_user_id INTEGER NOT NULL,
+                    approved_by_user_id INTEGER,
+                    approval_status TEXT DEFAULT 'Pending',
+                    decision_date TIMESTAMP,
+                    decision_notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
+                    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE RESTRICT
+                );
+            """)
+
+            # 13. payment_allocations
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS payment_allocations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    payment_id INTEGER NOT NULL,
+                    invoice_id INTEGER NOT NULL,
+                    installment_id INTEGER,
+                    allocated_amount_paise INTEGER NOT NULL,
+                    allocation_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    allocated_by_user_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE CASCADE,
+                    FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
+                    FOREIGN KEY (installment_id) REFERENCES invoice_installments(id) ON DELETE SET NULL
+                );
+            """)
+
+            # 14. invoice_status_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS invoice_status_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    invoice_id INTEGER NOT NULL,
+                    previous_status TEXT,
+                    new_status TEXT NOT NULL,
+                    change_reason TEXT,
+                    changed_by_user_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
+                );
+            """)
+
+            # Indices
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_fc_cat_type ON fee_categories(category_type, is_active);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_fsv_fs ON fee_structure_versions(fee_structure_id, version_number);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_fcomp_fs ON fee_components(fee_structure_id, is_mandatory);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sfa_student ON student_fee_assignments(student_id, academic_year, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_bp_cycle ON billing_periods(academic_year, cycle_type, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_brun_period ON billing_runs(billing_period_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_ins_inv ON invoice_installments(invoice_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_ins_student ON invoice_installments(student_id, due_date);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_lfa_inv ON late_fee_assessments(invoice_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_fadj_inv ON fee_adjustments(invoice_id, approval_status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_palloc_inv ON payment_allocations(invoice_id, payment_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_inv_hist ON invoice_status_history(invoice_id);")
+
+            # Seed standard categories if empty
+            cat_count = cursor.execute("SELECT COUNT(*) FROM fee_categories;").fetchone()[0]
+            if cat_count == 0:
+                seed_categories = [
+                    ('FC-ACAD-TUI', 'Tuition Fee', 'Academic', 'Standard semester academic tuition charges', 'ACC-1001'),
+                    ('FC-ACAD-ADM', 'Admission & Registration Fee', 'Academic', 'One-time admission and registration processing fee', 'ACC-1002'),
+                    ('FC-ACAD-EXAM', 'Examination Fee', 'Academic', 'Semester board examination and assessment charges', 'ACC-1003'),
+                    ('FC-ACAD-LAB', 'Laboratory & Computer Facility Fee', 'Academic', 'Specialized laboratory equipment and materials charges', 'ACC-1004'),
+                    ('FC-HOSTEL-ACCOM', 'Hostel Accommodation Charges', 'Hostel', 'Standard room rent and residential utility charges', 'ACC-2001'),
+                    ('FC-HOSTEL-SEC', 'Hostel Caution & Security Deposit', 'Deposit', 'Refundable security deposit against damages', 'ACC-2002'),
+                    ('FC-HOSTEL-MAINT', 'Hostel Maintenance & Amenity Charges', 'Hostel', 'Common area maintenance, security, and amenities', 'ACC-2003'),
+                    ('FC-MESS-MONTH', 'Monthly Mess Dining Fee', 'Mess', 'Standard dining facility meal charges per month', 'ACC-3001'),
+                    ('FC-MESS-SPEC', 'Special Dining Charges', 'Mess', 'Festival banquets, guest coupons, and special diet', 'ACC-3002'),
+                    ('FC-MISC-LATE', 'Late Payment Penalty', 'Penalty', 'Administrative fee for overdue settlement past grace period', 'ACC-4001'),
+                    ('FC-MISC-ID', 'Student Identity & Access Card Fee', 'Other', 'Smart ID card issuance and RFID access pass', 'ACC-4002'),
+                    ('FC-MISC-DAMAGE', 'Asset Damage & Repair Charges', 'Other', 'Recovery of costs for verified facility or room damage', 'ACC-4003')
+                ]
+                for code, name, cat_type, desc, acc in seed_categories:
+                    cursor.execute("""
+                        INSERT OR IGNORE INTO fee_categories (category_code, name, category_type, description, accounting_code, is_active)
+                        VALUES (?, ?, ?, ?, ?, 1);
+                    """, (code, name, cat_type, desc, acc))
+
+            # Foreign key validation
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = [f"Table '{v[0]}' row {v[1]} references missing key in '{v[2]}'" for v in fk_violations[:5]]
+                err_msg = f"Migration 041 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "041_m34_fee_structure_billing_invoice_management", "M3.4 Advanced Fee Structure, Billing & Invoice Management", commit=False)
+            applied_now.append("041_m34_fee_structure_billing_invoice_management")
+            logger.info("Migration 041_m34_fee_structure_billing_invoice_management applied successfully.")
+
 
         conn.commit()
         conn.execute("PRAGMA foreign_keys = ON;")

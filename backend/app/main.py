@@ -51,6 +51,7 @@ from backend.app.routers.rbac import rbac_router
 from backend.app.routers.multi_tenant import tenancy_router
 from backend.app.routers.accommodation import router as accommodation_router
 from backend.app.routers.checkin_checkout import router as checkin_checkout_router
+from backend.app.routers.fee_billing import fee_billing_router
 from backend.app.routers.dashboard import metrics_router, router as dashboard_router
 from backend.app.routers.health import router as health_router
 from backend.app.routers.hostels import building_router, router as hostels_router
@@ -140,6 +141,7 @@ app.include_router(rbac_router)
 app.include_router(tenancy_router)
 app.include_router(accommodation_router)
 app.include_router(checkin_checkout_router)
+app.include_router(fee_billing_router)
 
 
 # Mount static assets if directory exists
