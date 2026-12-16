@@ -1,14 +1,18 @@
 {
+  "id": "/?source=pwa",
   "name": "Hostel Management System - Enterprise Edition",
-  "short_name": "Hostel Management",
-  "description": "Enterprise Hostel Management Platform with defect-proof operations, real-time allocation, and role-based workflows.",
-  "start_url": "/",
+  "short_name": "HostelFlow",
+  "description": "Enterprise Hostel Management Platform with offline attendance, maintenance task execution, digital outpass workflows, and reliable background synchronization.",
+  "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
   "orientation": "any",
   "background_color": "#0f172a",
   "theme_color": "#1e293b",
-  "categories": ["education", "productivity", "management"],
+  "lang": "en-US",
+  "dir": "ltr",
+  "categories": ["education", "productivity", "management", "utilities"],
   "icons": [
     {
       "src": "/static/icons/icon-192.png",
@@ -27,6 +31,36 @@
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Daily Attendance",
+      "short_name": "Attendance",
+      "description": "Capture student morning and evening roll calls offline or online",
+      "url": "/#attendance",
+      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Maintenance Tasks",
+      "short_name": "Work Orders",
+      "description": "View assigned facilities work orders and submit offline notes",
+      "url": "/#maintenance",
+      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Digital Outpass",
+      "short_name": "Outpass",
+      "description": "Draft student outpass requests and verify QR passes",
+      "url": "/#outpass",
+      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Offline Sync Center",
+      "short_name": "Sync Center",
+      "description": "Inspect pending offline queue and trigger manual synchronization",
+      "url": "/#offline-sync",
+      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192" }]
     }
   ]
 }

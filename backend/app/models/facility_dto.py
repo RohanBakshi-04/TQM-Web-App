@@ -45,6 +45,18 @@ class RoomAssetAuditCreateDTO(BaseModel):
     repair_job_created: bool = False
     notes: Optional[str] = ""
 
+class RoomAssetAuditUpdateDTO(BaseModel):
+    room_id: Optional[int] = Field(None, gt=0)
+    audit_date: Optional[str] = Field(None, min_length=10, max_length=10)
+    fan_condition: Optional[str] = Field(None, pattern="^(Good|Faulty|Missing)$")
+    lights_condition: Optional[str] = Field(None, pattern="^(Good|Faulty|Missing)$")
+    switches_condition: Optional[str] = Field(None, pattern="^(Good|Faulty|Damaged)$")
+    furniture_condition: Optional[str] = Field(None, pattern="^(Good|Minor_Wear|Damaged|Broken)$")
+    plumbing_condition: Optional[str] = Field(None, pattern="^(Good|Leaking|Clogged|Damaged)$")
+    overall_rating: Optional[str] = Field(None, pattern="^(Excellent|Good|Requires_Maintenance|Critical_Damage)$")
+    repair_job_created: Optional[bool] = None
+    notes: Optional[str] = Field(None, max_length=1000)
+
 class RoomAssetAuditResponseDTO(BaseModel):
     id: int
     audit_code: str
@@ -62,6 +74,9 @@ class RoomAssetAuditResponseDTO(BaseModel):
     overall_rating: str
     repair_job_created: int
     notes: Optional[str] = ""
+    updated_by: Optional[int] = None
+    updated_by_name: Optional[str] = None
+    updated_at: Optional[str] = None
     created_at: str
 
 class SparePartCreateDTO(BaseModel):

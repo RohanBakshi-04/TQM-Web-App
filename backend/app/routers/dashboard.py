@@ -25,7 +25,7 @@ async def get_executive_overview(
     hostel_id: Optional[int] = Query(None, description="Facility ID filter"),
     department: Optional[str] = Query(None, description="Department code or name filter"),
     bypass_cache: bool = Query(False, description="Bypass in-memory Q05 cache and recompute"),
-    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "it_admin", "auditor"))
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "institutional_admin", "it_admin", "auditor"))
 ) -> Response:
     """SA-01 Super Admin Executive Overview Telemetry with Q05 sub-10ms response guarantee."""
     # Enforce hostel scoping for non-global administrative roles
@@ -76,6 +76,29 @@ async def get_executive_overview(
         cache_service.set(json_cache_key, json_bytes, ttl=300.0, tags=exec_tags)
 
     return Response(content=json_bytes, media_type="application/json")
+
+
+@router.get("/institution-detail/{metric_type}", response_model=None)
+def get_institution_detail(
+    metric_type: str,
+    campus_id: Optional[int] = Query(None),
+    hostel_id: Optional[int] = Query(None),
+    building_id: Optional[int] = Query(None),
+    floor_id: Optional[int] = Query(None),
+    room_id: Optional[int] = Query(None),
+    current_user: Dict[str, Any] = Depends(require_roles("super_admin", "hostel_admin", "institutional_admin", "it_admin", "auditor"))
+) -> Dict[str, Any]:
+    """Return real SQLite drill-down records for Super Admin institutional cards."""
+    with get_db_connection() as conn:
+        return DashboardService.get_institution_detail(
+            conn=conn,
+            metric_type=metric_type,
+            campus_id=campus_id,
+            hostel_id=hostel_id,
+            building_id=building_id,
+            floor_id=floor_id,
+            room_id=room_id,
+        )
 
 
 @router.get("/stats", response_model=None)

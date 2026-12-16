@@ -5,7 +5,7 @@ Course: BBAT104 - Fundamentals of Total Quality Management (TQM)
 Quality Goal: Q05 - Fast Response Time (< 10ms) & Zero-Defect Gate Access Control
 """
 
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
 from pydantic import BaseModel, Field
 
 
@@ -81,10 +81,10 @@ class SecurityIncidentResponse(BaseModel):
 
 class NightPatrolLogCreate(BaseModel):
     patrol_date: str = Field(..., description="YYYY-MM-DD")
-    shift: str = Field(..., description="Night_1, Night_2, Day_Patrol")
+    shift: Literal["Night_1", "Night_2", "Day_Patrol"] = Field(..., description="Night_1, Night_2, Day_Patrol")
     route_name: str = Field(..., min_length=2, max_length=100)
     checkpoint_name: str = Field(..., min_length=2, max_length=100)
-    status: str = Field("Normal", description="Normal, Incident_Observed, Secured_Tampered")
+    status: Literal["Normal", "Incident_Observed", "Secured_Tampered"] = Field("Normal", description="Normal, Incident_Observed, Secured_Tampered")
     observations: Optional[str] = Field("", max_length=500)
 
 
@@ -121,7 +121,9 @@ class VisitorBlacklistResponse(BaseModel):
 
 
 class EmergencySOSCreate(BaseModel):
-    alarm_type: str = Field(..., description="Medical_Emergency, Fire_Smoke, Security_Threat, Violence_Assault, Natural_Disaster, Other")
+    alarm_type: Literal["Medical_Emergency", "Fire_Smoke", "Security_Threat", "Violence_Assault", "Natural_Disaster", "Other"] = Field(
+        ..., description="Medical_Emergency, Fire_Smoke, Security_Threat, Violence_Assault, Natural_Disaster, Other"
+    )
     location_hostel_id: Optional[int] = Field(None, gt=0)
     specific_location: str = Field(..., min_length=2, max_length=200)
     details: Optional[str] = Field("", max_length=500)
@@ -150,8 +152,8 @@ class EmergencySOSResponse(BaseModel):
 class EmergencyBroadcastCreate(BaseModel):
     title: str = Field(..., min_length=3, max_length=200)
     message: str = Field(..., min_length=5)
-    severity: str = Field("Urgent", description="Advisory, Urgent, Critical")
-    target_scope: str = Field("Campus_Wide", description="Campus_Wide, Hostel_Specific")
+    severity: Literal["Advisory", "Urgent", "Critical"] = Field("Urgent", description="Advisory, Urgent, Critical")
+    target_scope: Literal["Campus_Wide", "Hostel_Specific"] = Field("Campus_Wide", description="Campus_Wide, Hostel_Specific")
     target_hostel_id: Optional[int] = Field(None, gt=0)
     broadcast_channels: str = Field("In-App,Web-Push", max_length=100)
     expires_at: Optional[str] = None
@@ -165,9 +167,16 @@ class EmergencyBroadcastResponse(BaseModel):
     severity: str
     target_scope: str
     target_hostel_id: Optional[int] = None
+    target_hostel_name: Optional[str] = None
     broadcast_channels: str
     issued_by_user_id: int
     is_active: bool
+    recipient_count: int = 0
+    queued_count: int = 0
+    sent_count: int = 0
+    delivered_count: int = 0
+    failed_count: int = 0
+    delivery_status: str = "Delivered"
     issued_at: str
     expires_at: Optional[str] = None
     created_at: str

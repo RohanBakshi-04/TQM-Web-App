@@ -50,7 +50,7 @@ from backend.app.services.auth_dependencies import (
 router = APIRouter(prefix="/api/v1/admissions", tags=["Admissions Management"])
 
 
-def get_optional_current_user(
+async def get_optional_current_user(
     request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)
 ) -> Optional[Dict[str, Any]]:
@@ -58,7 +58,7 @@ def get_optional_current_user(
     if not credentials and "access_token" not in request.cookies:
         return None
     try:
-        return get_current_user(request=request, credentials=credentials)
+        return await get_current_user(request=request, credentials=credentials)
     except Exception:
         return None
 

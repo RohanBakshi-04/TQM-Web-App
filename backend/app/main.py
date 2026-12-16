@@ -27,6 +27,10 @@ from backend.app.routers.complaints import router as complaints_router
 from backend.app.routers.attendance import router as attendance_router
 from backend.app.routers.leave import router as leave_router, outpass_router
 from backend.app.routers.visitors import router as visitors_router
+from backend.app.routers.movement import router as movement_router
+from backend.app.routers.security_devices import router as security_devices_router
+from backend.app.routers.security_investigations import router as security_investigations_router
+from backend.app.routers.emergency import router as emergency_router
 from backend.app.routers.fees import fees_router
 from backend.app.routers.mess import mess_router
 from backend.app.routers.inventory import inventory_router
@@ -46,12 +50,52 @@ from backend.app.routers.security import router as security_router
 from backend.app.routers.medical import router as medical_router
 from backend.app.routers.facility import router as facility_router
 from backend.app.routers.workflow import router as workflow_router
+from backend.app.routers.tasks import router as tasks_router
+from backend.app.routers.events import router as events_router
+from backend.app.routers.tqm import router as tqm_router
+from backend.app.routers.compliance import router as compliance_router
+from backend.app.routers.analytics import router as analytics_router
+from backend.app.routers.reporting import router as reporting_router
+from backend.app.routers.audit_governance import audit_router, governance_router as data_governance_router
+from backend.app.routers.mfa_session import router as mfa_session_router
+from backend.app.routers.app_security import router as app_security_router
+from backend.app.routers.data_privacy import router as data_privacy_router
+from backend.app.routers.backup import router as backup_router
+from backend.app.routers.database_optimization import router as database_optimization_router
+from backend.app.routers.api_management import router as api_management_router
+from backend.app.routers.background_jobs import router as background_jobs_router
+from backend.app.routers.pwa_sync import router as pwa_sync_router
+from backend.app.routers.observability import router as observability_router
+from backend.app.routers.deployments import router as deployments_router
+from backend.app.services.app_security_service import (
+    SecurityHeadersMiddleware,
+    RequestSizeLimiterMiddleware,
+    RateLimiterMiddleware
+)
 from backend.app.routers.master_data import router as master_data_router
 from backend.app.routers.rbac import rbac_router
 from backend.app.routers.multi_tenant import tenancy_router
 from backend.app.routers.accommodation import router as accommodation_router
 from backend.app.routers.checkin_checkout import router as checkin_checkout_router
 from backend.app.routers.fee_billing import fee_billing_router
+from backend.app.routers.payment_gateway import payment_gateway_router
+from backend.app.routers.financial_assistance import financial_assistance_router
+from backend.app.routers.accounting import router as accounting_router
+from backend.app.routers.budget_expense import router as budget_expense_router
+from backend.app.routers.hr import router as hr_router
+from backend.app.routers.workforce import router as workforce_router
+from backend.app.routers.payroll import router as payroll_router
+from backend.app.routers.procurement import router as procurement_router
+from backend.app.routers.assets import assets_router
+from backend.app.routers.maintenance_management import router as maintenance_management_router
+from backend.app.routers.housekeeping import router as housekeeping_router
+from backend.app.routers.laundry import router as laundry_router
+from backend.app.routers.utilities import router as utilities_router
+from backend.app.routers.transport import router as transport_router
+from backend.app.routers.portal import router as portal_router
+from backend.app.routers.sports import router as sports_router
+from backend.app.routers.documents import documents_router, certificates_router
+from backend.app.routers.lost_found import router as lost_found_router
 from backend.app.routers.dashboard import metrics_router, router as dashboard_router
 from backend.app.routers.health import router as health_router
 from backend.app.routers.hostels import building_router, router as hostels_router
@@ -68,7 +112,10 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# CORS Middleware
+# CORS & Security Middlewares
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RequestSizeLimiterMiddleware)
+app.add_middleware(RateLimiterMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -82,20 +129,54 @@ from fastapi.responses import JSONResponse
 
 @app.middleware("http")
 async def add_latency_header(request: Request, call_next):
-    """Q05 Telemetry Middleware: Measures and exposes response time in headers."""
+    """Q05 & Module 4.39 Telemetry Middleware: Measures response time, sets correlation IDs, sanitizes errors, and records telemetry."""
     t0 = time.perf_counter()
+    correlation_id = request.headers.get("X-Correlation-ID") or f"CORR-{uuid.uuid4().hex[:12].upper()}"
+    request_id = request.headers.get("X-Request-ID") or f"REQ-{uuid.uuid4().hex[:8].upper()}"
+    status_code = 500
+    error_cat = None
+
     try:
         response = await call_next(request)
+        status_code = response.status_code
     except Exception as exc:
-        request_id = str(uuid.uuid4())[:8]
+        error_cat = exc.__class__.__name__
         logger.error(f"[{request_id}] Unhandled exception during {request.method} {request.url.path}: {exc}", exc_info=True)
-        detail_msg = f"Internal server error: {str(exc)}" if settings.debug else "An internal server error occurred. Please contact the administrator."
+        raw_exc = str(exc)
+        # Prevent leaking database paths, passwords, or raw stack traces even in debug mode
+        if any(k in raw_exc.lower() for k in ("password", "token", "secret", "hostel_web.db", "syntax error", "traceback")):
+            sanitized_exc = "An internal database or security exception occurred."
+        else:
+            sanitized_exc = raw_exc
+        detail_msg = f"Internal server error: {sanitized_exc}" if settings.debug else "An internal server error occurred. Please contact the administrator."
         response = JSONResponse(
             status_code=500,
-            content={"detail": detail_msg, "request_id": request_id}
+            content={"detail": detail_msg, "request_id": request_id, "correlation_id": correlation_id}
         )
-    duration_ms = (time.perf_counter() - t0) * 1000.0
-    response.headers["X-Response-Time-Ms"] = f"{duration_ms:.3f}"
+        status_code = 500
+    finally:
+        duration_ms = (time.perf_counter() - t0) * 1000.0
+        response.headers["X-Response-Time-Ms"] = f"{duration_ms:.3f}"
+        response.headers["X-Correlation-ID"] = correlation_id
+        response.headers["X-Request-ID"] = request_id
+
+        # Record metric for API routes
+        if request.url.path.startswith("/api/") and not request.url.path.startswith("/api/v1/observability/metrics"):
+            try:
+                from backend.app.services.observability_service import ObservabilityService
+                ObservabilityService.record_request_metric(
+                    request_id=request_id,
+                    correlation_id=correlation_id,
+                    method=request.method,
+                    endpoint=request.url.path,
+                    status_code=status_code,
+                    duration_ms=duration_ms,
+                    error_category=error_cat,
+                    client_ip=request.client.host if request.client else None
+                )
+            except Exception:
+                pass
+
     return response
 
 
@@ -117,6 +198,10 @@ app.include_router(attendance_router)
 app.include_router(leave_router)
 app.include_router(outpass_router)
 app.include_router(visitors_router)
+app.include_router(movement_router)
+app.include_router(security_devices_router)
+app.include_router(security_investigations_router)
+app.include_router(emergency_router)
 app.include_router(fees_router)
 app.include_router(mess_router)
 app.include_router(inventory_router)
@@ -127,6 +212,7 @@ app.include_router(infrastructure_router)
 app.include_router(departments_router)
 app.include_router(department_operations_router)
 app.include_router(governance_router)
+app.include_router(mfa_session_router)
 app.include_router(admissions_router)
 app.include_router(students_router)
 app.include_router(wardens_router)
@@ -136,12 +222,48 @@ app.include_router(security_router)
 app.include_router(medical_router)
 app.include_router(facility_router)
 app.include_router(workflow_router)
+app.include_router(tasks_router)
+app.include_router(events_router)
+app.include_router(tqm_router)
+app.include_router(compliance_router)
+app.include_router(analytics_router)
+app.include_router(reporting_router)
+app.include_router(audit_router)
+app.include_router(data_governance_router)
 app.include_router(master_data_router)
 app.include_router(rbac_router)
 app.include_router(tenancy_router)
 app.include_router(accommodation_router)
 app.include_router(checkin_checkout_router)
 app.include_router(fee_billing_router)
+app.include_router(payment_gateway_router)
+app.include_router(financial_assistance_router)
+app.include_router(accounting_router)
+app.include_router(budget_expense_router)
+app.include_router(hr_router)
+app.include_router(workforce_router)
+app.include_router(payroll_router)
+app.include_router(procurement_router)
+app.include_router(assets_router)
+app.include_router(maintenance_management_router)
+app.include_router(housekeeping_router)
+app.include_router(laundry_router)
+app.include_router(utilities_router)
+app.include_router(transport_router)
+app.include_router(portal_router)
+app.include_router(sports_router)
+app.include_router(documents_router)
+app.include_router(certificates_router)
+app.include_router(lost_found_router)
+app.include_router(app_security_router)
+app.include_router(data_privacy_router)
+app.include_router(backup_router)
+app.include_router(database_optimization_router)
+app.include_router(api_management_router)
+app.include_router(background_jobs_router)
+app.include_router(pwa_sync_router)
+app.include_router(observability_router)
+app.include_router(deployments_router)
 
 
 # Mount static assets if directory exists
@@ -154,7 +276,14 @@ def serve_frontend():
     """Serve the single-page application frontend."""
     index_path = os.path.join(FRONTEND_DIR, "index.html")
     if os.path.exists(index_path):
-        return FileResponse(index_path)
+        return FileResponse(
+            index_path,
+            headers={
+                "Cache-Control": "no-cache, no-store, must-revalidate",
+                "Pragma": "no-cache",
+                "Expires": "0"
+            }
+        )
     return {
         "app": settings.app_name,
         "status": "ready",
@@ -210,7 +339,15 @@ def serve_service_worker():
     """Serve Progressive Web App service worker with root scope."""
     sw_path = os.path.join(FRONTEND_DIR, "service-worker.js")
     if os.path.exists(sw_path):
-        return FileResponse(sw_path, media_type="application/javascript")
+        return FileResponse(
+            sw_path,
+            media_type="application/javascript",
+            headers={
+                "Cache-Control": "no-cache, no-store, must-revalidate",
+                "Pragma": "no-cache",
+                "Expires": "0"
+            }
+        )
     return Response(status_code=404, content="Service worker not found")
 
 
@@ -257,6 +394,22 @@ async def on_startup():
     initialize_database()
     try:
         from backend.app.database.connection import get_db_connection
+        with get_db_connection() as idx_conn:
+            for ddl in (
+                "CREATE INDEX IF NOT EXISTS idx_attendance_student_date ON attendance(student_id, date);",
+                "CREATE INDEX IF NOT EXISTS idx_leave_req_student_status_dates ON leave_requests(student_id, status, start_date, end_date);",
+                "CREATE INDEX IF NOT EXISTS idx_visitor_logs_student_status ON visitor_logs(student_id, status);",
+                "CREATE INDEX IF NOT EXISTS idx_room_asset_audits_room ON room_asset_audits(room_id, audit_date);",
+                "CREATE INDEX IF NOT EXISTS idx_grievance_witness_gid ON grievance_witness_statements(grievance_id);",
+                "CREATE INDEX IF NOT EXISTS idx_grievance_atr_gid ON grievance_action_taken_reports(grievance_id);",
+                "CREATE INDEX IF NOT EXISTS idx_obs_metrics_ts ON observability_request_metrics(timestamp);",
+            ):
+                idx_conn.execute(ddl)
+            idx_conn.commit()
+    except Exception as idx_err:
+        logger.warning(f"Startup index ensure warning: {idx_err}")
+    try:
+        from backend.app.database.connection import get_db_connection
         from backend.app.services.dashboard_service import DashboardService
         conn = get_db_connection()
         from backend.app.services.database_integrity_service import integrity_monitor
@@ -277,8 +430,13 @@ async def on_startup():
 
 @app.on_event("shutdown")
 async def on_shutdown():
-    """Graceful shutdown sequence: cancels background tasks."""
+    """Graceful shutdown sequence: flushes buffered metrics and cancels background tasks."""
     global _curfew_task
+    try:
+        from backend.app.services.observability_service import ObservabilityService
+        ObservabilityService.flush_request_metrics()
+    except Exception:
+        pass
     if _curfew_task and not _curfew_task.done():
         _curfew_task.cancel()
         try:

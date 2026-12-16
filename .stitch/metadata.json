@@ -1,0 +1,16 @@
+{
+  "projectId": "3865357326723072554",
+  "title": "HostelFlow Enterprise - University Residential Management & Student PWA",
+  "designSystem": {
+    "displayName": "University Residential Ledger",
+    "fontHeadline": "PLUS_JAKARTA_SANS",
+    "fontBody": "DM_SANS",
+    "fontLabel": "JETBRAINS_MONO",
+    "colorMode": "LIGHT",
+    "roundness": "ROUND_EIGHT",
+    "primaryColor": "#1E4068",
+    "backgroundColor": "#F7F6F2",
+    "surfaceColor": "#FFFFFF"
+  },
+  "screens": []
+}

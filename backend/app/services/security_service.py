@@ -396,45 +396,200 @@ class SecurityService:
             return [dict(r) for r in rows]
 
     @staticmethod
-    def create_emergency_broadcast(payload: EmergencyBroadcastCreate, current_user: Dict[str, Any]) -> Dict[str, Any]:
-        """Issue campus-wide or hostel-specific emergency broadcast."""
-        with get_db_connection() as conn:
-            now = datetime.now()
-            seq = conn.execute("SELECT COUNT(*) FROM emergency_broadcasts").fetchone()[0] + 1
-            code = f"BRD-{now.strftime('%Y%m')}-{seq:04d}"
+    def _ensure_emergency_broadcast_columns(conn) -> None:
+        existing = {r[1] for r in conn.execute("PRAGMA table_info(emergency_broadcasts)").fetchall()}
+        for col, ddl in {
+            "recipient_count": "INTEGER DEFAULT 0",
+            "queued_count": "INTEGER DEFAULT 0",
+            "sent_count": "INTEGER DEFAULT 0",
+            "delivered_count": "INTEGER DEFAULT 0",
+            "failed_count": "INTEGER DEFAULT 0",
+            "delivery_status": "TEXT DEFAULT 'Delivered'",
+        }.items():
+            if col not in existing:
+                conn.execute(f"ALTER TABLE emergency_broadcasts ADD COLUMN {col} {ddl}")
 
+    @staticmethod
+    def create_emergency_broadcast(payload: EmergencyBroadcastCreate, current_user: Dict[str, Any]) -> Dict[str, Any]:
+        """Issue campus-wide or hostel-specific emergency broadcast with duplicate protection and delivery tracking."""
+        import uuid
+        from datetime import timedelta
+        from backend.app.services.cache_service import cache_service
+
+        user_roles = {str(r).strip().lower() for r in current_user.get("roles", [])}
+        if current_user.get("role"):
+            user_roles.add(str(current_user["role"]).strip().lower())
+        allowed_broadcasters = {
+            "super_admin", "hostel_admin", "institutional_admin", "warden", "assistant_warden",
+            "security_supervisor", "security_guard", "cctv_operator", "it_admin", "medical_officer"
+        }
+        if not user_roles.intersection(allowed_broadcasters):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Unauthorized: Only authorized security or hostel administration roles can publish emergency broadcasts."
+            )
+
+        clean_title = (payload.title or "").strip()
+        clean_msg = (payload.message or "").strip()
+        if len(clean_title) < 3 or len(clean_msg) < 5:
+            raise HTTPException(status_code=400, detail="Broadcast title and message are required.")
+
+        if payload.target_scope == "Hostel_Specific" and not payload.target_hostel_id:
+            raise HTTPException(status_code=400, detail="Target hostel must be selected for Hostel_Specific broadcasts.")
+
+        issuer_id = current_user.get("user_id") or current_user.get("id")
+        with get_db_connection() as conn:
+            SecurityService._ensure_emergency_broadcast_columns(conn)
             cursor = conn.cursor()
+
+            target_hostel_name = None
+            if payload.target_hostel_id:
+                h_row = cursor.execute("SELECT id, name FROM hostels WHERE id = ?", (payload.target_hostel_id,)).fetchone()
+                if not h_row:
+                    raise HTTPException(status_code=404, detail=f"Target hostel #{payload.target_hostel_id} not found.")
+                target_hostel_name = h_row["name"]
+
+            # Duplicate guard: reject identical active broadcast within the past 5 minutes
+            dup = cursor.execute(
+                """
+                SELECT id, broadcast_code FROM emergency_broadcasts
+                WHERE lower(trim(title)) = lower(?)
+                  AND lower(trim(message)) = lower(?)
+                  AND target_scope = ?
+                  AND COALESCE(target_hostel_id, 0) = COALESCE(?, 0)
+                  AND is_active = 1
+                  AND datetime(created_at) >= datetime('now', '-5 minutes')
+                LIMIT 1
+                """,
+                (clean_title, clean_msg, payload.target_scope, payload.target_hostel_id)
+            ).fetchone()
+            if dup:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Duplicate broadcast blocked: identical alert {dup['broadcast_code']} was already published recently."
+                )
+
+            now = datetime.now()
+            code = f"BRD-{now.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+
+            # Resolve authorized recipient user IDs
+            if payload.target_scope == "Hostel_Specific" and payload.target_hostel_id:
+                rec_rows = cursor.execute(
+                    """
+                    SELECT DISTINCT u.id
+                    FROM users u
+                    LEFT JOIN students s ON s.user_id = u.id
+                    LEFT JOIN room_allocations ra ON ra.student_id = s.id AND ra.allocation_status = 'Active'
+                    LEFT JOIN rooms r ON r.id = ra.room_id
+                    LEFT JOIN floors f ON f.id = r.floor_id
+                    LEFT JOIN buildings b ON b.id = f.building_id
+                    WHERE u.is_active = 1
+                      AND (u.linked_hostel_id = ? OR b.hostel_id = ?)
+                    """,
+                    (payload.target_hostel_id, payload.target_hostel_id)
+                ).fetchall()
+            else:
+                rec_rows = cursor.execute("SELECT id FROM users WHERE is_active = 1").fetchall()
+
+            recipient_ids = [r[0] for r in rec_rows if r[0]]
+            recipient_count = len(recipient_ids)
+            sent_count = 0
+            delivered_count = 0
+            queued_count = 0
+            failed_count = 0
+
+            # Deliver In-App notifications inside transaction
+            notif_priority = "critical" if payload.severity == "Critical" else ("high" if payload.severity == "Urgent" else "normal")
+            notif_type = "alert" if payload.severity in ("Critical", "Urgent") else "warning"
+            notif_title = f"[{payload.severity.upper()} SOS BROADCAST] {clean_title}"
+            notif_msg = f"{clean_msg}" + (f" (Scope: {target_hostel_name})" if target_hostel_name else " (Scope: Campus-Wide)")
+
+            for uid in recipient_ids:
+                try:
+                    cursor.execute(
+                        """
+                        INSERT INTO notifications (
+                            user_id, title, message, notification_type, is_read,
+                            category, priority, related_entity_type, related_entity_id, event_key, delivery_channel
+                        ) VALUES (?, ?, ?, ?, 0, 'Emergency_Broadcast', ?, 'emergency_broadcasts', ?, ?, 'In-App')
+                        """,
+                        (uid, notif_title, notif_msg, notif_type, notif_priority, code, f"{code}:{uid}")
+                    )
+                    sent_count += 1
+                    delivered_count += 1
+                except Exception as exc:
+                    import logging
+                    logging.getLogger("hms_app.security").warning("Broadcast notification insert failed for user %s: %s", uid, exc)
+                    failed_count += 1
+
+            # Distinguish external push delivery state accurately (queued vs delivered)
+            channels_str = (payload.broadcast_channels or "In-App").strip()
+            has_external_channel = any(c in channels_str for c in ("Web-Push", "SMS", "Email"))
+            if has_external_channel and recipient_count > 0:
+                # Web-Push/SMS/Email adapters require active client subscriptions or provider config; queue honestly rather than faking delivery
+                queued_count = recipient_count
+
+            if delivered_count == 0 and failed_count > 0:
+                delivery_status = "Failed"
+            elif queued_count > 0 and delivered_count > 0:
+                delivery_status = "In-App Delivered / Push Queued"
+            elif delivered_count > 0:
+                delivery_status = "Delivered"
+            else:
+                delivery_status = "No Active Recipients"
+
             cursor.execute(
                 """
                 INSERT INTO emergency_broadcasts (
                     broadcast_code, title, message, severity, target_scope,
                     target_hostel_id, broadcast_channels, issued_by_user_id,
-                    is_active, expires_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                    is_active, expires_at,
+                    recipient_count, queued_count, sent_count, delivered_count, failed_count, delivery_status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    code, payload.title, payload.message, payload.severity, payload.target_scope,
-                    payload.target_hostel_id, payload.broadcast_channels, current_user["id"], payload.expires_at
+                    code, clean_title, clean_msg, payload.severity, payload.target_scope,
+                    payload.target_hostel_id, channels_str, issuer_id, payload.expires_at,
+                    recipient_count, queued_count, sent_count, delivered_count, failed_count, delivery_status
                 )
             )
             brd_id = cursor.lastrowid
+            cursor.execute(
+                "INSERT INTO audit_logs (user_id, username, action, entity_name, entity_id, details, latency_ms) VALUES (?, ?, 'EMERGENCY_BROADCAST', 'emergency_broadcasts', ?, ?, 0.5)",
+                (issuer_id, current_user.get("username", "security"), str(brd_id), f"Broadcast {code}: {delivered_count} in-app delivered, {queued_count} external queued, {failed_count} failed")
+            )
             conn.commit()
+            cache_service.invalidate_by_tag("global")
+            cache_service.invalidate_by_tag("notifications")
 
-            logger.warning(f"EMERGENCY BROADCAST ISSUED: {code} [{payload.severity}] {payload.title}")
+            logger.warning(f"EMERGENCY BROADCAST ISSUED: {code} [{payload.severity}] {clean_title} -> {delivered_count} in-app delivered")
 
-            row = conn.execute("SELECT * FROM emergency_broadcasts WHERE id = ?", (brd_id,)).fetchone()
+            row = conn.execute(
+                """
+                SELECT eb.*, h.name as target_hostel_name
+                FROM emergency_broadcasts eb
+                LEFT JOIN hostels h ON eb.target_hostel_id = h.id
+                WHERE eb.id = ?
+                """,
+                (brd_id,)
+            ).fetchone()
             return dict(row)
 
     @staticmethod
     def list_emergency_broadcasts(is_active: Optional[bool] = None) -> List[Dict[str, Any]]:
-        """List active or all emergency broadcasts."""
-        query = "SELECT * FROM emergency_broadcasts WHERE 1=1"
-        params = []
-        if is_active is not None:
-            query += " AND is_active = ?"
-            params.append(1 if is_active else 0)
-        query += " ORDER BY id DESC"
-
+        """List active or all emergency broadcasts with delivery telemetry."""
         with get_db_connection() as conn:
+            SecurityService._ensure_emergency_broadcast_columns(conn)
+            query = """
+                SELECT eb.*, h.name as target_hostel_name
+                FROM emergency_broadcasts eb
+                LEFT JOIN hostels h ON eb.target_hostel_id = h.id
+                WHERE 1=1
+            """
+            params = []
+            if is_active is not None:
+                query += " AND eb.is_active = ?"
+                params.append(1 if is_active else 0)
+            query += " ORDER BY eb.id DESC"
             rows = conn.execute(query, params).fetchall()
             return [dict(r) for r in rows]

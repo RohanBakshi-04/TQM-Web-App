@@ -27,6 +27,7 @@ security = HTTPBearer(auto_error=False)
 
 _ROLE_META_CACHE: Dict[str, Tuple[str, str]] = {}
 _ROLE_PERM_CACHE: Dict[str, Set[str]] = {}
+_ROLE_ID_NAME_CACHE: Dict[int, str] = {}
 _USER_CACHE_LOCK = threading.RLock()
 _USER_PROFILE_CACHE: Dict[Tuple[int, Optional[str], int], Tuple[float, Dict[str, Any]]] = {}
 
@@ -46,6 +47,7 @@ def invalidate_role_cache():
     """Clear in-memory role metadata and permission cache."""
     _ROLE_META_CACHE.clear()
     _ROLE_PERM_CACHE.clear()
+    _ROLE_ID_NAME_CACHE.clear()
     invalidate_user_auth_cache()
 
 
@@ -320,11 +322,25 @@ def get_parent_authorized_ward_ids(conn: sqlite3.Connection, current_user: Dict[
     return sorted(list(ward_ids))
 
 
+def _resolve_role_id_to_name(role_id: int) -> Optional[str]:
+    """Resolve an integer roles.id to its canonical role name cleanly."""
+    if not _ROLE_ID_NAME_CACHE:
+        conn = get_db_connection()
+        try:
+            for r in conn.execute("SELECT id, name FROM roles;").fetchall():
+                _ROLE_ID_NAME_CACHE[int(r["id"])] = r["name"]
+        except sqlite3.OperationalError:
+            pass
+        finally:
+            conn.close()
+    return _ROLE_ID_NAME_CACHE.get(role_id)
+
+
 def require_roles(*allowed_roles):
     """Enforce that authenticated user's ACTIVE ROLE matches at least one of the specified roles.
 
-    Accepts role names ('hostel_admin', 'warden'), canonical codes ('HOSTEL_DIRECTOR', 'CHIEF_WARDEN'),
-    or aliases ('hostel_director', 'sec_supervisor').
+    Accepts role names ('hostel_admin', 'warden'), integer role IDs (1, 2, 22, 44),
+    canonical codes ('HOSTEL_DIRECTOR', 'CHIEF_WARDEN'), or aliases ('hostel_director', 'sec_supervisor').
     """
     raw_allowed = set()
     for r in allowed_roles:
@@ -333,17 +349,25 @@ def require_roles(*allowed_roles):
         else:
             raw_allowed.add(r)
 
-    # Build comprehensive accepted role set
-    accepted_roles = set()
-    for r in raw_allowed:
-        cleaned = str(r).strip()
-        accepted_roles.add(cleaned)
-        accepted_roles.add(cleaned.lower())
-        norm = normalize_role_name(cleaned)
-        accepted_roles.add(norm)
-        meta = ROLE_METADATA.get(norm, {})
-        if meta.get("code"):
-            accepted_roles.add(meta["code"])
+    def _build_accepted_roles() -> Tuple[Set[str], List[str]]:
+        accepted = set()
+        labels = []
+        for r in raw_allowed:
+            if isinstance(r, int) or (isinstance(r, str) and r.strip().isdigit()):
+                rid = int(str(r).strip())
+                resolved = _resolve_role_id_to_name(rid)
+                cleaned = resolved if resolved else str(rid)
+            else:
+                cleaned = str(r).strip()
+            labels.append(cleaned)
+            accepted.add(cleaned)
+            accepted.add(cleaned.lower())
+            norm = normalize_role_name(cleaned)
+            accepted.add(norm)
+            meta = ROLE_METADATA.get(norm, {})
+            if meta.get("code"):
+                accepted.add(meta["code"])
+        return accepted, sorted(set(labels))
 
     async def role_checker(current_user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
         active_role = (current_user.get("active_role") or current_user.get("role") or "").strip()
@@ -354,12 +378,13 @@ def require_roles(*allowed_roles):
         if norm_active == "super_admin" or role_code == "SUPER_ADMIN":
             return current_user
 
+        accepted_roles, allowed_labels = _build_accepted_roles()
         if active_role in accepted_roles or norm_active in accepted_roles or role_code in accepted_roles:
             return current_user
 
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Access denied. Required role(s): {', '.join(sorted(raw_allowed))}. Your active role: '{active_role}'."
+            detail=f"Access denied. Required role(s): {', '.join(allowed_labels)}. Your active role: '{active_role}'."
         )
     return role_checker
 

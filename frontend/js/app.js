@@ -6,8 +6,8 @@
 document.addEventListener("alpine:init", () => {
     Alpine.data("appRoot", () => ({
         // View & Navigation State
-        activeSection: "welcome", // "welcome" | "login" | "dashboard" | "architecture"
-        activeRoleView: "super_admin", // Current role dashboard view (can be switched by admin or set to user's role)
+        activeSection: "welcome", // Clean institutional overview on first run
+        activeRoleView: "student", // Clean unauthenticated default
         sidebarCollapsed: false,
         mobileMenuOpen: false,
         darkMode: localStorage.getItem("hms_theme") === "dark",
@@ -116,13 +116,13 @@ document.addEventListener("alpine:init", () => {
         toasts: [],
 
         // Form & Credential State
-        selectedRole: "superadmin",
+        selectedRole: "student",
         loginNotice: "",
         loginError: "",
         loginLoading: false,
         loginCredentials: {
-            username: "superadmin",
-            password: "Password123!"
+            username: "",
+            password: ""
         },
 
         // Registration State
@@ -189,38 +189,38 @@ document.addEventListener("alpine:init", () => {
 
         // Primary Core Stakeholders (Simplified for clear operational governance)
         rolePresets: [
-            { role: "super_admin", username: "superadmin", label: "Super Admin", icon: "fa-shield-halved", badge: "Super Admin", desc: "Global administrative control, system settings, RBAC role management & full audit access" },
-            { role: "hostel_admin", username: "hosteladmin", label: "Hostel Director", icon: "fa-hotel", badge: "Director", desc: "Multi-hostel institutional leadership, facility policies, cross-hostel allocations & budgets" },
-            { role: "institutional_admin", username: "institutional_admin", label: "Institutional Admin", icon: "fa-building-columns", badge: "Institution", desc: "University coordination, academic calendar sync, and institutional policy governance" },
-            { role: "warden", username: "warden", label: "Chief Warden", icon: "fa-user-tie", badge: "Chief Warden", desc: "Hostel head: student welfare, room allocations, leave/outpass approvals & discipline" },
-            { role: "assistant_warden", username: "asstwarden", label: "Assistant Warden", icon: "fa-user-shield", badge: "Asst Warden", desc: "Block/floor roll-calls, night curfews, initial grievance review & gate verification" },
-            { role: "hostel_clerk", username: "clerk", label: "Hostel Clerk", icon: "fa-id-card-clip", badge: "Front Desk", desc: "Student document verification, physical register maintenance & certificate requests" },
-            { role: "admission_officer", username: "admission", label: "Admission Officer", icon: "fa-user-plus", badge: "Admissions", desc: "Application processing, eligibility screening, room quota management & onboarding" },
-            { role: "hostel_allotment_officer", username: "hostel_allotment_officer", label: "Room Allotment Officer", icon: "fa-bed", badge: "Allotments", desc: "Poka-Yoke room and bed capacity management, checkouts, and student transfers" },
-            { role: "accountant", username: "accountant", label: "Accountant", icon: "fa-calculator", badge: "Finance", desc: "Fee structures, term invoicing, payment collection, refunds & financial ledgers" },
-            { role: "cashier", username: "cashier", label: "Financial Cashier", icon: "fa-cash-register", badge: "Cash Desk", desc: "Counter fee collections, cash receipt issuance, and instant payment reconciliation" },
-            { role: "auditor", username: "evaluator", label: "TQM Auditor", icon: "fa-clipboard-check", badge: "Quality & SLA", desc: "TQM response time telemetry (<10ms SLA), process compliance & immutable audit logs" },
-            { role: "security_supervisor", username: "secsupervisor", label: "Security Supervisor", icon: "fa-tower-observation", badge: "Gate Oversight", desc: "Gate log auditing, guard shift rosters, incident escalations & campus perimeter" },
-            { role: "security_guard", username: "security", label: "Security Guard", icon: "fa-person-military-pointing", badge: "Gate Security", desc: "Real-time gate logging, visitor check-in/checkout & student outpass validation" },
-            { role: "cctv_operator", username: "cctv_operator", label: "Surveillance Operator", icon: "fa-video", badge: "Surveillance", desc: "Campus camera matrix monitoring, perimeter sensor alerts, and emergency response" },
-            { role: "mess_manager", username: "messmanager", label: "Mess Manager", icon: "fa-utensils", badge: "Dining", desc: "Dietary planning, weekly menus, meal subscriptions & food inventory" },
-            { role: "head_chef", username: "head_chef", label: "Head Chef", icon: "fa-bowl-rice", badge: "Kitchen", desc: "Kitchen operations, preparation cycles, daily grocery requisitions, and food quality" },
-            { role: "maintenance_manager", username: "maintenance_manager", label: "Maintenance Manager", icon: "fa-screwdriver-wrench", badge: "Facilities", desc: "Work order triage, technician dispatching, vendor oversight, and SLA compliance" },
-            { role: "maintenance_staff", username: "maintenance", label: "Maintenance Staff", icon: "fa-toolbox", badge: "Facility Tech", desc: "Facility repair work orders (electrical, plumbing, carpentry) & spare parts stock" },
-            { role: "electrician", username: "electrician", label: "Maintenance Electrician", icon: "fa-bolt", badge: "Electrical", desc: "Power supply maintenance, electrical fixtures, circuit breakers, and lighting repairs" },
-            { role: "plumber", username: "plumber", label: "Maintenance Plumber", icon: "fa-faucet-drip", badge: "Plumbing", desc: "Water distribution lines, drainage clearing, pipeline upkeep, and sanitary fixtures" },
-            { role: "carpenter", username: "carpenter", label: "Maintenance Carpenter", icon: "fa-hammer", badge: "Carpentry", desc: "Door frames, window locks, bed frames, wooden furniture repairs, and locks" },
-            { role: "housekeeping_staff", username: "housekeeping_staff", label: "Housekeeping Staff", icon: "fa-broom", badge: "Sanitation", desc: "Floor hygiene inspections, corridor cleaning rosters, and waste management" },
-            { role: "laundry_staff", username: "laundry_staff", label: "Laundry Staff", icon: "fa-shirt", badge: "Laundry", desc: "Linen washing cycles, resident clothing intake, token dispatch, and dryer upkeep" },
-            { role: "medical_officer", username: "medical_officer", label: "Medical Officer", icon: "fa-heart-pulse", badge: "Infirmary", desc: "First-aid clinics, emergency health alerts, medical records, and infirmary logs" },
-            { role: "it_admin", username: "itadmin", label: "IT Administrator", icon: "fa-server", badge: "IT Operations", desc: "System telemetry, database backups, background worker leases & security audit logs" },
-            { role: "inventory_manager", username: "inventory_manager", label: "Inventory Manager", icon: "fa-boxes-stacked", badge: "Stores", desc: "Central asset storekeeping, reorder point tracking, and bin card transactions" },
-            { role: "procurement_manager", username: "procurement_manager", label: "Procurement Manager", icon: "fa-truck-field", badge: "Vendors", desc: "Supplier purchase orders, vendor quotations, contract renewals, and deliveries" },
-            { role: "student", username: "rohan", label: "Student Resident", icon: "fa-graduation-cap", badge: "Student Portal", desc: "Personal room details, daily attendance, leave/outpass applications & grievances" },
-            { role: "parent_guardian", username: "parent", label: "Parent / Guardian", icon: "fa-people-roof", badge: "Family Portal", desc: "Ward attendance status, fee dues, payment receipts & leave communications" },
-            { role: "transport_supervisor", username: "transport_supervisor", label: "Transport Supervisor", icon: "fa-bus", badge: "Transport", desc: "Campus shuttle bus routes, timing rosters, driver shifts, and fleet inspections" },
-            { role: "sports_coordinator", username: "sports_coordinator", label: "Sports Coordinator", icon: "fa-table-tennis-paddle-ball", badge: "Athletics", desc: "Hostel recreation rooms, gym equipment logs, tournament planning, and grounds" },
-            { role: "grievance_officer", username: "grievance_officer", label: "Grievance Officer", icon: "fa-handshake-angle", badge: "Protection", desc: "Confidential anti-ragging helpline, dispute mediation, and student safety audits" }
+            { role: "super_admin", username: "superadmin_01", label: "Super Admin", icon: "fa-shield-halved", badge: "Super Admin", desc: "Institutional administration, system settings, RBAC role management & audit logs" },
+            { role: "hostel_admin", username: "hosteladmin_01", label: "Hostel Director", icon: "fa-hotel", badge: "Director", desc: "Multi-hostel institutional leadership, facility policies, cross-hostel allocations & budgets" },
+            { role: "institutional_admin", username: "institutionaladmin_01", label: "Institutional Admin", icon: "fa-building-columns", badge: "Institution", desc: "University coordination, academic calendar sync, and institutional policy governance" },
+            { role: "warden", username: "warden_01", label: "Chief Warden", icon: "fa-user-tie", badge: "Chief Warden", desc: "Hostel head: student welfare, room allocations, leave/outpass approvals & discipline" },
+            { role: "assistant_warden", username: "assistantwarden_01", label: "Assistant Warden", icon: "fa-user-shield", badge: "Asst Warden", desc: "Block/floor roll-calls, night curfews, initial grievance review & gate verification" },
+            { role: "hostel_clerk", username: "hostelclerk_01", label: "Hostel Clerk", icon: "fa-id-card-clip", badge: "Front Desk", desc: "Student document verification, physical register maintenance & certificate requests" },
+            { role: "admission_officer", username: "admission_01", label: "Admission Officer", icon: "fa-user-plus", badge: "Admissions", desc: "Application processing, eligibility screening, room quota management & onboarding" },
+            { role: "hostel_allotment_officer", username: "allotment_01", label: "Room Allotment Officer", icon: "fa-bed", badge: "Allotments", desc: "Room and bed capacity management, checkouts, and student transfers" },
+            { role: "accountant", username: "accountant_01", label: "Accountant", icon: "fa-calculator", badge: "Finance", desc: "Fee structures, term invoicing, payment collection, refunds & financial ledgers" },
+            { role: "cashier", username: "cashier_01", label: "Financial Cashier", icon: "fa-cash-register", badge: "Cash Desk", desc: "Counter fee collections, cash receipt issuance, and instant payment reconciliation" },
+            { role: "auditor", username: "auditor_01", label: "Quality Auditor", icon: "fa-clipboard-check", badge: "Quality & SLA", desc: "Response time telemetry, process compliance & immutable audit logs" },
+            { role: "security_supervisor", username: "securitysupervisor_01", label: "Security Supervisor", icon: "fa-tower-observation", badge: "Gate Oversight", desc: "Gate log auditing, guard shift rosters, incident escalations & campus perimeter" },
+            { role: "security_guard", username: "securityguard_01", label: "Security Guard", icon: "fa-person-military-pointing", badge: "Gate Security", desc: "Real-time gate logging, visitor check-in/checkout & student outpass validation" },
+            { role: "cctv_operator", username: "cctv_01", label: "Surveillance Operator", icon: "fa-video", badge: "Surveillance", desc: "Campus camera matrix monitoring, perimeter sensor alerts, and emergency response" },
+            { role: "mess_manager", username: "messmanager_01", label: "Mess Manager", icon: "fa-utensils", badge: "Dining", desc: "Dietary planning, weekly menus, meal subscriptions & food inventory" },
+            { role: "head_chef", username: "headchef_01", label: "Head Chef", icon: "fa-bowl-rice", badge: "Kitchen", desc: "Kitchen operations, preparation cycles, daily grocery requisitions, and food quality" },
+            { role: "maintenance_manager", username: "maintenance_manager_01", label: "Maintenance Manager", icon: "fa-screwdriver-wrench", badge: "Facilities", desc: "Work order triage, technician dispatching, vendor oversight, and SLA compliance" },
+            { role: "maintenance_staff", username: "maintenance_01", label: "Maintenance Staff", icon: "fa-toolbox", badge: "Facility Tech", desc: "Facility repair work orders (electrical, plumbing, carpentry) & spare parts stock" },
+            { role: "electrician", username: "electrician_01", label: "Maintenance Electrician", icon: "fa-bolt", badge: "Electrical", desc: "Power supply maintenance, electrical fixtures, circuit breakers, and lighting repairs" },
+            { role: "plumber", username: "plumber_01", label: "Maintenance Plumber", icon: "fa-faucet-drip", badge: "Plumbing", desc: "Water distribution lines, drainage clearing, pipeline upkeep, and sanitary fixtures" },
+            { role: "carpenter", username: "carpenter_01", label: "Maintenance Carpenter", icon: "fa-hammer", badge: "Carpentry", desc: "Door frames, window locks, bed frames, wooden furniture repairs, and locks" },
+            { role: "housekeeping_staff", username: "housekeeping_01", label: "Housekeeping Staff", icon: "fa-broom", badge: "Sanitation", desc: "Floor hygiene inspections, corridor cleaning rosters, and waste management" },
+            { role: "laundry_staff", username: "laundry_01", label: "Laundry Staff", icon: "fa-shirt", badge: "Laundry", desc: "Linen washing cycles, resident clothing intake, token dispatch, and dryer upkeep" },
+            { role: "medical_officer", username: "medical_01", label: "Medical Officer", icon: "fa-heart-pulse", badge: "Infirmary", desc: "First-aid clinics, emergency health alerts, medical records, and infirmary logs" },
+            { role: "it_admin", username: "itadmin_01", label: "IT Administrator", icon: "fa-server", badge: "IT Operations", desc: "System telemetry, database backups, background worker leases & security audit logs" },
+            { role: "inventory_manager", username: "inventory_01", label: "Inventory Manager", icon: "fa-boxes-stacked", badge: "Stores", desc: "Central asset storekeeping, reorder point tracking, and bin card transactions" },
+            { role: "procurement_manager", username: "procurement_01", label: "Procurement Manager", icon: "fa-truck-field", badge: "Vendors", desc: "Supplier purchase orders, vendor quotations, contract renewals, and deliveries" },
+            { role: "student", username: "student_01", label: "Student Resident", icon: "fa-graduation-cap", badge: "Student Portal", desc: "Personal room details, daily attendance, leave/outpass applications & grievances" },
+            { role: "parent_guardian", username: "parent_guardian_01", label: "Parent / Guardian", icon: "fa-people-roof", badge: "Family Portal", desc: "Ward attendance status, fee dues, payment receipts & leave communications" },
+            { role: "transport_supervisor", username: "transport_01", label: "Transport Supervisor", icon: "fa-bus", badge: "Transport", desc: "Campus shuttle bus routes, timing rosters, driver shifts, and fleet inspections" },
+            { role: "sports_coordinator", username: "sports_01", label: "Sports Coordinator", icon: "fa-table-tennis-paddle-ball", badge: "Athletics", desc: "Hostel recreation rooms, gym equipment logs, tournament planning, and grounds" },
+            { role: "grievance_officer", username: "grievance_01", label: "Grievance Officer", icon: "fa-handshake-angle", badge: "Protection", desc: "Confidential anti-ragging helpline, dispute mediation, and student safety audits" }
         ],
         // Role-Specific Navigation Mappings
         roleNavigationMap: {
@@ -305,6 +305,8 @@ document.addEventListener("alpine:init", () => {
             ],
             parent_guardian: [
                 { id: "dashboard", label: "Parent Portal", icon: "fa-gauge-high" },
+                { id: "attendance", label: "Ward Attendance", icon: "fa-clipboard-user" },
+                { id: "leaves", label: "Ward Leaves & Outpass", icon: "fa-id-badge" },
                 { id: "finance", label: "Ward Fee Ledgers", icon: "fa-file-invoice-dollar" },
                 { id: "announcements", label: "Hostel Circulars", icon: "fa-bullhorn" }
             ],
@@ -419,7 +421,7 @@ document.addEventListener("alpine:init", () => {
                 { id: "announcements", label: "Protection Advisories", icon: "fa-bullhorn" }
             ],
             auditor: [
-                { id: "dashboard", label: "TQM Quality Dashboard", icon: "fa-gauge-high" },
+                { id: "dashboard", label: "Quality & SLA Dashboard", icon: "fa-gauge-high" },
                 { id: "admin", label: "Immutable Audit Trail", icon: "fa-sliders" },
                 { id: "announcements", label: "Compliance Bulletins", icon: "fa-bullhorn" }
             ]
@@ -544,6 +546,13 @@ document.addEventListener("alpine:init", () => {
         rolesList: [],
         usersList: [],
         studentProfile: null,
+        studentPortalDashboard: null,
+        guardianPortalDashboard: null,
+        portalProfileUpdateForm: { field_name: 'phone', new_value: '', reason: '' },
+        portalAttendanceDisputeForm: { attendance_date: '', recorded_status: 'Absent', claimed_status: 'Present', reason: '' },
+        portalServiceRequestForm: { request_type: 'Room_Change', subject: '', description: '', priority: 'Normal' },
+        portalGuardianInquiryForm: { category: 'Hostel_Inquiry', department: 'Warden', subject: '', description: '', priority: 'Normal' },
+        portalActiveWardId: null,
         isolationTestResult: null,
         isolationTestLoading: false,
 
@@ -908,11 +917,33 @@ document.addEventListener("alpine:init", () => {
             id_proof_type: "Aadhaar",
             id_proof_number: "",
             address: "",
-            student_id: 1,
+            student_id: "",
             purpose: "Family Visit",
             expected_exit_time: "",
             immediate_checkin: true
         },
+        verifiedVisitorStudent: null,
+        verifyingVisitorStudent: false,
+        visitorStudentError: "",
+        actionBusy: {
+            attendanceSubmit: false,
+            visitorSubmit: false,
+            emergencyBroadcast: false,
+            assetAuditSave: false,
+            witnessSubmit: false,
+            atrSubmit: false
+        },
+        institutionalMetricLoading: false,
+        hierarchyExplorerOpen: false,
+        hierarchyExplorerLoading: false,
+        hierarchyExplorerTree: null,
+        hierarchyPath: [],
+        hierarchyDrillLevel: 'institution',
+        hierarchySelectedCampus: null,
+        hierarchySelectedHostel: null,
+        hierarchySelectedBuilding: null,
+        hierarchySelectedFloor: null,
+        hierarchySelectedRoom: null,
         selectedVisitor: null,
         visitorDetailModalOpen: false,
         visitorRejectModalOpen: false,
@@ -1074,7 +1105,7 @@ document.addEventListener("alpine:init", () => {
         executiveLastSynced: null,
         integrityScanning: false,
         executiveFilters: {
-            academic_session: "2026-27",
+            academic_session: "all",
             campus: "all",
             hostel_id: "all",
             department: "all",
@@ -1084,12 +1115,18 @@ document.addEventListener("alpine:init", () => {
 
         dashboardStats: {
             hostels: { total: 1, rooms: 3, beds: 6, occupied_beds: 2, available_beds: 4, occupancy_rate: 33.3 },
-            students: { total: 3, active: 3 },
-            users: { total: 12 },
+            occupancy: { total_beds: 321, occupied_beds: 250, available_beds: 71, occupancy_rate: 77.9 },
+            students: { total: 250, active: 250 },
+            users: { total: 1744 },
             finance: { total_invoices: 0, total_invoiced: 0, total_collected: 0, outstanding_dues: 0 },
             operations: { pending_complaints: 0, pending_leaves: 0, active_visitors: 0, pending_admissions: 0, pending_maintenance: 0 },
             recent_activity: []
         },
+
+        // Procurement & Requisitions Modal State
+        selectedPO: null,
+        selectedRequisition: null,
+        receiveGoodsPayload: { delivery_challan_no: '', notes: '' },
 
         // Mess Management State
         messSubTab: "dashboard", // "dashboard" | "menus" | "subscriptions" | "attendance" | "rebates" | "recipes" | "production" | "requisitions" | "hygiene"
@@ -1114,6 +1151,7 @@ document.addEventListener("alpine:init", () => {
         kitchenRecipeModalOpen: false,
         kitchenBOMModalOpen: false,
         activeBOMResult: null,
+        calculatedBOMResult: null,
         bomTargetHeadcount: 250,
         bomHeadcount: 100,
         activeRecipeForBOM: null,
@@ -1459,6 +1497,10 @@ document.addEventListener("alpine:init", () => {
         pmScheduleForm: { title: '', category: 'Electrical', frequency: 'Monthly', hostel_id: 1, next_due_date: new Date().toISOString().split("T")[0], assigned_specialist_id: null },
         roomAssetAuditsList: [],
         roomAssetAuditModalOpen: false,
+        roomAssetAuditMode: 'create',
+        editingRoomAssetAuditId: null,
+        roomAssetAuditViewModalOpen: false,
+        selectedRoomAssetAudit: null,
         roomAssetAuditForm: { room_id: 1, audit_date: new Date().toISOString().split("T")[0], fan_condition: 'Good', lights_condition: 'Good', switches_condition: 'Good', furniture_condition: 'Good', plumbing_condition: 'Good', overall_rating: 'Good', repair_job_created: false, notes: '' },
         sparePartsList: [],
         sparePartModalOpen: false,
@@ -1537,13 +1579,23 @@ document.addEventListener("alpine:init", () => {
             statement_text: ''
         },
         atrModalOpen: false,
+        atrModalMode: 'add',
         selectedGrievanceForATR: null,
+        grievanceDetailModalOpen: false,
+        selectedGrievanceDetails: null,
+        grievanceWitnessesList: [],
+        grievanceATRsList: [],
         atrForm: {
+            id: null,
             grievance_id: null,
             investigation_findings: '',
             disciplinary_verdict: 'Warning',
             fine_amount_paise: 0,
-            action_summary: ''
+            action_summary: '',
+            evidence_summary: '',
+            investigation_completed: false,
+            conclude_immediately: false,
+            closure_remarks: ''
         },
         appealModalOpen: false,
         selectedGrievanceForAppeal: null,
@@ -1608,9 +1660,56 @@ document.addEventListener("alpine:init", () => {
                 }
             });
 
+            // Sliding top accent indicator & smooth horizontal centering for subsection navbars
+            const syncSubnavSlider = (nav) => {
+                if (!nav || nav.offsetParent === null) return;
+                const activeBtn = nav.querySelector(".hms-subtab-btn.hms-subtab-active");
+                if (!activeBtn) return;
+                let slider = nav.querySelector(".hms-subnav-slider");
+                if (!slider) {
+                    slider = document.createElement("span");
+                    slider.className = "hms-subnav-slider";
+                    slider.setAttribute("aria-hidden", "true");
+                    nav.prepend(slider);
+                }
+                nav.classList.add("has-slider");
+                const w = Math.max(36, Math.round(activeBtn.offsetWidth * 0.54));
+                const x = Math.round(activeBtn.offsetLeft + (activeBtn.offsetWidth - w) / 2);
+                const danger = activeBtn.classList.contains("bg-rose-600") ? "1" : "0";
+                if (slider.dataset.x === String(x) && slider.dataset.w === String(w) && slider.dataset.d === danger) return;
+                slider.dataset.x = String(x);
+                slider.dataset.w = String(w);
+                slider.dataset.d = danger;
+                slider.classList.toggle("is-danger", danger === "1");
+                slider.style.width = `${w}px`;
+                slider.style.transform = `translate3d(${x}px, 0, 0)`;
+            };
+            const syncAllSubnavs = () => {
+                requestAnimationFrame(() => {
+                    document.querySelectorAll(".hms-footer-subnav").forEach(syncSubnavSlider);
+                });
+            };
+            document.addEventListener("click", (e) => {
+                const subBtn = e.target.closest(".hms-footer-subnav .hms-subtab-btn");
+                if (subBtn) {
+                    subBtn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+                    if (e.detail > 0) subBtn.blur();
+                }
+                syncAllSubnavs();
+            });
+            window.addEventListener("resize", syncAllSubnavs);
+            const subnavObserver = new MutationObserver(syncAllSubnavs);
+            const mainEl = document.getElementById("main-content");
+            if (mainEl) {
+                subnavObserver.observe(mainEl, { attributes: true, attributeFilter: ["class", "style"], subtree: true });
+            }
+            syncAllSubnavs();
+
             await this.fetchHealth();
-            this.healthCheckInterval = setInterval(() => this.fetchHealth(), 8000);
-            await this.checkCurrentSession();
+            this.healthCheckInterval = setInterval(() => {
+                if (typeof document !== 'undefined' && document.hidden) return;
+                this.fetchHealth();
+            }, 25000);
             await this.loadRoles();
 
             // Real-Time Cross-Tab Registration Approvals Synchronization
@@ -1666,9 +1765,37 @@ document.addEventListener("alpine:init", () => {
             this.mobileMenuOpen = !this.mobileMenuOpen;
         },
 
+        formatToastMessage(message) {
+            if (typeof message === "string") return message;
+            if (message instanceof Error) return message.message || "Unexpected error.";
+            if (window.API && typeof window.API.formatErrorDetail === "function") {
+                return window.API.formatErrorDetail(message, "Action could not be completed.");
+            }
+            try { return JSON.stringify(message); } catch (_) { return String(message); }
+        },
+
+        validatePhone10(value, label = "Phone number", required = true) {
+            const raw = String(value || "").trim();
+            if (!raw) {
+                if (!required) return null;
+                throw new Error(`${label} is required. Please provide a 10-digit numeric number.`);
+            }
+            if (!/^\d+$/.test(raw)) {
+                throw new Error(`${label} must contain only numeric digits (0-9).`);
+            }
+            if (raw.length !== 10) {
+                throw new Error(`${label} must be exactly 10 digits. Provided: ${raw.length} digits.`);
+            }
+            return raw;
+        },
+
         showToast(message, type = "info") {
+            const safeMsg = this.formatToastMessage(message);
             const id = Date.now() + Math.random();
-            this.toasts.push({ id, message, type });
+            this.toasts.push({ id, message: safeMsg, type });
+            if (window.HMSComponents && typeof window.HMSComponents.announceToScreenReader === "function") {
+                window.HMSComponents.announceToScreenReader(safeMsg, type === "error" ? "assertive" : "polite");
+            }
             setTimeout(() => {
                 this.toasts = this.toasts.filter(t => t.id !== id);
             }, 3500);
@@ -1711,6 +1838,12 @@ document.addEventListener("alpine:init", () => {
                 crumbs.push({ label: "Mess & Dining", section: "mess" });
             } else if (this.activeSection === "inventory") {
                 crumbs.push({ label: "Inventory & Stock", section: "inventory" });
+            } else if (this.activeSection === "medical") {
+                crumbs.push({ label: "Clinic & Healthcare", section: "medical" });
+            } else if (this.activeSection === "facility") {
+                crumbs.push({ label: "Facility Ops & Sports", section: "facility" });
+            } else if (this.activeSection === "workflow" || this.activeSection === "grievance") {
+                crumbs.push({ label: "Grievances & Clearances", section: "workflow" });
             } else if (this.activeSection === "announcements") {
                 crumbs.push({ label: "Announcements", section: "announcements" });
             } else if (this.activeSection === "registrations") {
@@ -1754,15 +1887,17 @@ document.addEventListener("alpine:init", () => {
             if (!preset) return;
             this.loginCredentials.username = preset.username;
             this.loginCredentials.password = "Password123!";
+            this.loginError = "";
             try {
                 this.loginLoading = true;
                 const authData = await window.API.login(this.loginCredentials.username, this.loginCredentials.password);
                 this.onAuthenticated(authData.user);
                 this.activeRoleView = roleKey;
-                this.activeSection = "dashboard";
+                this.navigateTo("dashboard");
                 this.showToast(`Logged in as ${preset.label}`, "success");
             } catch (err) {
-                this.showToast(err.message || "Login failed", "error");
+                this.loginError = err.message || "Login failed";
+                this.showToast(this.loginError, "error");
             } finally {
                 this.loginLoading = false;
             }
@@ -1842,7 +1977,7 @@ selectPreset(preset) {
                     this.loginCredentials.password
                 );
                 this.onAuthenticated(authData.user);
-                this.activeSection = "dashboard";
+                this.navigateTo("dashboard");
                 this.showToast(`Welcome back, ${authData.user.first_name}!`, "success");
             } catch (err) {
                 this.loginError = err.message || "Invalid credentials or account locked.";
@@ -1873,7 +2008,12 @@ selectPreset(preset) {
                 this.loadMyStudentProfile();
                 this.loadMyComplaints();
                 this.loadMyAttendance();
-            } else if (this.activeRoleView === "super_admin" || this.activeRoleView === "hostel_admin") {
+            } else if (this.activeRoleView === "parent_guardian") {
+                this.loadGuardianPortalDashboard();
+            } else if (this.activeRoleView === "super_admin") {
+                this.loadExecutiveOverview();
+                this.loadUsers();
+            } else if (this.activeRoleView === "hostel_admin") {
                 this.loadUsers();
             }
         },
@@ -1925,174 +2065,86 @@ selectPreset(preset) {
             this.loadExecutiveOverview(true);
         },
 
-        openInstitutionalMetricDetail(type) {
+        async openInstitutionalMetricDetail(type, extraParams = {}) {
             this.institutionalMetricSearch = '';
-            let metric = { type, title: '', subtitle: '', count: '', icon: '', headers: [], rows: [] };
-            
-            if (type === 'campuses') {
-                metric.title = 'Institutional Campuses & Learning Centers';
-                metric.subtitle = '3 Accredited Operational Campuses & Specialized Facilities';
-                metric.icon = 'fa-city text-blue-600';
-                metric.count = '3 Campuses';
-                metric.headers = ['Campus Name', 'Campus Code', 'Category', 'Address & Zone', 'Est.', 'Primary Scope', 'Student Body'];
-                metric.rows = [
-                    ['North Academic Campus', 'NC-01', 'Main Academic & Residential', 'Sector 12, Vidya Vihar', '2018', 'Hostels, Central Library, Engineering Blocks', '1,800 Students'],
-                    ['South Technology Campus', 'SC-02', 'High-Tech Computing Hub', 'Sector 24, Cyber City', '2021', 'AI Innovation Centre, PG Hostels, Datacenter', '1,200 Students'],
-                    ['City Extension Research Wing', 'CC-03', 'Postgraduate Research Centre', 'Downtown Medical District', '2023', 'Bioinformatics Labs, Clinical Research Wing', '450 Scholars']
-                ];
-            } else if (type === 'hostels') {
-                metric.title = 'Hostel Residential Facilities';
-                metric.subtitle = '4 Managed Residential Halls across North and South Wings';
-                metric.icon = 'fa-hotel text-indigo-600';
-                metric.count = '4 Hostels';
-                metric.headers = ['Hostel Name', 'Hostel Code', 'Category', 'Total Capacity', 'Allocated Beds', 'Available Beds', 'Warden In-Charge'];
-                metric.rows = [
-                    ['Rabindranath Tagore Hostel', 'RTH-01', 'Boys Residential Hall', '110 Beds', '92 Occupants', '18 Beds Available', 'Dr. K. Sharma (Chief Warden)'],
-                    ['Sarojini Naidu Girls Hostel', 'SNGH-01', 'Girls Residential Hall', '95 Beds', '81 Occupants', '14 Beds Available', 'Dr. S. Mukherjee (Warden)'],
-                    ['Mother Teresa Girls Hostel', 'MTGH-01', 'Girls Residential Hall', '80 Beds', '67 Occupants', '13 Beds Available', 'Mrs. A. Sen (Warden)'],
-                    ['Srinivasa Ramanujan Tech Hostel', 'SRTH-01', 'Postgraduate Complex', '36 Beds', '10 Occupants', '26 Beds Available', 'Prof. V. Raman (Warden)']
-                ];
-            } else if (type === 'buildings') {
-                metric.title = 'Residential Blocks & Structural Wings';
-                metric.subtitle = '3 Modern Residential Blocks Built to Safety Standards';
-                metric.icon = 'fa-building text-emerald-600';
-                metric.count = '3 Residential Blocks';
-                metric.headers = ['Block / Wing Name', 'Block Code', 'Hostel Association', 'Floors', 'Total Rooms', 'Resident Capacity', 'Structural Certification'];
-                metric.rows = [
-                    ['Aryabhata Residential Block', 'BLK-ARYA', 'Rabindranath Tagore Hostel', 'G + 3 Floors', '56 Rooms', '112 Residents', 'Fire & Structural Safety Certified (2026)'],
-                    ['Bhaskara Residential Block', 'BLK-BHAS', 'Rabindranath Tagore Hostel', 'G + 3 Floors', '54 Rooms', '108 Residents', 'Fire & Structural Safety Certified (2026)'],
-                    ['Kalpana Chawla Residential Wing', 'BLK-KCW', 'Sarojini & Mother Teresa Hostels', 'G + 3 Floors', '56 Rooms', '101 Residents', 'Fire & Structural Safety Certified (2026)']
-                ];
-            } else if (type === 'departments') {
-                metric.title = 'Institutional Functional Divisions & Service Units';
-                metric.subtitle = '17 Specialized Divisions Powering Platform Operations';
-                metric.icon = 'fa-sitemap text-purple-600';
-                metric.count = '17 Divisions';
-                metric.headers = ['Department Code', 'Department Name', 'Operational Mandate', 'Lead Authority', 'Staff Count', 'Contact Extension'];
-                metric.rows = [
-                    ['RES-LIFE', 'Student Housing & Residence Life', 'Room Allotments, Check-in/out, Room Inventories', 'Dr. K. Sharma', '14 Staff', 'Ext 101'],
-                    ['FAC-MAINT', 'Facilities Maintenance & Engineering', 'Plumbing, Electrical, HVAC, Structural Repairs', 'Er. M. Verma', '18 Staff', 'Ext 104'],
-                    ['MESS-LOG', 'Mess & Dining Logistics', 'Kitchen Prep, Menus, Caloric Nutrition, Hygiene', 'Chef Sanjeev Kapoor', '32 Staff', 'Ext 108'],
-                    ['MED-CLINIC', 'Health Centre & Medical Dispensary', '24x7 Emergency OPD, Ambulance, Sick-Bay Care', 'Dr. P. Mehta', '8 Staff', 'Ext 102'],
-                    ['SEC-SURV', 'Security, Surveillance & Biometrics', 'Perimeter Patrols, CCTV, Night Watch, Gates', 'Col. R. Rathore', '26 Staff', 'Ext 100'],
-                    ['FIN-ACCTS', 'Finance, Accounts & Fee Billing', 'Hostel Fees, Caution Deposits, Treasury Challans', 'CA S. Gupta', '9 Staff', 'Ext 106'],
-                    ['GRV-STAT', 'Grievance Redressal & Anti-Ragging Cell', 'UGC Statutory Compliance, Confidential Hearings', 'Prof. R. Joshi', '6 Staff', 'Ext 103'],
-                    ['HSE-HYG', 'Housekeeping & Hygiene Operations', 'Corridor Sanitization, Waste Management, Pest Control', 'Ms. Anita Rao', '24 Staff', 'Ext 107'],
-                    ['SPRT-WELL', 'Sports, Gymnasium & Student Wellness', 'Courts, Gym, Recreation Tournaments, Equipment', 'Coach D. Singh', '7 Staff', 'Ext 111'],
-                    ['LND-LINEN', 'Laundry & Linen Services', 'Bi-weekly Linen Replacement, Industrial Laundry', 'Mr. T. Nair', '11 Staff', 'Ext 112'],
-                    ['IT-TELECOM', 'IT Infrastructure & Network Operations', 'High-Speed Wi-Fi, Firewalls, Server Infrastructure', 'Er. V. Bansal', '8 Staff', 'Ext 105'],
-                    ['PROC-STR', 'Procurement & Central Store', 'Rations, Spares, Asset Indents, Vendor Tenders', 'Mr. A. Kulkarni', '6 Staff', 'Ext 109'],
-                    ['EHS-SAFETY', 'Environmental Health & Safety (EHS)', 'Fire Drills, Water Potability, Emergency Plans', 'Er. N. Roy', '5 Staff', 'Ext 110'],
-                    ['GATE-OPS', 'Visitor Management & Gate Security', 'QR Digital Visitor Passes, Vehicle Check-in/out', 'Mr. H. Patel', '12 Staff', 'Ext 114'],
-                    ['LIB-READ', 'Hostel Library & Study Halls', 'Reading Rooms, Reference Books, Quiet Study Desks', 'Ms. K. Iyer', '4 Staff', 'Ext 115'],
-                    ['TRN-LOG', 'Campus Transport & Logistics', 'Campus Shuttles, Ambulance Dispatch, Supply Vans', 'Mr. B. Yadav', '8 Staff', 'Ext 116'],
-                    ['DSW-DIR', 'Dean of Student Welfare Directorate', 'Student Welfare, Clubs, Appeals, Institutional Oversight', 'Prof. M. K. Anand', '5 Staff', 'Ext 100']
-                ];
-            } else if (type === 'floors') {
-                metric.title = 'Hostel Living Levels & Floor Distribution';
-                metric.subtitle = '4 Managed Living Floors across all Residential Wings';
-                metric.icon = 'fa-layer-group text-cyan-600';
-                metric.count = '4 Living Levels';
-                metric.headers = ['Floor Level', 'Floor Code', 'Total Rooms', 'Single Rooms', 'Double Rooms', 'Bed Capacity', 'Designated Floor Warden'];
-                metric.rows = [
-                    ['Ground Floor', 'FL-00', '42 Rooms', '14 Single', '28 Double', '70 Beds', 'Ground Floor Attendant Station'],
-                    ['First Floor', 'FL-01', '42 Rooms', '14 Single', '28 Double', '70 Beds', 'Assistant Warden Office (East)'],
-                    ['Second Floor', 'FL-02', '42 Rooms', '14 Single', '28 Double', '70 Beds', 'Assistant Warden Office (West)'],
-                    ['Third Floor', 'FL-03', '40 Rooms', '12 Single', '28 Double', '68 Beds', 'Senior Resident Prefect Desk']
-                ];
-            } else if (type === 'rooms') {
-                metric.title = 'Residential Room Inventory';
-                metric.subtitle = '166 Rooms across Single and Double Occupancy Layouts';
-                metric.icon = 'fa-door-open text-amber-600';
-                metric.count = '166 Rooms';
-                metric.headers = ['Room Number', 'Hostel Facility', 'Floor Level', 'Room Type', 'Bed Capacity', 'Current Occupancy', 'Condition'];
-                metric.rows = [
-                    ['Room 101', 'Rabindranath Tagore Hostel', 'First Floor', 'Single Room', '1 Bed', '1/1 Occupied (Aarav Bakshi)', 'Excellent'],
-                    ['Room 102', 'Rabindranath Tagore Hostel', 'First Floor', 'Double Room', '2 Beds', '2/2 Occupied (Rohan Sharma, Vivaan Kapoor)', 'Excellent'],
-                    ['Room 103', 'Rabindranath Tagore Hostel', 'First Floor', 'Double Room', '2 Beds', '2/2 Occupied (Aditya Verma, Kabir Sen)', 'Good'],
-                    ['Room 104', 'Rabindranath Tagore Hostel', 'First Floor', 'Double Room', '2 Beds', '1/2 Occupied (Bed B Available)', 'Good'],
-                    ['Room 105', 'Rabindranath Tagore Hostel', 'First Floor', 'Single Room', '1 Bed', 'Available / Ready for Allotment', 'Turnaround Complete'],
-                    ['Room 101', 'Sarojini Naidu Girls Hostel', 'First Floor', 'Single Room', '1 Bed', '1/1 Occupied (Ananya Gupta)', 'Excellent'],
-                    ['Room 102', 'Sarojini Naidu Girls Hostel', 'First Floor', 'Double Room', '2 Beds', '2/2 Occupied (Diya Sharma, Ishita Roy)', 'Excellent'],
-                    ['Room 101', 'Mother Teresa Girls Hostel', 'First Floor', 'Single Room', '1 Bed', '1/1 Occupied (Mahima Puri)', 'Excellent'],
-                    ['Room 102', 'Mother Teresa Girls Hostel', 'First Floor', 'Single Room', '1 Bed', '1/1 Occupied (Malini Mehra)', 'Excellent'],
-                    ['Room 201-220', 'All Facilities (Summary)', 'Second Floor', 'Mixed Single/Double', '80 Beds', '62 Occupied, 18 Available', 'Inspected & Certified']
-                ];
-            } else if (type === 'beds') {
-                metric.title = 'Bed Inventory & Allotment Capacity';
-                metric.subtitle = '321 Certified Beds: 250 Allocated to Residents, 71 Available';
-                metric.icon = 'fa-bed text-violet-600';
-                metric.count = '321 Total Beds';
-                metric.headers = ['Bed Code', 'Hostel Facility', 'Room Number', 'Bed Type', 'Status', 'Assigned Resident', 'Rate per Semester'];
-                metric.rows = [
-                    ['101-A', 'Rabindranath Tagore Hostel', 'Room 101', 'Single Deluxe', 'Allocated', 'Aarav Bakshi (2410301057)', '₹35,000'],
-                    ['102-A', 'Rabindranath Tagore Hostel', 'Room 102', 'Shared Standard', 'Allocated', 'Rohan Sharma (26HMS002)', '₹28,000'],
-                    ['102-B', 'Rabindranath Tagore Hostel', 'Room 102', 'Shared Standard', 'Allocated', 'Vivaan Kapoor (26HMS003)', '₹28,000'],
-                    ['104-B', 'Rabindranath Tagore Hostel', 'Room 104', 'Shared Standard', 'Available / Vacant', 'Ready for Immediate Allotment', '₹28,000'],
-                    ['105-A', 'Rabindranath Tagore Hostel', 'Room 105', 'Single Deluxe', 'Available / Vacant', 'Ready for Immediate Allotment', '₹35,000'],
-                    ['101-A', 'Sarojini Naidu Girls Hostel', 'Room 101', 'Single Deluxe', 'Allocated', 'Ananya Gupta (26HMS015)', '₹35,000'],
-                    ['101-A', 'Mother Teresa Girls Hostel', 'Room 101', 'Single Deluxe', 'Allocated', 'Mahima Puri (26HMS191)', '₹35,000'],
-                    ['102-A', 'Mother Teresa Girls Hostel', 'Room 102', 'Single Deluxe', 'Allocated', 'Malini Mehra (26HMS192)', '₹35,000']
-                ];
-            } else if (type === 'students') {
-                metric.title = 'Active Resident Student Roster';
-                metric.subtitle = '250 Verified Resident Students Enrolled in the Platform';
-                metric.icon = 'fa-user-graduate text-emerald-600';
-                metric.count = '250 Active Residents';
-                metric.headers = ['Roll No / Enrollment', 'Student Full Name', 'Branch & Year', 'Hostel Facility', 'Room & Bed', 'Contact Phone', 'Allotment Status'];
-                metric.rows = [
-                    ['2410301057', 'Aarav Bakshi', 'CSE (1st Year)', 'Rabindranath Tagore Hostel', 'Room 101 (101-A)', '+91 98765 43210', 'Active Resident'],
-                    ['26HMS002', 'Rohan Sharma', 'ECE (2nd Year)', 'Rabindranath Tagore Hostel', 'Room 102 (102-A)', '+91 98765 43211', 'Active Resident'],
-                    ['26HMS003', 'Vivaan Kapoor', 'CSE (2nd Year)', 'Rabindranath Tagore Hostel', 'Room 102 (102-B)', '+91 98765 43212', 'Active Resident'],
-                    ['26HMS015', 'Ananya Gupta', 'AI-DS (1st Year)', 'Sarojini Naidu Girls Hostel', 'Room 101 (101-A)', '+91 98765 43225', 'Active Resident'],
-                    ['26HMS191', 'Mahima Puri', 'ECE (3rd Year)', 'Mother Teresa Girls Hostel', 'Room 101 (101-A)', '+91 98765 43401', 'Active Resident'],
-                    ['26HMS192', 'Malini Mehra', 'MECH (4th Year)', 'Mother Teresa Girls Hostel', 'Room 102 (102-A)', '+91 98765 43402', 'Active Resident'],
-                    ['26HMS249', 'Shreya Paul', 'AI-DS (1st Year)', 'Mother Teresa Girls Hostel', 'Room 135 (135-A)', '+91 98765 43459', 'Active Resident'],
-                    ['26HMS250', 'Shrishti Biswas', 'ECE (2nd Year)', 'Mother Teresa Girls Hostel', 'Room 135 (135-B)', '+91 98765 43460', 'Active Resident']
-                ];
-            } else if (type === 'users') {
-                metric.title = 'System User Accounts & Role Governance';
-                metric.subtitle = '1,741 System Accounts across 32 Operational Stakeholder Roles';
-                metric.icon = 'fa-id-badge text-rose-600';
-                metric.count = '1,741 Accounts';
-                metric.headers = ['Stakeholder Role', 'Role Category', 'Active Accounts', 'Access Scope', 'RBAC Authority Level', 'Multi-Factor Auth'];
-                metric.rows = [
-                    ['Super Administrator', 'System Administration', '1 Account', 'Complete Global Root Access', 'Level 0 (Full Control)', 'Enforced'],
-                    ['Institutional Admin', 'Executive Governance', '2 Accounts', 'Institution-Wide Management & Analytics', 'Level 1 (Executive)', 'Enforced'],
-                    ['Hostel Director', 'Operational Governance', '2 Accounts', 'All 4 Hostels Operations & Budgeting', 'Level 2 (Director)', 'Enforced'],
-                    ['Chief Warden', 'Student Welfare & Discipline', '3 Accounts', 'Hostel Cluster Welfare & Discipline', 'Level 2 (Warden Command)', 'Enforced'],
-                    ['Assistant Warden', 'Floor & Wing Governance', '6 Accounts', 'Assigned Hostel Wing & Attendance', 'Level 3 (Floor Level)', 'Standard'],
-                    ['Hostel Clerk / Accountant', 'Finance & Documentation', '4 Accounts', 'Invoices, Fee Receipts, Approvals', 'Level 4 (Clerical)', 'Standard'],
-                    ['Maintenance Plumber', 'Facilities Engineering', '2 Accounts', 'Plumbing Spares & Work Orders Only', 'Level 5 (Trade Scoped)', 'Standard'],
-                    ['Maintenance Electrician', 'Facilities Engineering', '2 Accounts', 'Electrical Spares & Work Orders Only', 'Level 5 (Trade Scoped)', 'Standard'],
-                    ['Mess Manager & Head Chef', 'Dining Services', '4 Accounts', 'Kitchen Menus, Food Quality & Rations', 'Level 5 (Dining Ops)', 'Standard'],
-                    ['Medical Officer & Staff Nurse', 'Healthcare Dispensary', '4 Accounts', 'Clinic Visits, Medical Leaves, Prescriptions', 'Level 4 (Clinical)', 'Standard'],
-                    ['Security Supervisor & Guards', 'Campus Security', '8 Accounts', 'Visitor Passes, Gate Logs, SOS Alerts', 'Level 5 (Security)', 'Standard'],
-                    ['Resident Students', 'Student Community', '250 Accounts', 'Room, Leave, Complaints, Mess, Fees', 'Level 6 (Self-Service)', 'Standard'],
-                    ['Parents & Guardians', 'Guardian Portal', '250 Accounts', 'Ward Attendance, Leaves, Emergency Alerts', 'Level 6 (Parent Portal)', 'Standard'],
-                    ['Other Specialized Staff', 'Logistics, Linen, Sports', '1,202 Accounts', 'Departmental Scoped Capabilities', 'Level 5 (Support)', 'Standard']
-                ];
-            } else if (type === 'dashboards') {
-                metric.title = 'Platform Operational Dashboards';
-                metric.subtitle = '28 Specialized Stakeholder Dashboards & Management Workspaces';
-                metric.icon = 'fa-gauge text-amber-600';
-                metric.count = '28 Dashboards';
-                metric.headers = ['Dashboard Workspace', 'Target Stakeholder Role', 'Primary Capabilities', 'Access Level'];
-                metric.rows = [
-                    ['Executive System Overview', 'Super Admin & Institutional Admin', 'Platform Health, KPI Grid, Live Telemetry, Governance', 'Root / Executive'],
-                    ['Hostel Operations Command', 'Hostel Director & Chief Warden', 'Occupancy, Curfew, High-Priority Grievances, Welfare', 'Director / Warden'],
-                    ['Floor Warden Station', 'Assistant Warden', 'Night Roll-Call, Leave Verification, Wing Discipline', 'Operational'],
-                    ['Student Self-Service Portal', 'Resident Student', 'Digital Room Allotment, Gate Passes, Complaints, Fees', 'Student Self-Service'],
-                    ['Parent Guardian Oversight', 'Parent / Guardian', 'Ward Attendance, Leave History, Fee Invoices, Alerts', 'Guardian Portal'],
-                    ['Facilities Maintenance Hub', 'Maintenance Trades (Plumber, Electrician)', 'Trade Scoped Spares, Work Order Dispatch & Resolution', 'Trade Scoped'],
-                    ['Mess & Dining Operations', 'Mess Manager & Chef', 'Meal Rosters, Caloric Balance, Supplier Inventory Ledger', 'Dining Scoped'],
-                    ['Healthcare Dispensary Desk', 'Doctor & Nurse', 'OPD Consultations, Sick-Bay Registry, Medical Certificates', 'Clinical Scoped'],
-                    ['Campus Security & Gatehouse', 'Security Supervisor & Guard', 'Digital Visitor Passes, Gate Logs, Emergency SOS Alerts', 'Security Scoped'],
-                    ['Finance & Accounts Desk', 'Hostel Accountant / Cashier', 'Fee Invoicing, Treasury Challans, Defaulter Alerts', 'Finance Scoped']
-                ];
-            }
-            this.selectedInstitutionalMetric = metric;
+            const metaMap = {
+                campuses: { subtitle: 'Live Registered Institutional Campuses', icon: 'fa-city text-blue-600' },
+                hostels: { subtitle: 'Live Residential Hostel Facilities & Occupancy', icon: 'fa-hotel text-indigo-600' },
+                buildings: { subtitle: 'Live Residential Buildings & Blocks', icon: 'fa-building text-emerald-600' },
+                departments: { subtitle: 'Live Functional Divisions & Staffing', icon: 'fa-sitemap text-purple-600' },
+                floors: { subtitle: 'Live Hostel Living Floors', icon: 'fa-layer-group text-cyan-600' },
+                rooms: { subtitle: 'Live Residential Rooms Inventory', icon: 'fa-door-open text-amber-600' },
+                beds: { subtitle: 'Live Bed Inventory & Occupants', icon: 'fa-bed text-violet-600' },
+                students: { subtitle: 'Live Registered Resident Students', icon: 'fa-user-graduate text-emerald-600' },
+                staff: { subtitle: 'Live Institutional Staff Accounts', icon: 'fa-user-tie text-indigo-600' },
+                users: { subtitle: 'Live System User Accounts', icon: 'fa-id-badge text-rose-600' },
+                dashboards: { subtitle: 'Live Stakeholder Roles & Active Dashboards', icon: 'fa-gauge text-amber-600' }
+            };
+            const m = metaMap[type] || { subtitle: 'Live Institutional Database Records', icon: 'fa-database text-brand-600' };
+            this.selectedInstitutionalMetric = {
+                type,
+                title: 'Loading...',
+                subtitle: m.subtitle,
+                icon: m.icon,
+                count: '...',
+                headers: [],
+                rows: []
+            };
             this.institutionalMetricModalOpen = true;
+            this.institutionalMetricLoading = true;
+            try {
+                const res = await window.API.getInstitutionDetail(type, extraParams);
+                this.selectedInstitutionalMetric = {
+                    type: res.type || type,
+                    title: res.title || 'Institutional Details',
+                    subtitle: m.subtitle,
+                    icon: m.icon,
+                    count: res.count || `${(res.rows || []).length} Records`,
+                    headers: res.headers || [],
+                    rows: res.rows || []
+                };
+            } catch (err) {
+                this.showToast(`Failed to load ${type}: ${err.message}`, "error");
+            } finally {
+                this.institutionalMetricLoading = false;
+            }
+        },
+
+        async openHierarchyExplorer() {
+            this.hierarchyExplorerOpen = true;
+            this.hierarchyDrillLevel = 'institution';
+            this.hierarchyPath = [];
+            this.hierarchySelectedCampus = null;
+            this.hierarchySelectedHostel = null;
+            this.hierarchySelectedBuilding = null;
+            this.hierarchySelectedFloor = null;
+            this.hierarchySelectedRoom = null;
+            this.hierarchyExplorerLoading = true;
+            try {
+                const res = await window.API.getInfrastructureHierarchy();
+                this.hierarchyExplorerTree = res.hierarchy || res;
+                if (this.hierarchyExplorerTree) {
+                    this.hierarchyPath = [this.hierarchyExplorerTree];
+                }
+            } catch (err) {
+                this.showToast(`Failed to load hierarchy: ${err.message}`, "error");
+            } finally {
+                this.hierarchyExplorerLoading = false;
+            }
+        },
+        get hierarchyActiveNode() {
+            if (this.hierarchyPath && this.hierarchyPath.length > 0) {
+                return this.hierarchyPath[this.hierarchyPath.length - 1];
+            }
+            return this.hierarchyExplorerTree || null;
+        },
+        enterHierarchyNode(node) {
+            if (!node) return;
+            this.hierarchyPath = [...(this.hierarchyPath || []), node];
+        },
+        drillHierarchyTo(index) {
+            if (!this.hierarchyPath) return;
+            this.hierarchyPath = this.hierarchyPath.slice(0, index + 1);
         },
 
         async runLiveDatabaseIntegrityScan() {
@@ -2140,6 +2192,7 @@ selectPreset(preset) {
                         ...this.dashboardStats,
                         ...stats,
                         hostels: { ...(this.dashboardStats.hostels || {}), ...(stats.hostels || {}) },
+                        occupancy: { ...(this.dashboardStats.occupancy || {}), ...(stats.occupancy || {}) },
                         students: { ...(this.dashboardStats.students || {}), ...(stats.students || {}) },
                         finance: { ...(this.dashboardStats.finance || {}), ...(stats.finance || {}) },
                         operations: { ...(this.dashboardStats.operations || {}), ...(stats.operations || {}) }
@@ -2157,7 +2210,7 @@ selectPreset(preset) {
                     window.API.getDepartmentsRegistry().catch(() => []),
                     window.API.getDepartmentAnalyticsSummary().catch(() => null)
                 ]);
-                this.departmentsList = depts || [];
+                this.departmentsList = Array.isArray(depts) ? depts : (depts?.items || []);
                 this.deptAnalyticsSummary = analytics;
                 if (!this.selectedDepartmentId && this.departmentsList.length > 0) {
                     this.selectedDepartmentId = this.departmentsList[0].id;
@@ -2195,15 +2248,15 @@ selectPreset(preset) {
                     window.API.getDepartmentDocuments(deptId).catch(() => [])
                 ]);
                 this.deptCockpitSummary = summary;
-                this.deptTasksList = (tasks && tasks.tasks) || [];
-                this.deptApprovalsList = (approvals && approvals.approvals) || [];
-                this.deptRequestsList = (requests && requests.requests) || [];
-                this.deptStaffList = staff || [];
-                this.deptLeadershipList = leadership || [];
-                this.deptResponsibilitiesList = resp || [];
-                this.deptResourcesList = resources || [];
-                this.deptAnnouncementsList = announcements || [];
-                this.deptDocumentsList = docs || [];
+                this.deptTasksList = Array.isArray(tasks) ? tasks : (tasks?.items || tasks?.tasks || []);
+                this.deptApprovalsList = Array.isArray(approvals) ? approvals : (approvals?.items || approvals?.approvals || []);
+                this.deptRequestsList = Array.isArray(requests) ? requests : (requests?.items || requests?.requests || []);
+                this.deptStaffList = Array.isArray(staff) ? staff : (staff?.items || []);
+                this.deptLeadershipList = Array.isArray(leadership) ? leadership : (leadership?.items || []);
+                this.deptResponsibilitiesList = Array.isArray(resp) ? resp : (resp?.items || []);
+                this.deptResourcesList = Array.isArray(resources) ? resources : (resources?.items || []);
+                this.deptAnnouncementsList = Array.isArray(announcements) ? announcements : (announcements?.items || []);
+                this.deptDocumentsList = Array.isArray(docs) ? docs : (docs?.items || []);
 
                 if (this.deptSubTab === 'hierarchy') {
                     this.deptHierarchyTree = await window.API.getDepartmentHierarchyTree().catch(() => []);
@@ -2399,7 +2452,9 @@ selectPreset(preset) {
             this.emergencyAnnouncement = null;
             this.dismissedEmergencyIds = [];
             this.userMenuOpen = false;
-            this.activeSection = "welcome";
+            this.activeSection = "login";
+            this.authTab = "login";
+            this.loginCredentials = { username: "", password: "" };
             this.showToast("Signed out successfully", "info");
         },
 
@@ -2456,6 +2511,13 @@ selectPreset(preset) {
             }
             if (rawPhone.length !== 10) {
                 this.registerError = `Phone number must be exactly 10 digits. Provided: ${rawPhone.length} digits.`;
+                this.showToast(this.registerError, 'error');
+                return;
+            }
+            try {
+                this.validatePhone10(this.registerForm.guardian_phone, "Guardian phone number", false);
+            } catch (phoneErr) {
+                this.registerError = phoneErr.message;
                 this.showToast(this.registerError, 'error');
                 return;
             }
@@ -2646,6 +2708,18 @@ selectPreset(preset) {
         },
 
         async handleSwitchRole(roleKey) {
+            // For super_admin or hostel_admin: permit sovereign administrative switching to ANY of the 32 stakeholder consoles
+            if (this.userRoles && (this.userRoles.includes("super_admin") || this.userRoles.includes("hostel_admin"))) {
+                this.activeRoleView = roleKey;
+                this.activeSection = "dashboard";
+                const preset = this.rolePresets.find(p => p.role === roleKey);
+                this.showToast(`Active console switched to ${preset ? preset.label : roleKey}`, "success");
+                this.loadDashboardStats();
+                if (roleKey === "student") this.loadMyStudentProfile();
+                if (roleKey === "super_admin") this.loadExecutiveOverview();
+                return;
+            }
+
             // Role-switching is disabled for single-role users
             if (!this.userRoles || this.userRoles.length <= 1) {
                 this.showToast("Role switching is disabled for single-role accounts.", "error");
@@ -2673,6 +2747,9 @@ selectPreset(preset) {
                     if (roleKey === "student") {
                         this.loadMyStudentProfile();
                         this.loadMyComplaints();
+                        this.loadStudentPortalDashboard();
+                    } else if (roleKey === "parent_guardian") {
+                        this.loadGuardianPortalDashboard();
                     } else if (roleKey === "maintenance_staff") {
                         this.loadMaintenanceTasks();
                     } else if (roleKey === "warden" || roleKey === "assistant_warden") {
@@ -2713,6 +2790,83 @@ selectPreset(preset) {
                 this.studentProfile = await window.API.getStudentProfile(sid);
             } catch (err) {
                 this.studentProfile = null;
+            }
+        },
+
+        async loadStudentPortalDashboard() {
+            try {
+                const sid = (this.currentUser && this.currentUser.linked_student_id) ? this.currentUser.linked_student_id : null;
+                this.studentPortalDashboard = await window.API.getStudentPortalDashboard(sid);
+            } catch (err) {
+                console.warn("Could not load student portal dashboard:", err);
+            }
+        },
+
+        async loadGuardianPortalDashboard(targetWardId = null) {
+            try {
+                this.guardianPortalDashboard = await window.API.getGuardianPortalDashboard(targetWardId);
+                if (this.guardianPortalDashboard && this.guardianPortalDashboard.selected_student_id) {
+                    this.portalActiveWardId = this.guardianPortalDashboard.selected_student_id;
+                }
+            } catch (err) {
+                console.warn("Could not load guardian portal dashboard:", err);
+            }
+        },
+
+        async switchGuardianWard(wardId) {
+            this.portalActiveWardId = wardId;
+            await this.loadGuardianPortalDashboard(wardId);
+        },
+
+        async submitStudentProfileUpdateRequest() {
+            try {
+                await window.API.createProfileUpdateRequest(this.portalProfileUpdateForm);
+                this.showToast("Profile update request submitted for administrative review.", "success");
+                this.portalProfileUpdateForm = { field_name: 'phone', new_value: '', reason: '' };
+                await this.loadStudentPortalDashboard();
+            } catch (err) {
+                this.showToast(err.message || "Failed to submit profile update request.", "error");
+            }
+        },
+
+        async submitAttendanceDispute() {
+            try {
+                await window.API.createAttendanceDispute(this.portalAttendanceDisputeForm);
+                this.showToast("Attendance dispute submitted for review.", "success");
+                this.portalAttendanceDisputeForm = { attendance_date: '', recorded_status: 'Absent', claimed_status: 'Present', reason: '' };
+                await this.loadStudentPortalDashboard();
+            } catch (err) {
+                this.showToast(err.message || "Failed to submit attendance dispute.", "error");
+            }
+        },
+
+        async submitStudentServiceRequest() {
+            try {
+                await window.API.createStudentServiceRequest(this.portalServiceRequestForm);
+                this.showToast("Service request submitted successfully.", "success");
+                this.portalServiceRequestForm = { request_type: 'Room_Change', subject: '', description: '', priority: 'Normal' };
+                await this.loadStudentPortalDashboard();
+            } catch (err) {
+                this.showToast(err.message || "Failed to submit service request.", "error");
+            }
+        },
+
+        async submitGuardianInquiry() {
+            try {
+                const payload = {
+                    ...this.portalGuardianInquiryForm,
+                    student_id: this.portalActiveWardId || (this.guardianPortalDashboard?.selected_student_id)
+                };
+                if (!payload.student_id) {
+                    this.showToast("Please select a linked ward first.", "error");
+                    return;
+                }
+                await window.API.createGuardianRequest(payload);
+                this.showToast("Inquiry submitted to department.", "success");
+                this.portalGuardianInquiryForm = { category: 'Hostel_Inquiry', department: 'Warden', subject: '', description: '', priority: 'Normal' };
+                await this.loadGuardianPortalDashboard(payload.student_id);
+            } catch (err) {
+                this.showToast(err.message || "Failed to submit inquiry.", "error");
             }
         },
 
@@ -3205,6 +3359,19 @@ selectPreset(preset) {
             }
         },
 
+        printAllocationSlip() {
+            document.body.classList.add('hms-printing-slip');
+            const cleanup = () => {
+                document.body.classList.remove('hms-printing-slip');
+                window.removeEventListener('afterprint', cleanup);
+            };
+            window.addEventListener('afterprint', cleanup);
+            setTimeout(() => {
+                window.print();
+                setTimeout(cleanup, 1000);
+            }, 50);
+        },
+
         async viewSlip(allocationId) {
             try {
                 this.selectedAllocationSlip = await window.API.getAllocation(allocationId);
@@ -3628,13 +3795,15 @@ selectPreset(preset) {
         },
 
         navigateTo(section) {
-            if (this.activeSection === section) return;
-
+            if (section === "complaints") {
+                section = "workflow";
+            }
             // Route guard: unauthenticated users cannot access operational sections
             if (!this.isAuthenticated) {
                 if (section !== "welcome" && section !== "login") {
                     this.showToast("Please sign in to access operational modules.", "info");
                     this.activeSection = "login";
+                    this.authTab = "login";
                     this.mobileMenuOpen = false;
                     return;
                 }
@@ -3655,116 +3824,111 @@ selectPreset(preset) {
             this.activeSection = section;
             this.mobileMenuOpen = false;
 
-            // Preserve view-specific state; avoid redundant network requests if already populated
+            // Instant scroll reset to top without sluggish animation stalls
+            const wrapper = document.getElementById("main-content-wrapper");
+            if (wrapper) wrapper.scrollTop = 0;
+            const mainEl = document.getElementById("main-content") || document.querySelector("main");
+            if (mainEl) mainEl.scrollTop = 0;
+            window.scrollTo(0, 0);
+
+            // Load active section and active sub-tab only (prevents 10+ parallel request bursts on navigation)
             if (section === 'dashboard') {
-                if (!this.dashboardStats) this.loadDashboardStats();
-                if (['warden', 'assistant_warden', 'chief_warden', 'hostel_admin', 'super_admin'].includes(this.activeRoleView)) {
-                    Promise.allSettled([
-                        this.loadWardenDashboard(),
-                        this.loadShiftHandovers(),
-                        this.loadRoomInspections(),
-                        this.loadDisciplinaryIncidents(),
-                        this.loadDisciplinaryActions()
-                    ]);
+                this.loadDashboardStats();
+                if (this.activeRoleView === 'super_admin') {
+                    this.loadExecutiveOverview();
+                } else if (this.activeRoleView === 'student') {
+                    Promise.allSettled([this.loadMyStudentProfile(), this.loadMyComplaints(), this.loadMyAttendance()]);
+                } else if (this.activeRoleView === 'parent_guardian') {
+                    this.loadGuardianPortalDashboard();
+                } else if (['warden', 'assistant_warden', 'chief_warden', 'hostel_admin'].includes(this.activeRoleView)) {
+                    Promise.allSettled([this.loadWardenDashboard(), this.loadDisciplinaryIncidents()]);
                 }
             } else if (section === 'allocations') {
-                Promise.allSettled([
-                    this.loadAllocations(),
-                    this.loadAvailableBeds(),
-                    this.loadTransfers(),
-                    this.loadUnallocatedStudents()
-                ]);
+                Promise.allSettled([this.loadAllocations(), this.loadAvailableBeds()]);
             } else if (section === 'attendance') {
                 if (this.activeRoleView === 'student' || this.activeRoleView === 'parent_guardian') {
                     this.loadMyAttendance();
                 } else {
-                    this.loadAttendanceSummary();
-                    this.loadStudentsForMarking();
+                    Promise.allSettled([this.loadAttendanceSummary(), this.loadStudentsForMarking()]);
                 }
             } else if (section === 'leaves') {
-                this.loadLeaveApplications();
-                this.loadOutpasses();
-                this.loadOverdueOutpasses();
+                if (this.leaveSubTab === 'outpasses') this.loadOutpasses();
+                else if (this.leaveSubTab === 'overdue') this.loadOverdueOutpasses();
+                else this.loadLeaveApplications();
             } else if (section === 'visitors') {
-                this.loadActiveVisitors();
-                this.loadVisitorLogs();
-                this.loadGateEntries();
-                this.loadSecurityIncidents();
-                this.loadNightPatrols();
-                this.loadBlacklist();
-                this.loadEmergencySOS();
-                this.loadEmergencyBroadcasts();
+                if (this.visitorSubTab === 'history') this.loadVisitorLogs();
+                else if (this.visitorSubTab === 'gate') this.loadGateEntries();
+                else if (this.visitorSubTab === 'incidents') this.loadSecurityIncidents();
+                else if (this.visitorSubTab === 'patrols') this.loadNightPatrols();
+                else if (this.visitorSubTab === 'blacklist') this.loadBlacklist();
+                else if (this.visitorSubTab === 'emergency') Promise.allSettled([this.loadEmergencySOS(), this.loadEmergencyBroadcasts()]);
+                else this.loadActiveVisitors();
             } else if (section === 'medical') {
-                this.loadClinicOPDVisits();
-                this.loadSickLeaveCertificates();
+                if (this.medicalSubTab === 'certificates') this.loadSickLeaveCertificates();
+                else this.loadClinicOPDVisits();
             } else if (section === 'facility') {
-                this.loadPMSchedules();
-                this.loadRoomAssetAudits();
-                this.loadSpareParts();
-                this.loadHousekeepingLogs();
-                this.loadRoomTurnarounds();
-                this.loadLaundryBatches();
-                this.loadLinenInventory();
-                this.loadCampusVehicles();
-                this.loadTransportRoutes();
-                this.loadTransportRequisitions();
-                this.loadSportsEquipment();
-                this.loadSportsIssuances();
-                this.loadSportsBookings();
+                if (this.facilitySubTab === 'assets') this.loadRoomAssetAudits();
+                else if (this.facilitySubTab === 'spares') this.loadSpareParts();
+                else if (this.facilitySubTab === 'housekeeping') Promise.allSettled([this.loadHousekeepingLogs(), this.loadRoomTurnarounds()]);
+                else if (this.facilitySubTab === 'laundry') Promise.allSettled([this.loadLaundryBatches(), this.loadLinenInventory()]);
+                else if (this.facilitySubTab === 'transport') Promise.allSettled([this.loadCampusVehicles(), this.loadTransportRoutes(), this.loadTransportRequisitions()]);
+                else if (this.facilitySubTab === 'sports') Promise.allSettled([this.loadSportsEquipment(), this.loadSportsIssuances(), this.loadSportsBookings()]);
+                else this.loadPMSchedules();
             } else if (section === 'workflow' || section === 'grievance') {
-                this.loadGrievances();
-                this.loadNoDuesRequests();
-                this.loadSLAEscalations();
+                if (this.workflowSubTab === 'nodues') this.loadNoDuesRequests();
+                else if (this.workflowSubTab === 'escalations') this.loadSLAEscalations();
+                else this.loadGrievances();
             } else if (section === 'finance') {
-                this.loadFeeStructures();
-                this.loadInvoicesList();
-                this.loadBankChallans();
-                this.loadCashierShifts();
-                this.loadFeeWaivers();
+                if (this.feeSubTab === 'challans') this.loadBankChallans();
+                else if (this.feeSubTab === 'cashier') this.loadCashierShifts();
+                else if (this.feeSubTab === 'waivers') this.loadFeeWaivers();
+                else if (this.feeSubTab === 'payments') this.loadPaymentsList();
+                else if (this.feeSubTab === 'refunds') this.loadRefundsList();
+                else if (this.feeSubTab === 'structures') this.loadFeeStructures();
+                else if (this.feeSubTab === 'reports') Promise.allSettled([this.loadFinancialDashboard(), this.loadFinancialReport()]);
+                else this.loadInvoicesList();
             } else if (section === 'mess') {
                 if (this.activeRoleView === 'student' || this.activeRoleView === 'parent_guardian') {
-                    this.loadMessMenus();
-                    this.loadMessRebates();
-                } else {
-                    this.loadMessDashboard();
-                    this.loadMessMenus();
-                    this.loadMessSubscriptions();
-                    this.loadMessRebates();
-                    this.loadKitchenRecipes();
-                    this.loadKitchenProductionLogs();
-                    this.loadKitchenRationRequisitions();
-                    this.loadKitchenHygieneAudits();
-                }
+                    Promise.allSettled([this.loadMessMenus(), this.loadMessRebates()]);
+                } else if (this.messSubTab === 'menus') this.loadMessMenus();
+                else if (this.messSubTab === 'subscriptions') this.loadMessSubscriptions();
+                else if (this.messSubTab === 'rebates') this.loadMessRebates();
+                else if (this.messSubTab === 'recipes') this.loadKitchenRecipes();
+                else if (this.messSubTab === 'production') this.loadKitchenProductionLogs();
+                else if (this.messSubTab === 'requisitions') this.loadKitchenRationRequisitions();
+                else if (this.messSubTab === 'hygiene') this.loadKitchenHygieneAudits();
+                else this.loadMessDashboard();
             } else if (section === 'inventory') {
-                this.loadInventoryDashboard();
-                this.loadInventoryItems();
-                this.loadSuppliers();
-                this.loadPurchaseOrders();
+                if (this.inventorySubTab === 'suppliers') this.loadSuppliers();
+                else if (this.inventorySubTab === 'purchase_orders') this.loadPurchaseOrders();
+                else if (this.inventorySubTab === 'items') this.loadInventoryItems();
+                else this.loadInventoryDashboard();
             } else if (section === 'registrations') {
-                this.loadPendingRegistrations();
-                this.loadAdmissions();
-                this.loadAdmissionStats();
+                Promise.allSettled([this.loadPendingRegistrations(), this.loadAdmissions(), this.loadAdmissionStats()]);
             } else if (section === 'announcements') {
                 this.loadAnnouncements();
             } else if (section === 'admin') {
-                this.loadAdminDepartments();
-                this.loadAdminDashboards();
                 if (this.activeRoleView === 'auditor') {
                     this.adminTab = 'audit';
                     this.loadAdminAuditLogs();
                 } else if (this.activeRoleView === 'it_admin') {
-                    if (this.adminTab === 'settings' || this.adminTab === 'users' || this.adminTab === 'registrations') {
+                    if (['settings', 'users', 'registrations'].includes(this.adminTab)) {
                         this.adminTab = 'audit';
                     }
-                    this.loadAdminRolesAndPermissions();
-                    this.loadAdminAuditLogs();
-                    this.loadAdminBackups();
+                    if (this.adminTab === 'backups') this.loadAdminBackups();
+                    else if (this.adminTab === 'roles') this.loadAdminRolesAndPermissions();
+                    else this.loadAdminAuditLogs();
                 } else {
-                    this.loadAdminSettings();
-                    this.loadAdminUsers();
-                    this.loadAdminRolesAndPermissions();
-                    this.loadAdminAuditLogs();
-                    this.loadAdminBackups();
+                    if (this.adminTab === 'users') this.loadAdminUsers();
+                    else if (this.adminTab === 'registrations') this.loadPendingRegistrations();
+                    else if (this.adminTab === 'roles') this.loadAdminRolesAndPermissions();
+                    else if (this.adminTab === 'departments') this.loadAdminDepartments();
+                    else if (this.adminTab === 'dashboards') this.loadAdminDashboards();
+                    else if (this.adminTab === 'audit') this.loadAdminAuditLogs();
+                    else if (this.adminTab === 'backups') this.loadAdminBackups();
+                    else if (this.adminTab === 'infrastructure') this.loadInfrastructureData();
+                    else if (this.adminTab === 'governance') this.loadAdminGovernance();
+                    else this.loadAdminSettings();
                 }
             }
             this.navigationLatencyMs = parseFloat((performance.now() - t0).toFixed(2));
@@ -4341,7 +4505,13 @@ selectPreset(preset) {
                 this.showToast("No resident students loaded for attendance marking.", "warning");
                 return;
             }
+            if (this.actionBusy.attendanceSubmit) return;
+            this.actionBusy.attendanceSubmit = true;
             try {
+                // Enforce approved leave lock strictly
+                this.attendanceMarkingStudents.forEach(s => {
+                    if (s.is_on_leave) s.status = "On Leave";
+                });
                 const activeToMark = this.attendanceMarkingStudents.filter(s => s.status && s.status !== "Not Marked");
                 if (activeToMark.length === 0) {
                     this.showToast("All students are set to 'Not Marked'. Please mark at least one student before saving.", "warning");
@@ -4349,7 +4519,7 @@ selectPreset(preset) {
                 }
                 const records = activeToMark.map(s => ({
                     student_id: s.student_id,
-                    status: s.status === "On Leave" ? "On_Leave" : s.status,
+                    status: s.is_on_leave ? "On_Leave" : (s.status === "On Leave" ? "On_Leave" : s.status),
                     remarks: s.remarks || ""
                 }));
                 const res = await window.API.bulkMarkAttendance({
@@ -4362,6 +4532,8 @@ selectPreset(preset) {
                 await this.loadStudentsForMarking();
             } catch (err) {
                 this.showToast(`Failed to submit attendance: ${err.message}`, "error");
+            } finally {
+                this.actionBusy.attendanceSubmit = false;
             }
         },
 
@@ -4424,8 +4596,13 @@ selectPreset(preset) {
                 this.showToast("Please enter travel destination address.", "error");
                 return;
             }
-            if (!form.emergency_contact || form.emergency_contact.trim().length < 7) {
-                this.showToast("Please provide emergency contact number.", "error");
+            try {
+                form.emergency_contact = this.validatePhone10(form.emergency_contact, "Emergency contact phone", true);
+                if (form.guardian_contact && String(form.guardian_contact).trim()) {
+                    form.guardian_contact = this.validatePhone10(form.guardian_contact, "Guardian phone number", false);
+                }
+            } catch (phoneErr) {
+                this.showToast(phoneErr.message, "error");
                 return;
             }
             try {
@@ -4576,6 +4753,27 @@ selectPreset(preset) {
             }
         },
 
+        async verifyVisitorStudentId() {
+            const ref = String(this.newVisitor.student_id || "").trim();
+            this.verifiedVisitorStudent = null;
+            this.visitorStudentError = "";
+            if (!ref) {
+                this.visitorStudentError = "Enter a valid Resident Student ID (e.g. STU-2026-0001).";
+                return null;
+            }
+            this.verifyingVisitorStudent = true;
+            try {
+                const st = await window.API.verifyVisitorStudent(ref);
+                this.verifiedVisitorStudent = st;
+                return st;
+            } catch (err) {
+                this.visitorStudentError = err.message || "Resident Student ID not found or ineligible.";
+                return null;
+            } finally {
+                this.verifyingVisitorStudent = false;
+            }
+        },
+
         async submitVisitorRegistration() {
             const form = this.newVisitor;
             if (!form.name || form.name.trim().length < 2) {
@@ -4591,22 +4789,36 @@ selectPreset(preset) {
                 this.showToast("Please enter ID proof document number.", "error");
                 return;
             }
+            if (!String(form.student_id || '').trim()) {
+                this.visitorStudentError = "Resident Student ID is required.";
+                this.showToast("Please enter and verify the Resident Student ID.", "error");
+                return;
+            }
             if (!form.purpose || form.purpose.trim().length < 3) {
                 this.showToast("Please state visit purpose.", "error");
                 return;
             }
+            if (this.actionBusy.visitorSubmit) return;
+            this.actionBusy.visitorSubmit = true;
             try {
-                const res = await window.API.registerVisitor(form);
-                this.showToast(`Visitor pass #${res.pass_number} created successfully!`, "success");
+                const verified = await this.verifyVisitorStudentId();
+                if (!verified) {
+                    this.showToast(this.visitorStudentError || "Resident student verification failed.", "error");
+                    return;
+                }
+                const payload = { ...form, student_id: String(verified.student_roll_no || form.student_id).trim() };
+                const res = await window.API.registerVisitor(payload);
+                this.showToast(`Visitor pass #${res.pass_number} created for ${verified.student_name}!`, "success");
                 this.visitorSubTab = "active";
-                // Reset form
+                this.verifiedVisitorStudent = null;
+                this.visitorStudentError = "";
                 this.newVisitor = {
                     name: "",
                     phone: "",
                     id_proof_type: "Aadhaar",
                     id_proof_number: "",
                     address: "",
-                    student_id: 1,
+                    student_id: "",
                     purpose: "Family Visit",
                     expected_exit_time: "",
                     immediate_checkin: true
@@ -4615,6 +4827,8 @@ selectPreset(preset) {
                 await this.loadVisitorLogs();
             } catch (err) {
                 this.showToast(`Registration failed: ${err.message}`, "error");
+            } finally {
+                this.actionBusy.visitorSubmit = false;
             }
         },
 
@@ -5365,7 +5579,8 @@ selectPreset(preset) {
             this.messLoading = true;
             try {
                 const params = {};
-                this.messSubscriptionsList = await window.API.getMessSubscriptions(params);
+                const res = await window.API.getMessSubscriptions(params);
+                this.messSubscriptionsList = Array.isArray(res) ? res : (res?.records || res?.items || []);
             } catch (err) {
                 this.showToast(`Failed to load subscriptions: ${err.message}`, "error");
             } finally {
@@ -5451,7 +5666,7 @@ selectPreset(preset) {
                     meal_type: this.qrMealAttendance.meal_type,
                     meal_date: this.qrMealAttendance.meal_date
                 };
-                const res = await window.API.verifyQRMealAttendance(payload);
+                const res = await window.API.verifyMealAttendanceQR(payload);
                 this.showToast(`Meal verified: ${res.student_name} (${res.student_uid})!`, "success");
                 this.qrAttendanceModalOpen = false;
                 this.qrMealAttendance.qr_token = "";
@@ -5504,11 +5719,12 @@ selectPreset(preset) {
 
         async handleCreateSupplier() {
             try {
+                const validatedPhone = this.validatePhone10(this.newSupplier.phone, "Supplier phone", false);
                 const payload = {
                     name: this.newSupplier.name,
                     code: this.newSupplier.code || null,
                     contact_person: this.newSupplier.contact_person || null,
-                    phone: this.newSupplier.phone || null,
+                    phone: validatedPhone,
                     email: this.newSupplier.email || null,
                     address: this.newSupplier.address || null,
                     tax_id: this.newSupplier.tax_id || null,
@@ -5734,6 +5950,20 @@ selectPreset(preset) {
             }
         },
 
+        addKitchenRecipeIngredient() {
+            this.newKitchenRecipe.ingredients.push({
+                item_id: "",
+                quantity: 1,
+                quantity_per_yield: 1,
+                unit: "kg",
+                notes: ""
+            });
+        },
+
+        removeKitchenRecipeIngredient(index) {
+            this.newKitchenRecipe.ingredients.splice(index, 1);
+        },
+
         addIngredientToNewRecipe() {
             if (!this.newRecipeIngredient.item_id) {
                 this.showToast("Please select an inventory item ingredient", "warning");
@@ -5760,6 +5990,16 @@ selectPreset(preset) {
                     this.showToast("Please add at least one ingredient to the recipe BOM", "warning");
                     return;
                 }
+                const normalizedIngredients = this.newKitchenRecipe.ingredients.map(ing => {
+                    const item = (this.inventoryItemsList || []).find(i => i.id == ing.item_id);
+                    return {
+                        item_id: parseInt(ing.item_id),
+                        item_name: ing.item_name || (item ? item.name : `Item #${ing.item_id}`),
+                        quantity_per_yield: parseFloat(ing.quantity_per_yield || ing.quantity) || 1.0,
+                        unit: ing.unit || (item ? item.unit : "kg"),
+                        notes: ing.notes || ""
+                    };
+                });
                 const payload = {
                     recipe_name: this.newKitchenRecipe.recipe_name,
                     meal_type: this.newKitchenRecipe.meal_type,
@@ -5769,7 +6009,7 @@ selectPreset(preset) {
                     preparation_instructions: this.newKitchenRecipe.preparation_instructions || "",
                     allergens: this.newKitchenRecipe.allergens || "",
                     is_active: true,
-                    ingredients: this.newKitchenRecipe.ingredients
+                    ingredients: normalizedIngredients
                 };
                 await window.API.createKitchenRecipe(payload);
                 this.showToast("Kitchen recipe created successfully!", "success");
@@ -5840,6 +6080,19 @@ selectPreset(preset) {
             }
         },
 
+        addKitchenRequisitionItem() {
+            this.newKitchenRequisition.items.push({
+                item_id: "",
+                requested_quantity: 1,
+                unit: "kg",
+                notes: ""
+            });
+        },
+
+        removeKitchenRequisitionItem(index) {
+            this.newKitchenRequisition.items.splice(index, 1);
+        },
+
         addItemToNewRequisition() {
             if (!this.newRequisitionItem.item_id) {
                 this.showToast("Please select an item to requisition", "warning");
@@ -5866,13 +6119,23 @@ selectPreset(preset) {
                     this.showToast("Please add at least one item to requisition", "warning");
                     return;
                 }
+                const normalizedItems = this.newKitchenRequisition.items.map(itm => {
+                    const item = (this.inventoryItemsList || []).find(i => i.id == itm.item_id);
+                    return {
+                        item_id: parseInt(itm.item_id),
+                        item_name: itm.item_name || (item ? item.name : `Item #${itm.item_id}`),
+                        requested_quantity: parseFloat(itm.requested_quantity) || 1.0,
+                        unit: itm.unit || (item ? item.unit : "kg"),
+                        notes: itm.notes || ""
+                    };
+                });
                 const payload = {
                     requisition_date: this.newKitchenRequisition.requisition_date,
                     meal_type: this.newKitchenRequisition.meal_type,
                     hostel_id: parseInt(this.newKitchenRequisition.hostel_id) || 1,
                     shift: this.newKitchenRequisition.shift || "Morning",
                     remarks: this.newKitchenRequisition.remarks || "",
-                    items: this.newKitchenRequisition.items
+                    items: normalizedItems
                 };
                 await window.API.createKitchenRationRequisition(payload);
                 this.showToast("Kitchen ration requisition submitted!", "success");
@@ -5954,6 +6217,19 @@ selectPreset(preset) {
             }
         },
 
+        addPurchaseOrderItem() {
+            this.newPurchaseOrder.items.push({
+                item_id: "",
+                ordered_quantity: 10,
+                unit_price_paise: 10000,
+                unit: "kg"
+            });
+        },
+
+        removePurchaseOrderItem(index) {
+            this.newPurchaseOrder.items.splice(index, 1);
+        },
+
         addItemToNewPO() {
             if (!this.newPOItem.item_id) {
                 this.showToast("Please select an item for the purchase order", "warning");
@@ -5984,6 +6260,16 @@ selectPreset(preset) {
                     this.showToast("Please add at least one line item to the purchase order", "warning");
                     return;
                 }
+                const normalizedPOItems = this.newPurchaseOrder.items.map(itm => {
+                    const item = (this.inventoryItemsList || []).find(i => i.id == itm.item_id);
+                    return {
+                        item_id: parseInt(itm.item_id),
+                        item_name: itm.item_name || (item ? item.name : `Item #${itm.item_id}`),
+                        ordered_quantity: parseFloat(itm.ordered_quantity) || 1.0,
+                        unit_price_paise: parseInt(itm.unit_price_paise) || 0,
+                        unit: itm.unit || (item ? item.unit : "kg")
+                    };
+                });
                 const payload = {
                     supplier_id: parseInt(this.newPurchaseOrder.supplier_id),
                     hostel_id: parseInt(this.newPurchaseOrder.hostel_id) || 1,
@@ -5992,7 +6278,7 @@ selectPreset(preset) {
                     delivery_address: this.newPurchaseOrder.delivery_address || "",
                     terms_and_conditions: this.newPurchaseOrder.terms_and_conditions || "",
                     tax_amount_paise: parseInt(this.newPurchaseOrder.tax_amount_paise) || 0,
-                    items: this.newPurchaseOrder.items
+                    items: normalizedPOItems
                 };
                 await window.API.createPurchaseOrder(payload);
                 this.showToast("Purchase order created and submitted successfully!", "success");
@@ -6749,6 +7035,9 @@ selectPreset(preset) {
                 if (this.infraSubTab === 'hostels') await this.loadInfraHostels();
                 if (this.infraSubTab === 'buildings_blocks') await this.loadInfraBuildingsAndBlocks();
                 if (this.infraSubTab === 'rooms_beds') await this.loadInfraRooms();
+                if (!this.executiveOverviewData && (this.hasRole("super_admin") || this.activeRoleView === "super_admin")) {
+                    this.loadExecutiveOverview();
+                }
             } catch (err) {
                 console.error("Infrastructure loading error:", err);
             } finally {
@@ -6811,7 +7100,8 @@ selectPreset(preset) {
 
         async handleCreateCampus() {
             try {
-                await window.API.createCampus(this.infraCampusForm);
+                const validatedPhone = this.validatePhone10(this.infraCampusForm.contact_phone, "Campus contact phone", false);
+                await window.API.createCampus({ ...this.infraCampusForm, contact_phone: validatedPhone || "" });
                 this.showToast("Campus created successfully!", "success");
                 this.infraCampusModalOpen = false;
                 await this.loadInfrastructureData();
@@ -7991,10 +8281,11 @@ selectPreset(preset) {
 
         async handleCreateGateEntry() {
             try {
+                const validatedPhone = this.validatePhone10(this.newGateEntry.contact_phone, "Contact phone", true);
                 await window.API.createGateEntry({
                     entry_type: this.newGateEntry.entry_type,
                     driver_or_person_name: this.newGateEntry.driver_or_person_name,
-                    contact_phone: this.newGateEntry.contact_phone,
+                    contact_phone: validatedPhone,
                     vehicle_number: this.newGateEntry.vehicle_number || null,
                     company_or_agency: this.newGateEntry.company_or_agency || null,
                     purpose: this.newGateEntry.purpose,
@@ -8116,9 +8407,10 @@ selectPreset(preset) {
 
         async handleCreateBlacklist() {
             try {
+                const validatedPhone = this.validatePhone10(this.newBlacklist.phone, "Mobile number", true);
                 await window.API.createBlacklist({
                     visitor_name: this.newBlacklist.visitor_name,
-                    phone: this.newBlacklist.phone,
+                    phone: validatedPhone,
                     id_proof_number: this.newBlacklist.id_proof_number || null,
                     reason_for_ban: this.newBlacklist.reason_for_ban
                 });
@@ -8183,21 +8475,35 @@ selectPreset(preset) {
         },
 
         async handleCreateEmergencyBroadcast() {
+            if (this.actionBusy.emergencyBroadcast) return;
+            const b = this.newEmergencyBroadcast;
+            if (!b.title || b.title.trim().length < 3 || !b.message || b.message.trim().length < 5) {
+                this.showToast("Please provide broadcast title and message.", "error");
+                return;
+            }
+            if (b.target_scope === "Hostel_Specific" && !b.target_hostel_id) {
+                this.showToast("Please select a target hostel for hostel-specific broadcast.", "error");
+                return;
+            }
+            this.actionBusy.emergencyBroadcast = true;
             try {
-                await window.API.createEmergencyBroadcast({
-                    title: this.newEmergencyBroadcast.title,
-                    message: this.newEmergencyBroadcast.message,
-                    severity: this.newEmergencyBroadcast.severity,
-                    target_scope: this.newEmergencyBroadcast.target_scope,
-                    target_hostel_id: parseInt(this.newEmergencyBroadcast.target_hostel_id) || null,
-                    broadcast_channels: this.newEmergencyBroadcast.broadcast_channels || "In-App,Web-Push"
+                const res = await window.API.createEmergencyBroadcast({
+                    title: b.title.trim(),
+                    message: b.message.trim(),
+                    severity: b.severity,
+                    target_scope: b.target_scope,
+                    target_hostel_id: b.target_scope === "Hostel_Specific" ? (parseInt(b.target_hostel_id) || null) : null,
+                    broadcast_channels: b.broadcast_channels || "In-App,Web-Push"
                 });
-                this.showToast("Campus emergency broadcast published.", "success");
+                const statusInfo = res.delivery_status ? ` (${res.delivery_status}: ${res.delivered_count || 0} In-App, ${res.queued_count || 0} External Queued)` : "";
+                this.showToast(`Emergency broadcast ${res.broadcast_code || ""} published${statusInfo}.`, "success");
                 this.emergencyBroadcastModalOpen = false;
                 this.newEmergencyBroadcast = { title: "", message: "", severity: "Urgent", target_scope: "Campus_Wide", target_hostel_id: null, broadcast_channels: "In-App,Web-Push" };
                 await this.loadEmergencyBroadcasts();
             } catch (err) {
                 this.showToast(err.message, "error");
+            } finally {
+                this.actionBusy.emergencyBroadcast = false;
             }
         },
 
@@ -8291,13 +8597,14 @@ selectPreset(preset) {
 
         async handleSaveStudentMedicalProfile() {
             try {
+                const validatedPhone = this.validatePhone10(this.medicalProfileForm.emergency_contact_phone, "Emergency contact phone", true);
                 await window.API.upsertStudentMedicalProfile({
                     student_id: parseInt(this.medicalProfileForm.student_id),
                     blood_group: this.medicalProfileForm.blood_group,
                     known_allergies: this.medicalProfileForm.known_allergies || "",
                     chronic_conditions: this.medicalProfileForm.chronic_conditions || "",
                     emergency_contact_name: this.medicalProfileForm.emergency_contact_name,
-                    emergency_contact_phone: this.medicalProfileForm.emergency_contact_phone,
+                    emergency_contact_phone: validatedPhone,
                     current_medications: this.medicalProfileForm.current_medications || "",
                     dietary_restrictions: this.medicalProfileForm.dietary_restrictions || "",
                     insurance_policy_no: this.medicalProfileForm.insurance_policy_no || ""
@@ -8343,9 +8650,58 @@ selectPreset(preset) {
                 console.error("Failed to load room asset audits:", err);
             }
         },
-        async handleCreateRoomAssetAudit() {
+        openCreateRoomAssetAudit() {
+            this.actionBusy.assetAuditSave = false;
+            this.roomAssetAuditMode = 'create';
+            this.editingRoomAssetAuditId = null;
+            this.roomAssetAuditForm = {
+                room_id: 1,
+                audit_date: new Date().toISOString().split("T")[0],
+                fan_condition: 'Good',
+                lights_condition: 'Good',
+                switches_condition: 'Good',
+                furniture_condition: 'Good',
+                plumbing_condition: 'Good',
+                overall_rating: 'Good',
+                repair_job_created: false,
+                notes: ''
+            };
+            this.roomAssetAuditModalOpen = true;
+        },
+        openEditRoomAssetAudit(raa) {
+            this.actionBusy.assetAuditSave = false;
+            this.roomAssetAuditMode = 'edit';
+            this.editingRoomAssetAuditId = raa.id;
+            this.roomAssetAuditForm = {
+                room_id: raa.room_id,
+                audit_date: raa.audit_date,
+                fan_condition: raa.fan_condition,
+                lights_condition: raa.lights_condition,
+                switches_condition: raa.switches_condition,
+                furniture_condition: raa.furniture_condition,
+                plumbing_condition: raa.plumbing_condition,
+                overall_rating: raa.overall_rating,
+                repair_job_created: !!raa.repair_job_created,
+                notes: raa.notes || ''
+            };
+            this.roomAssetAuditModalOpen = true;
+        },
+        async viewRoomAssetAudit(raa) {
             try {
-                await window.API.createRoomAssetAudit({
+                this.selectedRoomAssetAudit = await window.API.getRoomAssetAudit(raa.id);
+                this.roomAssetAuditViewModalOpen = true;
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
+        async handleRecordRoomAssetAudit() {
+            return await this.handleCreateRoomAssetAudit();
+        },
+        async handleCreateRoomAssetAudit() {
+            if (this.actionBusy.assetAuditSave) return;
+            this.actionBusy.assetAuditSave = true;
+            try {
+                const payload = {
                     room_id: parseInt(this.roomAssetAuditForm.room_id) || 1,
                     audit_date: this.roomAssetAuditForm.audit_date,
                     fan_condition: this.roomAssetAuditForm.fan_condition,
@@ -8356,13 +8712,40 @@ selectPreset(preset) {
                     overall_rating: this.roomAssetAuditForm.overall_rating,
                     repair_job_created: !!this.roomAssetAuditForm.repair_job_created,
                     notes: this.roomAssetAuditForm.notes || ""
-                });
-                this.showToast("Room asset audit recorded.", "success");
+                };
+                if (this.roomAssetAuditMode === 'edit' && this.editingRoomAssetAuditId) {
+                    await window.API.updateRoomAssetAudit(this.editingRoomAssetAuditId, payload);
+                    this.showToast("Room asset audit updated.", "success");
+                } else {
+                    await window.API.recordRoomAssetAudit(payload);
+                    this.showToast("Room asset audit recorded.", "success");
+                }
                 this.roomAssetAuditModalOpen = false;
+                this.roomAssetAuditMode = 'create';
+                this.editingRoomAssetAuditId = null;
                 await this.loadRoomAssetAudits();
             } catch (err) {
                 this.showToast(err.message, "error");
+            } finally {
+                this.actionBusy.assetAuditSave = false;
             }
+        },
+        handleDeleteRoomAssetAudit(raa) {
+            this.openConfirmModal(
+                "Archive Asset Audit",
+                `Archive asset audit ${raa.audit_code} for Room ${raa.room_number || raa.room_id}? Audit history will be preserved cleanly.`,
+                async () => {
+                    try {
+                        await window.API.deleteRoomAssetAudit(raa.id);
+                        this.showToast(`Asset audit ${raa.audit_code} archived.`, "success");
+                        await this.loadRoomAssetAudits();
+                    } catch (err) {
+                        this.showToast(err.message, "error");
+                    }
+                },
+                "Archive Audit",
+                "danger"
+            );
         },
         async loadSpareParts() {
             try {
@@ -8371,9 +8754,12 @@ selectPreset(preset) {
                 console.error("Failed to load spare parts:", err);
             }
         },
+        async handleAddSparePart() {
+            return await this.handleCreateSparePart();
+        },
         async handleCreateSparePart() {
             try {
-                await window.API.createSparePart({
+                await window.API.addSparePart({
                     part_name: this.sparePartForm.part_name,
                     trade_category: this.sparePartForm.trade_category,
                     stock_quantity: parseInt(this.sparePartForm.stock_quantity) || 0,
@@ -8388,9 +8774,21 @@ selectPreset(preset) {
                 this.showToast(err.message, "error");
             }
         },
+        openPartConsumptionModal(sp) {
+            this.partConsumptionForm = {
+                task_id: 1,
+                part_id: sp ? sp.id : null,
+                quantity: 1
+            };
+            this.partConsumptionModalOpen = true;
+        },
+        async handleConsumeSparePart() {
+            return await this.handleConsumePart();
+        },
         async handleConsumePart() {
             try {
-                await window.API.consumeSparePart(this.partConsumptionForm.task_id, {
+                await window.API.consumeSparePart({
+                    task_id: parseInt(this.partConsumptionForm.task_id) || 1,
                     part_id: parseInt(this.partConsumptionForm.part_id),
                     quantity: parseInt(this.partConsumptionForm.quantity) || 1
                 });
@@ -8407,6 +8805,15 @@ selectPreset(preset) {
             } catch (err) {
                 console.error("Failed to load housekeeping logs:", err);
             }
+        },
+        openHousekeepingInspectModal(hk) {
+            this.selectedHousekeepingLog = hk;
+            this.housekeepingInspectForm = {
+                cleanliness_rating: hk?.cleanliness_rating || 5,
+                status: 'Inspected',
+                inspection_notes: hk?.inspection_notes || 'Thoroughly sanitized'
+            };
+            this.housekeepingInspectModalOpen = true;
         },
         async handleCreateHousekeepingLog() {
             try {
@@ -8447,9 +8854,12 @@ selectPreset(preset) {
                 console.error("Failed to load room turnarounds:", err);
             }
         },
+        async handleUpdateRoomTurnaround() {
+            return await this.handleCreateRoomTurnaround();
+        },
         async handleCreateRoomTurnaround() {
             try {
-                await window.API.createRoomTurnaround({
+                await window.API.updateRoomTurnaround({
                     room_id: parseInt(this.roomTurnaroundForm.room_id),
                     turnaround_stage: this.roomTurnaroundForm.turnaround_stage,
                     is_sanitized: !!this.roomTurnaroundForm.is_sanitized,
@@ -8485,6 +8895,15 @@ selectPreset(preset) {
                 this.showToast(err.message, "error");
             }
         },
+        async handleUpdateLaundryStatus(batchId, newStatus) {
+            try {
+                await window.API.updateLaundryBatchStatus(batchId, { status: newStatus });
+                this.showToast(`Laundry batch status updated to ${newStatus.replace(/_/g, ' ')}.`, "success");
+                await this.loadLaundryBatches();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            }
+        },
         async loadLinenInventory() {
             try {
                 this.linenInventoryList = await window.API.getLinenInventory();
@@ -8492,9 +8911,12 @@ selectPreset(preset) {
                 console.error("Failed to load linen inventory:", err);
             }
         },
+        async handleUpsertLinenInventory() {
+            return await this.handleCreateLinenInventory();
+        },
         async handleCreateLinenInventory() {
             try {
-                await window.API.createLinenInventory({
+                await window.API.upsertLinenInventory({
                     hostel_id: parseInt(this.linenInventoryForm.hostel_id) || 1,
                     linen_type: this.linenInventoryForm.linen_type,
                     total_stock: parseInt(this.linenInventoryForm.total_stock) || 0,
@@ -8566,9 +8988,12 @@ selectPreset(preset) {
                 console.error("Failed to load transport requisitions:", err);
             }
         },
+        async handleSubmitTransportRequisition() {
+            return await this.handleCreateTransportRequisition();
+        },
         async handleCreateTransportRequisition() {
             try {
-                await window.API.createTransportRequisition({
+                await window.API.submitTransportRequisition({
                     purpose_or_event: this.transportRequisitionForm.purpose_or_event,
                     destination: this.transportRequisitionForm.destination,
                     travel_date: this.transportRequisitionForm.travel_date,
@@ -8583,6 +9008,15 @@ selectPreset(preset) {
             } catch (err) {
                 this.showToast(err.message, "error");
             }
+        },
+        openTransportActionModal(tr) {
+            this.selectedTransportRequisition = tr;
+            this.transportRequisitionActionForm = {
+                status: 'Approved',
+                assigned_vehicle_id: tr?.assigned_vehicle_id || null,
+                approval_remarks: 'Approved for institutional travel'
+            };
+            this.transportRequisitionActionModalOpen = true;
         },
         async handleActionTransportRequisition() {
             try {
@@ -8643,6 +9077,11 @@ selectPreset(preset) {
             } catch (err) {
                 this.showToast(err.message, "error");
             }
+        },
+        openSportsReturnModal(si) {
+            this.selectedSportsIssuance = si;
+            this.sportsReturnForm = { return_condition: 'Good', penalty_fine_paise: 0 };
+            this.sportsReturnModalOpen = true;
         },
         async handleReturnSportsEquipment() {
             try {
@@ -8742,36 +9181,168 @@ selectPreset(preset) {
             }
         },
 
-        async handleRecordWitnessStatement() {
-            try {
-                await window.API.recordWitnessStatement({
-                    grievance_id: parseInt(this.witnessForm.grievance_id),
-                    witness_name: this.witnessForm.witness_name,
-                    witness_role: this.witnessForm.witness_role,
-                    statement_text: this.witnessForm.statement_text
-                });
-                this.showToast("Witness statement recorded.", "success");
-                this.witnessModalOpen = false;
-                this.witnessForm = { grievance_id: null, witness_name: '', witness_role: 'Peer Resident', statement_text: '' };
-            } catch (err) {
-                this.showToast(err.message, "error");
+        async openWitnessModal(grievance) {
+            this.actionBusy.witnessSubmit = false;
+            this.witnessForm = {
+                grievance_id: grievance ? grievance.id : null,
+                witness_name: '',
+                witness_role: 'Peer Resident',
+                statement_text: ''
+            };
+            this.witnessModalOpen = true;
+            if (grievance && grievance.id) {
+                try {
+                    this.grievanceWitnessesList = await window.API.listWitnessStatements(grievance.id);
+                } catch (_) {
+                    this.grievanceWitnessesList = [];
+                }
             }
         },
 
-        async handleSubmitATR() {
+        async handleRecordWitnessStatement() {
+            if (this.actionBusy.witnessSubmit) return;
+            const w = this.witnessForm;
+            const stmt = String(w.statement_text || w.statement_transcript || '').trim();
+            if (!w.grievance_id) {
+                this.showToast("Missing target grievance case ID.", "error");
+                return;
+            }
+            if (!w.witness_name || w.witness_name.trim().length < 2 || !w.witness_role || w.witness_role.trim().length < 2 || stmt.length < 10) {
+                this.showToast("Please enter witness name, role, and testimony (minimum 10 characters).", "error");
+                return;
+            }
+            this.actionBusy.witnessSubmit = true;
             try {
-                const res = await window.API.submitGrievanceATR({
-                    grievance_id: parseInt(this.atrForm.grievance_id),
-                    investigation_findings: this.atrForm.investigation_findings,
-                    disciplinary_verdict: this.atrForm.disciplinary_verdict,
-                    fine_amount_paise: parseInt(this.atrForm.fine_amount_paise) || 0,
-                    action_summary: this.atrForm.action_summary
+                await window.API.recordGrievanceWitnessStatement({
+                    grievance_id: parseInt(w.grievance_id),
+                    witness_name: w.witness_name.trim(),
+                    witness_role: w.witness_role.trim(),
+                    statement_text: stmt
                 });
-                this.showToast(`ATR ${res.report_code} recorded. Case resolved.`, "success");
+                this.showToast("Confidential witness deposition recorded.", "success");
+                this.grievanceWitnessesList = await window.API.listWitnessStatements(parseInt(w.grievance_id)).catch(() => []);
+                this.witnessModalOpen = false;
+                this.witnessForm = { grievance_id: null, witness_name: '', witness_role: 'Peer Resident', statement_text: '' };
+                await this.loadGrievances();
+            } catch (err) {
+                this.showToast(err.message, "error");
+            } finally {
+                this.actionBusy.witnessSubmit = false;
+            }
+        },
+
+        async openATRModal(grievance, mode = 'add') {
+            this.actionBusy.atrSubmit = false;
+            this.selectedGrievanceForATR = grievance;
+            this.atrModalMode = mode;
+            this.atrForm = {
+                id: null,
+                grievance_id: grievance.id,
+                investigation_findings: '',
+                disciplinary_verdict: 'Warning',
+                fine_amount_paise: 0,
+                action_summary: '',
+                evidence_summary: '',
+                investigation_completed: mode === 'conclude',
+                conclude_immediately: mode === 'conclude',
+                closure_remarks: ''
+            };
+            this.atrModalOpen = true;
+            try {
+                const [atrs, witnesses] = await Promise.all([
+                    window.API.listGrievanceATRs(grievance.id).catch(() => []),
+                    window.API.listWitnessStatements(grievance.id).catch(() => [])
+                ]);
+                this.grievanceATRsList = atrs || [];
+                this.grievanceWitnessesList = witnesses || [];
+                const latestOpenAtr = (atrs || []).find(a => a.status !== 'Concluded') || (atrs || [])[0];
+                if (latestOpenAtr) {
+                    this.atrForm.id = latestOpenAtr.id;
+                    this.atrForm.investigation_findings = latestOpenAtr.investigation_findings || '';
+                    this.atrForm.disciplinary_verdict = latestOpenAtr.disciplinary_verdict || 'Warning';
+                    this.atrForm.fine_amount_paise = latestOpenAtr.fine_amount_paise || 0;
+                    this.atrForm.action_summary = latestOpenAtr.action_summary || '';
+                    this.atrForm.evidence_summary = latestOpenAtr.evidence_summary || '';
+                    this.atrForm.investigation_completed = !!latestOpenAtr.investigation_completed || mode === 'conclude';
+                }
+            } catch (_) {}
+        },
+
+        async handleSubmitATR(concludeFlag = null) {
+            if (this.actionBusy.atrSubmit) return;
+            const shouldConclude = concludeFlag !== null ? !!concludeFlag : (this.atrModalMode === 'conclude' || !!this.atrForm.conclude_immediately);
+            const f = this.atrForm;
+            if (!f.grievance_id) {
+                this.showToast("Missing grievance case selection.", "error");
+                return;
+            }
+            if (!f.investigation_findings || f.investigation_findings.trim().length < 10) {
+                this.showToast("Investigation findings must be at least 10 characters.", "error");
+                return;
+            }
+            if (!f.action_summary || f.action_summary.trim().length < 5) {
+                this.showToast("Action summary must be at least 5 characters.", "error");
+                return;
+            }
+            if (shouldConclude) {
+                const hasEvidence = (f.evidence_summary && f.evidence_summary.trim().length >= 3) || (this.grievanceWitnessesList && this.grievanceWitnessesList.length > 0);
+                if (!hasEvidence) {
+                    this.showToast("Provide an evidence summary or record witness testimony before concluding ATR.", "error");
+                    return;
+                }
+                if (!f.investigation_completed) {
+                    this.showToast("Confirm investigation completion before concluding ATR.", "error");
+                    return;
+                }
+            }
+            this.actionBusy.atrSubmit = true;
+            try {
+                let res;
+                if (f.id && shouldConclude) {
+                    await window.API.updateGrievanceATR(f.id, {
+                        investigation_findings: f.investigation_findings.trim(),
+                        disciplinary_verdict: f.disciplinary_verdict,
+                        fine_amount_paise: parseInt(f.fine_amount_paise) || 0,
+                        action_summary: f.action_summary.trim(),
+                        evidence_summary: (f.evidence_summary || '').trim(),
+                        investigation_completed: true
+                    }).catch(() => null);
+                    res = await window.API.concludeGrievanceATR(parseInt(f.grievance_id), {
+                        atr_id: f.id,
+                        evidence_verified: true,
+                        investigation_completed: true,
+                        closure_remarks: (f.closure_remarks || '').trim()
+                    });
+                    this.showToast(`ATR ${res.report_code} concluded. Case resolved cleanly.`, "success");
+                } else if (f.id && !shouldConclude) {
+                    res = await window.API.updateGrievanceATR(f.id, {
+                        investigation_findings: f.investigation_findings.trim(),
+                        disciplinary_verdict: f.disciplinary_verdict,
+                        fine_amount_paise: parseInt(f.fine_amount_paise) || 0,
+                        action_summary: f.action_summary.trim(),
+                        evidence_summary: (f.evidence_summary || '').trim(),
+                        investigation_completed: !!f.investigation_completed
+                    });
+                    this.showToast(`ATR ${res.report_code} updated.`, "success");
+                } else {
+                    res = await window.API.submitGrievanceATR({
+                        grievance_id: parseInt(f.grievance_id),
+                        investigation_findings: f.investigation_findings.trim(),
+                        disciplinary_verdict: f.disciplinary_verdict,
+                        fine_amount_paise: parseInt(f.fine_amount_paise) || 0,
+                        action_summary: f.action_summary.trim(),
+                        evidence_summary: (f.evidence_summary || '').trim(),
+                        investigation_completed: !!f.investigation_completed || shouldConclude,
+                        conclude_immediately: shouldConclude
+                    });
+                    this.showToast(shouldConclude ? `ATR ${res.report_code} concluded. Case resolved.` : `ATR ${res.report_code} saved for review.`, "success");
+                }
                 this.atrModalOpen = false;
                 await this.loadGrievances();
             } catch (err) {
                 this.showToast(err.message, "error");
+            } finally {
+                this.actionBusy.atrSubmit = false;
             }
         },
 

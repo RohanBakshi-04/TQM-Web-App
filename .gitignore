@@ -5,16 +5,18 @@ __pycache__/
 
 # Environments
 .env
+.env.*
+!.env.example
 .venv
 env/
 venv/
 ENV/
 
 # Database files
-data/*.db
-data/*.db-wal
-data/*.db-shm
-data/backups/*.db
+data/**/*.db
+data/**/*.db-wal
+data/**/*.db-shm
+data/backups/
 backend/data/
 
 # IDE & OS

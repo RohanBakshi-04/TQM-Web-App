@@ -280,7 +280,7 @@ def get_checkin_dashboard(
 def get_checkout_dashboard(
     hostel_id: Optional[int] = Query(None),
     conn=Depends(get_db_connection),
-    current_user: Dict[str, Any] = Depends(require_any_permission("checkout:read", "clearance:read", "admin:access", "superadmin:access", "warden:access")),
+    current_user: Dict[str, Any] = Depends(require_any_permission("checkout:read", "clearance:read", "allocation:read", "allocations:read", "handover:read", "admin:access", "superadmin:access", "warden:access")),
 ):
     try:
         return CheckinCheckoutService.get_checkout_dashboard(conn, hostel_id=hostel_id)

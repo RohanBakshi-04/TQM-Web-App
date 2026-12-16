@@ -4,7 +4,7 @@ from typing import List, Optional, Dict, Any
 from backend.app.services.auth_dependencies import get_current_user
 from backend.app.models.facility_dto import (
     PMScheduleCreateDTO, PMScheduleUpdateDTO, PMScheduleResponseDTO,
-    RoomAssetAuditCreateDTO, RoomAssetAuditResponseDTO,
+    RoomAssetAuditCreateDTO, RoomAssetAuditUpdateDTO, RoomAssetAuditResponseDTO,
     SparePartCreateDTO, SparePartResponseDTO,
     PartConsumptionCreateDTO, PartConsumptionResponseDTO,
     HousekeepingLogCreateDTO, HousekeepingInspectDTO, HousekeepingLogResponseDTO,
@@ -49,6 +49,22 @@ def record_room_asset_audit(dto: RoomAssetAuditCreateDTO, current_user: dict = D
 @router.get("/room-asset-audits", response_model=List[RoomAssetAuditResponseDTO])
 def list_room_asset_audits(room_id: Optional[int] = Query(None), current_user: dict = Depends(get_current_user)):
     return facility_service.list_room_asset_audits(room_id=room_id)
+
+@router.get("/room-asset-audits/{audit_id}", response_model=RoomAssetAuditResponseDTO)
+def get_room_asset_audit(audit_id: int, current_user: dict = Depends(get_current_user)):
+    return facility_service.get_room_asset_audit(audit_id)
+
+@router.put("/room-asset-audits/{audit_id}", response_model=RoomAssetAuditResponseDTO)
+def update_room_asset_audit(audit_id: int, dto: RoomAssetAuditUpdateDTO, current_user: dict = Depends(get_current_user)):
+    return facility_service.update_room_asset_audit(audit_id, dto, editor_id=current_user["id"])
+
+@router.delete("/room-asset-audits/{audit_id}")
+def delete_room_asset_audit(audit_id: int, current_user: dict = Depends(get_current_user)):
+    return facility_service.delete_room_asset_audit(
+        audit_id,
+        deleter_id=current_user["id"],
+        user_roles=current_user.get("roles", [])
+    )
 
 @router.post("/spare-parts", response_model=SparePartResponseDTO, status_code=status.HTTP_201_CREATED)
 def add_spare_part(dto: SparePartCreateDTO, current_user: dict = Depends(get_current_user)):

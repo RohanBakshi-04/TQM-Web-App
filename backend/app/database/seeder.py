@@ -30,10 +30,10 @@ def seed_database(conn: Optional[sqlite3.Connection] = None) -> bool:
     try:
         cursor = conn.cursor()
 
-        # Check if users already exist to avoid duplicate seeding
-        cursor.execute("SELECT COUNT(*) FROM users WHERE username = 'superadmin';")
+        # Check if any users already exist to avoid duplicate demo seeding over real/custom data
+        cursor.execute("SELECT COUNT(*) FROM users;")
         if cursor.fetchone()[0] > 0:
-            logger.info("Database already seeded. Skipping seeder execution.")
+            logger.info("Database already populated. Skipping demo seeder execution.")
             return False
 
         logger.info("Beginning database demonstration data seeding...")

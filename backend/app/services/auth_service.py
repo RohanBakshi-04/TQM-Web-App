@@ -90,6 +90,8 @@ class AuthService:
             should_close = True
         try:
             cursor = conn.cursor()
+            ident = username_or_email.strip()
+            ident_lower = ident.lower()
             query = """
                 SELECT id, username, email, password_hash, first_name, last_name, phone,
                        is_active, account_status, token_version,
@@ -97,8 +99,49 @@ class AuthService:
                 FROM users
                 WHERE username = ? OR email = ?;
             """
-            cursor.execute(query, (username_or_email.strip(), username_or_email.strip().lower()))
+            cursor.execute(query, (ident, ident_lower))
             user = cursor.fetchone()
+
+            if not user:
+                _LEGACY_LOGIN_ALIASES = {
+                    "superadmin": "superadmin_01",
+                    "hosteladmin": "hosteladmin_01",
+                    "institutional_admin": "institutionaladmin_01",
+                    "warden": "warden_01",
+                    "asstwarden": "assistantwarden_01",
+                    "clerk": "hostelclerk_01",
+                    "admission": "admission_01",
+                    "hostel_allotment_officer": "allotment_01",
+                    "accountant": "accountant_01",
+                    "cashier": "cashier_01",
+                    "evaluator": "auditor_01",
+                    "auditor": "auditor_01",
+                    "secsupervisor": "securitysupervisor_01",
+                    "security": "securityguard_01",
+                    "cctv_operator": "cctv_01",
+                    "messmanager": "messmanager_01",
+                    "head_chef": "headchef_01",
+                    "maintenance": "maintenance_01",
+                    "electrician": "electrician_01",
+                    "plumber": "plumber_01",
+                    "carpenter": "carpenter_01",
+                    "housekeeping_staff": "housekeeping_01",
+                    "laundry_staff": "laundry_01",
+                    "medical_officer": "medical_01",
+                    "itadmin": "itadmin_01",
+                    "inventory_manager": "inventory_01",
+                    "procurement_manager": "procurement_01",
+                    "rohan": "student_01",
+                    "student": "student_01",
+                    "parent": "parent_guardian_01",
+                    "transport_supervisor": "transport_01",
+                    "sports_coordinator": "sports_01",
+                    "grievance_officer": "grievance_01",
+                }
+                alias_target = _LEGACY_LOGIN_ALIASES.get(ident_lower)
+                if alias_target:
+                    cursor.execute(query, (alias_target, alias_target))
+                    user = cursor.fetchone()
 
             now = datetime.now(timezone.utc)
 

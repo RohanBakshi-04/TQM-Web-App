@@ -66,6 +66,43 @@ class AttendanceService:
                     detail=f"Access denied: Target attendance belongs to hostel #{hostel_id or 'Unassigned'}, outside your facility (#{user_hostel_id})."
                 )
 
+    @staticmethod
+    def _get_approved_leave_student_ids(
+        conn: sqlite3.Connection,
+        target_date: str,
+        student_ids: Optional[List[int]] = None
+    ) -> set:
+        """Return set of student IDs covered by an Approved leave on target_date (YYYY-MM-DD)."""
+        clean_day = str(target_date or "").strip()[:10]
+        if not clean_day:
+            return set()
+        cursor = conn.cursor()
+        if student_ids:
+            placeholders = ",".join("?" for _ in student_ids)
+            cursor.execute(
+                f"""
+                SELECT DISTINCT lr.student_id
+                FROM leave_requests lr
+                WHERE lr.student_id IN ({placeholders})
+                  AND lr.status = 'Approved'
+                  AND substr(lr.start_date, 1, 10) <= ?
+                  AND substr(lr.end_date, 1, 10) >= ?;
+                """,
+                list(student_ids) + [clean_day, clean_day],
+            )
+        else:
+            cursor.execute(
+                """
+                SELECT DISTINCT lr.student_id
+                FROM leave_requests lr
+                WHERE lr.status = 'Approved'
+                  AND substr(lr.start_date, 1, 10) <= ?
+                  AND substr(lr.end_date, 1, 10) >= ?;
+                """,
+                (clean_day, clean_day),
+            )
+        return {r[0] for r in cursor.fetchall()}
+
     @classmethod
     def mark_attendance(cls, payload: AttendanceRecordCreate, current_user: Dict[str, Any]) -> Dict[str, Any]:
         """Record daily attendance for a single student."""
@@ -99,6 +136,14 @@ class AttendanceService:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Invalid attendance status '{payload.status}'. Must be Present, Absent, On Leave, or Late."
+                )
+
+            # Business rule lock: student on approved leave can ONLY be On Leave
+            on_leave_ids = cls._get_approved_leave_student_ids(conn, payload.date, [payload.student_id])
+            if payload.student_id in on_leave_ids and normalized_status != "On_Leave":
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Attendance locked: Student #{payload.student_id} is on Approved Leave on {payload.date} and cannot be marked {normalized_status}."
                 )
 
             cursor = conn.cursor()
@@ -186,6 +231,17 @@ class AttendanceService:
 
             # Check for existing records on that date
             student_ids = [item.student_id for item in payload.records]
+            on_leave_ids = cls._get_approved_leave_student_ids(conn, payload.date, student_ids) if student_ids else set()
+
+            for item in payload.records:
+                raw_status = (item.status or "").strip()
+                norm_attempt = "On_Leave" if raw_status in ("On Leave", "On_Leave") else raw_status
+                if item.student_id in on_leave_ids and norm_attempt in ("Present", "Absent", "Late"):
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"Attendance locked: Student #{item.student_id} is on Approved Leave on {payload.date} and cannot be marked {raw_status}."
+                    )
+
             placeholders = ",".join("?" for _ in student_ids)
             cursor.execute(f"SELECT student_id FROM attendance WHERE date = ? AND student_id IN ({placeholders});", [payload.date] + student_ids)
             already_marked = {r["student_id"] for r in cursor.fetchall()}
@@ -195,6 +251,8 @@ class AttendanceService:
 
             for item in payload.records:
                 raw_status = (item.status or "").strip()
+                if item.student_id in on_leave_ids:
+                    raw_status = "On Leave"
                 # Skip unrecorded / pending status
                 if raw_status in ("Not Marked", "Not_Marked", ""):
                     skipped_count += 1
@@ -778,7 +836,7 @@ class AttendanceService:
                            SELECT 1 FROM leave_requests lr 
                            WHERE lr.student_id = s.id 
                              AND lr.status = 'Approved' 
-                             AND lr.start_date <= ? AND lr.end_date >= ?
+                             AND substr(lr.start_date, 1, 10) <= ? AND substr(lr.end_date, 1, 10) >= ?
                        ) THEN 1 ELSE 0 END as is_on_leave
                 FROM students s
                 JOIN room_allocations ra ON ra.student_id = s.id
@@ -800,11 +858,10 @@ class AttendanceService:
                 item = dict(r)
                 if item.get("marked_status") == "On_Leave":
                     item["marked_status"] = "On Leave"
-                # If student is on approved leave, lock status to 'On Leave'
+                # If student is on approved leave, lock status to 'On Leave' regardless of stale prior marks
                 if item.get("is_on_leave"):
                     item["suggested_status"] = "On Leave"
-                    if not item.get("marked_status"):
-                        item["marked_status"] = "On Leave"
+                    item["marked_status"] = "On Leave"
                 elif not item.get("marked_status"):
                     item["suggested_status"] = "Not Marked"
                 else:

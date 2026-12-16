@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from backend.app.database.connection import get_db_connection
 from backend.app.models.facility_dto import (
     PMScheduleCreateDTO, PMScheduleUpdateDTO, PMScheduleResponseDTO,
-    RoomAssetAuditCreateDTO, RoomAssetAuditResponseDTO,
+    RoomAssetAuditCreateDTO, RoomAssetAuditUpdateDTO, RoomAssetAuditResponseDTO,
     SparePartCreateDTO, SparePartResponseDTO,
     PartConsumptionCreateDTO, PartConsumptionResponseDTO,
     HousekeepingLogCreateDTO, HousekeepingInspectDTO, HousekeepingLogResponseDTO,
@@ -90,15 +90,47 @@ def list_pm_schedules(category: Optional[str] = None, status: Optional[str] = No
         rows = cursor.execute(query, params).fetchall()
         return [dict(r) for r in rows]
 
+def _ensure_room_asset_audit_columns(cursor: sqlite3.Cursor) -> None:
+    """Safely ensure audit edit and soft-deletion archival columns exist on room_asset_audits."""
+    existing = {row[1] for row in cursor.execute("PRAGMA table_info(room_asset_audits)").fetchall()}
+    additions = {
+        "updated_by": "INTEGER",
+        "updated_at": "TEXT",
+        "is_deleted": "INTEGER DEFAULT 0",
+        "deleted_by": "INTEGER",
+        "deleted_at": "TEXT",
+    }
+    for col, ddl in additions.items():
+        if col not in existing:
+            cursor.execute(f"ALTER TABLE room_asset_audits ADD COLUMN {col} {ddl}")
+
+
+def _fetch_room_asset_audit_row(cursor: sqlite3.Cursor, audit_id: int) -> Optional[Dict[str, Any]]:
+    row = cursor.execute("""
+        SELECT raa.*, r.room_number, h.name as hostel_name,
+               u.username as auditor_name, uu.username as updated_by_name
+        FROM room_asset_audits raa
+        JOIN rooms r ON raa.room_id = r.id
+        LEFT JOIN floors f ON r.floor_id = f.id
+        LEFT JOIN buildings b ON f.building_id = b.id
+        LEFT JOIN hostels h ON b.hostel_id = h.id
+        LEFT JOIN users u ON raa.audited_by = u.id
+        LEFT JOIN users uu ON raa.updated_by = uu.id
+        WHERE raa.id = ? AND COALESCE(raa.is_deleted, 0) = 0
+    """, (audit_id,)).fetchone()
+    return dict(row) if row else None
+
+
 def record_room_asset_audit(dto: RoomAssetAuditCreateDTO, auditor_id: int) -> Dict[str, Any]:
     with get_db_connection() as conn:
         cursor = conn.cursor()
+        _ensure_room_asset_audit_columns(cursor)
         room = cursor.execute("SELECT * FROM rooms WHERE id = ?", (dto.room_id,)).fetchone()
         if not room:
             raise HTTPException(status_code=404, detail="Room not found")
 
         now_str = datetime.utcnow().strftime("%Y%m%d%H%M%S")
-        audit_code = f"RAA-{now_str[-8:]}"
+        audit_code = f"RAA-{now_str[-6:]}-{uuid.uuid4().hex[:4].upper()}"
 
         cursor.execute("""
             INSERT INTO room_asset_audits (
@@ -111,40 +143,122 @@ def record_room_asset_audit(dto: RoomAssetAuditCreateDTO, auditor_id: int) -> Di
             dto.fan_condition, dto.lights_condition, dto.switches_condition, dto.furniture_condition, dto.plumbing_condition,
             dto.overall_rating, 1 if dto.repair_job_created else 0, dto.notes or ""
         ))
-        conn.commit()
         audit_id = cursor.lastrowid
-        row = cursor.execute("""
-            SELECT raa.*, r.room_number, h.name as hostel_name, u.username as auditor_name
-            FROM room_asset_audits raa
-            JOIN rooms r ON raa.room_id = r.id
-            LEFT JOIN floors f ON r.floor_id = f.id
-            LEFT JOIN blocks b ON f.block_id = b.id
-            LEFT JOIN hostels h ON b.hostel_id = h.id
-            LEFT JOIN users u ON raa.audited_by = u.id
-            WHERE raa.id = ?
-        """, (audit_id,)).fetchone()
-        return dict(row)
+        cursor.execute(
+            "INSERT INTO audit_logs (user_id, username, action, entity_name, entity_id, details, latency_ms) VALUES (?, (SELECT username FROM users WHERE id = ?), 'RECORD_ROOM_ASSET_AUDIT', 'room_asset_audits', ?, ?, 0.5)",
+            (auditor_id, auditor_id, str(audit_id), f"Recorded room asset audit {audit_code} for room {dto.room_id}")
+        )
+        conn.commit()
+        return _fetch_room_asset_audit_row(cursor, audit_id)
 
 def list_room_asset_audits(room_id: Optional[int] = None) -> List[Dict[str, Any]]:
     with get_db_connection() as conn:
         cursor = conn.cursor()
+        _ensure_room_asset_audit_columns(cursor)
         query = """
-            SELECT raa.*, r.room_number, h.name as hostel_name, u.username as auditor_name
+            SELECT raa.*, r.room_number, h.name as hostel_name,
+                   u.username as auditor_name, uu.username as updated_by_name
             FROM room_asset_audits raa
             JOIN rooms r ON raa.room_id = r.id
             LEFT JOIN floors f ON r.floor_id = f.id
-            LEFT JOIN blocks b ON f.block_id = b.id
+            LEFT JOIN buildings b ON f.building_id = b.id
             LEFT JOIN hostels h ON b.hostel_id = h.id
             LEFT JOIN users u ON raa.audited_by = u.id
-            WHERE 1=1
+            LEFT JOIN users uu ON raa.updated_by = uu.id
+            WHERE COALESCE(raa.is_deleted, 0) = 0
         """
         params = []
         if room_id:
             query += " AND raa.room_id = ?"
             params.append(room_id)
-        query += " ORDER BY raa.audit_date DESC"
+        query += " ORDER BY raa.audit_date DESC, raa.id DESC"
         rows = cursor.execute(query, params).fetchall()
         return [dict(r) for r in rows]
+
+
+def get_room_asset_audit(audit_id: int) -> Dict[str, Any]:
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        _ensure_room_asset_audit_columns(cursor)
+        row = _fetch_room_asset_audit_row(cursor, audit_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="Room asset audit not found")
+        return row
+
+
+def update_room_asset_audit(audit_id: int, dto: RoomAssetAuditUpdateDTO, editor_id: int) -> Dict[str, Any]:
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        _ensure_room_asset_audit_columns(cursor)
+        existing = cursor.execute(
+            "SELECT * FROM room_asset_audits WHERE id = ? AND COALESCE(is_deleted, 0) = 0",
+            (audit_id,)
+        ).fetchone()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Room asset audit not found")
+
+        if dto.room_id is not None:
+            room = cursor.execute("SELECT id FROM rooms WHERE id = ?", (dto.room_id,)).fetchone()
+            if not room:
+                raise HTTPException(status_code=404, detail="Target room not found")
+
+        updates = []
+        params: List[Any] = []
+        for field_name in ("room_id", "audit_date", "fan_condition", "lights_condition", "switches_condition", "furniture_condition", "plumbing_condition", "overall_rating", "notes"):
+            val = getattr(dto, field_name)
+            if val is not None:
+                updates.append(f"{field_name} = ?")
+                params.append(val)
+        if dto.repair_job_created is not None:
+            updates.append("repair_job_created = ?")
+            params.append(1 if dto.repair_job_created else 0)
+
+        if not updates:
+            raise HTTPException(status_code=400, detail="No valid fields provided for asset audit update")
+
+        now_iso = datetime.utcnow().isoformat()
+        updates.extend(["updated_by = ?", "updated_at = ?"])
+        params.extend([editor_id, now_iso, audit_id])
+
+        cursor.execute(f"UPDATE room_asset_audits SET {', '.join(updates)} WHERE id = ?", params)
+        cursor.execute(
+            "INSERT INTO audit_logs (user_id, username, action, entity_name, entity_id, details, latency_ms) VALUES (?, (SELECT username FROM users WHERE id = ?), 'UPDATE_ROOM_ASSET_AUDIT', 'room_asset_audits', ?, ?, 0.5)",
+            (editor_id, editor_id, str(audit_id), f"Updated room asset audit {existing['audit_code']}")
+        )
+        conn.commit()
+        return _fetch_room_asset_audit_row(cursor, audit_id)
+
+
+def delete_room_asset_audit(audit_id: int, deleter_id: int, user_roles: List[str]) -> Dict[str, Any]:
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        _ensure_room_asset_audit_columns(cursor)
+        existing = cursor.execute(
+            "SELECT * FROM room_asset_audits WHERE id = ? AND COALESCE(is_deleted, 0) = 0",
+            (audit_id,)
+        ).fetchone()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Room asset audit not found")
+
+        allowed_deleters = {"super_admin", "hostel_admin", "institutional_admin", "warden", "maintenance_manager", "auditor"}
+        role_set = {str(r).strip().lower() for r in (user_roles or [])}
+        if not role_set.intersection(allowed_deleters) and existing["audited_by"] != deleter_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Unauthorized: Only authorized supervisors or the recording auditor can archive this asset audit"
+            )
+
+        now_iso = datetime.utcnow().isoformat()
+        cursor.execute(
+            "UPDATE room_asset_audits SET is_deleted = 1, deleted_by = ?, deleted_at = ? WHERE id = ?",
+            (deleter_id, now_iso, audit_id)
+        )
+        cursor.execute(
+            "INSERT INTO audit_logs (user_id, username, action, entity_name, entity_id, details, latency_ms) VALUES (?, (SELECT username FROM users WHERE id = ?), 'ARCHIVE_ROOM_ASSET_AUDIT', 'room_asset_audits', ?, ?, 0.5)",
+            (deleter_id, deleter_id, str(audit_id), f"Archived (soft-deleted) room asset audit {existing['audit_code']} preserving audit trail")
+        )
+        conn.commit()
+        return {"status": "archived", "id": audit_id, "audit_code": existing["audit_code"], "deleted_at": now_iso}
 
 def add_spare_part(dto: SparePartCreateDTO) -> Dict[str, Any]:
     with get_db_connection() as conn:

@@ -4,13 +4,15 @@ Course: BBAT104 - Fundamentals of Total Quality Management (TQM)
 Quality Goal: Q05 - Reduce Response Time (< 10ms)
 """
 
-from typing import Optional, List
+from typing import Optional, List, Literal
 from pydantic import BaseModel, Field
 
 
 class LeaveApplicationCreate(BaseModel):
     """Payload for submitting a new student leave application."""
-    leave_type: str = Field(..., description="Home Leave, Personal Leave, Medical Leave, Emergency Leave, Other")
+    leave_type: Literal["Home Leave", "Personal Leave", "Medical Leave", "Emergency Leave", "Other"] = Field(
+        ..., description="Home Leave, Personal Leave, Medical Leave, Emergency Leave, Other"
+    )
     start_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$", description="Departure date (YYYY-MM-DD)")
     end_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$", description="Expected return date (YYYY-MM-DD)")
     departure_time: Optional[str] = Field(None, description="Expected departure time (HH:MM or ISO)")
@@ -25,7 +27,7 @@ class LeaveApplicationCreate(BaseModel):
 
 class LeaveApplicationUpdate(BaseModel):
     """Payload for updating an existing leave application (allowed when in Draft or Submitted)."""
-    leave_type: Optional[str] = None
+    leave_type: Optional[Literal["Home Leave", "Personal Leave", "Medical Leave", "Emergency Leave", "Other"]] = None
     start_date: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     end_date: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     departure_time: Optional[str] = None

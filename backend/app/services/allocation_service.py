@@ -279,7 +279,7 @@ class AllocationService:
 
     @staticmethod
     def get_allocation_by_id(conn: sqlite3.Connection, allocation_id: int) -> Dict[str, Any]:
-        """Fetch complete details of an allocation including confirmation metadata."""
+        """Fetch complete details of an allocation including confirmation slip metadata."""
         cursor = conn.cursor()
         row = cursor.execute("""
             SELECT 
@@ -287,13 +287,22 @@ class AllocationService:
                 ra.checkin_date, ra.checkout_date, ra.checkout_reason,
                 ra.fee_status, ra.allocation_status, ra.approval_status, ra.remarks,
                 ra.allocated_by, ra.created_at,
-                s.student_id AS student_enrollment, s.first_name || ' ' || s.last_name AS student_name,
-                s.gender AS student_gender, s.branch AS student_branch, s.academic_year AS student_academic_year,
+                s.student_id AS student_enrollment,
+                s.first_name || ' ' || s.last_name AS student_name,
+                s.gender AS student_gender,
+                s.branch AS student_branch,
+                COALESCE(NULLIF(s.course, ''), s.branch, 'Degree Program') AS student_course,
+                s.academic_year AS student_academic_year,
+                s.phone AS student_phone,
+                s.email AS student_email,
                 bd.bed_number,
                 r.room_number, r.room_type, r.capacity AS room_capacity, r.base_fee AS room_base_fee,
                 f.id AS floor_id, f.floor_number, f.floor_name,
                 b.id AS building_id, b.name AS building_name,
-                h.id AS hostel_id, h.name AS hostel_name, h.code AS hostel_code
+                h.id AS hostel_id, h.name AS hostel_name, h.code AS hostel_code, h.address AS hostel_address,
+                c.name AS campus_name,
+                COALESCE(u_alloc.first_name || ' ' || u_alloc.last_name, u_alloc.username, 'Hostel Administration') AS allocated_by_name,
+                COALESCE(u_ward.first_name || ' ' || u_ward.last_name, u_ward.username, 'Hostel Warden') AS warden_name
             FROM room_allocations ra
             JOIN students s ON ra.student_id = s.id
             JOIN beds bd ON ra.bed_id = bd.id
@@ -301,6 +310,9 @@ class AllocationService:
             JOIN floors f ON r.floor_id = f.id
             JOIN buildings b ON f.building_id = b.id
             JOIN hostels h ON b.hostel_id = h.id
+            LEFT JOIN campuses c ON h.campus_id = c.id
+            LEFT JOIN users u_alloc ON ra.allocated_by = u_alloc.id
+            LEFT JOIN users u_ward ON h.warden_id = u_ward.id
             WHERE ra.id = ?;
         """, (allocation_id,)).fetchone()
 
@@ -308,6 +320,17 @@ class AllocationService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Room allocation not found.")
 
         result = dict(row)
+        settings_rows = cursor.execute(
+            "SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('institution_name','institution_contact','institution_logo','academic_session');"
+        ).fetchall()
+        s_map = {r[0]: r[1] for r in settings_rows}
+        inst_row = cursor.execute("SELECT name, address, contact_email, contact_phone FROM institutions WHERE is_active = 1 LIMIT 1;").fetchone()
+        result["institution_name"] = s_map.get("institution_name") or (inst_row["name"] if inst_row else "Hostel Management Institution")
+        result["institution_address"] = (inst_row["address"] if inst_row and inst_row["address"] else None) or result.get("hostel_address") or s_map.get("institution_contact") or ""
+        result["institution_contact"] = s_map.get("institution_contact") or ""
+        result["institution_logo"] = s_map.get("institution_logo") or "/static/img/logo.png"
+        result["academic_session"] = result.get("student_academic_year") or s_map.get("academic_session") or ""
+        result["issued_date"] = datetime.now().strftime("%Y-%m-%d")
 
         # Generate cryptographic verification hash for confirmation slip
         hash_payload = f"ALLOC-{result['id']}-{result['student_enrollment']}-{result['bed_number']}-{result['created_at']}"

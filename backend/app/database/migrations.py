@@ -1934,7 +1934,7 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
 
             standard_settings = [
 
-                ('app_name', 'Hostel Management System TQM', 'general', 'Application display name'),
+                ('app_name', 'Hostel Management System', 'general', 'Application display name'),
 
                 ('institution_name', 'University College of Engineering', 'general', 'Institute name'),
 
@@ -6666,26 +6666,28 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             w_role = cursor.fetchone()
             w_role_id = w_role[0] if w_role else 3
 
-            # Seed sample delegation: Chief Warden delegates leave approval to Assistant Warden
-            cursor.execute("""
-            INSERT OR IGNORE INTO user_delegations (id, delegator_user_id, delegatee_user_id, role_id, scope_type, scope_id, start_date, end_date, status, reason, approved_by_user_id)
-            VALUES (1, ?, ?, ?, 'hostel', '1', '2026-11-15 00:00:00', '2026-11-30 23:59:59', 'Active', 'Official warden leave delegation for inspection cycle', ?)
-            ON CONFLICT(id) DO NOTHING;
-            """, (w_id, aw_id, w_role_id, sa_id))
+            if sa_user and w_user and aw_user and w_role:
+                # Seed sample delegation: Chief Warden delegates leave approval to Assistant Warden
+                cursor.execute("""
+                INSERT OR IGNORE INTO user_delegations (id, delegator_user_id, delegatee_user_id, role_id, scope_type, scope_id, start_date, end_date, status, reason, approved_by_user_id)
+                VALUES (1, ?, ?, ?, 'hostel', '1', '2026-11-15 00:00:00', '2026-11-30 23:59:59', 'Active', 'Official warden leave delegation for inspection cycle', ?)
+                ON CONFLICT(id) DO NOTHING;
+                """, (w_id, aw_id, w_role_id, sa_id))
 
-            # Seed sample privileged access log
-            cursor.execute("""
-            INSERT OR IGNORE INTO privileged_access_logs (id, user_id, action, resource_type, resource_id, is_break_glass, justification, step_up_verified, ip_address)
-            VALUES (1, ?, 'ELEVATED_CONFIG_AUDIT', 'SYSTEM_SETTINGS', 'ALL', 0, 'Routine Phase 04 Security Configuration Review', 1, '127.0.0.1')
-            ON CONFLICT(id) DO NOTHING;
-            """, (sa_id,))
+            if sa_user:
+                # Seed sample privileged access log
+                cursor.execute("""
+                INSERT OR IGNORE INTO privileged_access_logs (id, user_id, action, resource_type, resource_id, is_break_glass, justification, step_up_verified, ip_address)
+                VALUES (1, ?, 'ELEVATED_CONFIG_AUDIT', 'SYSTEM_SETTINGS', 'ALL', 0, 'Routine Phase 04 Security Configuration Review', 1, '127.0.0.1')
+                ON CONFLICT(id) DO NOTHING;
+                """, (sa_id,))
 
-            # Seed baseline authorization audit log
-            cursor.execute("""
-            INSERT OR IGNORE INTO authorization_audit_logs (id, user_id, username, event_type, requested_resource, requested_action, active_role, outcome, reason, ip_address)
-            VALUES (1, ?, 'superadmin', 'AUTH_SUCCESS', 'api/v1/admin/settings', 'READ', 'super_admin', 'ALLOW', 'Authorized administrative access', '127.0.0.1')
-            ON CONFLICT(id) DO NOTHING;
-            """, (sa_id,))
+                # Seed baseline authorization audit log
+                cursor.execute("""
+                INSERT OR IGNORE INTO authorization_audit_logs (id, user_id, username, event_type, requested_resource, requested_action, active_role, outcome, reason, ip_address)
+                VALUES (1, ?, 'superadmin', 'AUTH_SUCCESS', 'api/v1/admin/settings', 'READ', 'super_admin', 'ALLOW', 'Authorized administrative access', '127.0.0.1')
+                ON CONFLICT(id) DO NOTHING;
+                """, (sa_id,))
 
             # Foreign key validation
             violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
@@ -8265,6 +8267,13858 @@ def run_migrations(conn: Optional[sqlite3.Connection] = None) -> List[str]:
             record_migration(conn, "041_m34_fee_structure_billing_invoice_management", "M3.4 Advanced Fee Structure, Billing & Invoice Management", commit=False)
             applied_now.append("041_m34_fee_structure_billing_invoice_management")
             logger.info("Migration 041_m34_fee_structure_billing_invoice_management applied successfully.")
+
+        # =========================================================================
+        # M3.5 ONLINE PAYMENT GATEWAY, UPI & PAYMENT RECONCILIATION
+        # =========================================================================
+        if "042_m35_online_payment_gateway_reconciliation" not in applied:
+            logger.info("Applying Migration 042: M3.5 Online Payment Gateway, UPI & Payment Reconciliation...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. payment_gateway_configs
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS payment_gateway_configs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    config_code TEXT UNIQUE NOT NULL,
+                    provider_name TEXT NOT NULL,
+                    provider_account_id TEXT,
+                    institution_id INTEGER,
+                    campus_id INTEGER,
+                    environment TEXT NOT NULL DEFAULT 'Sandbox',
+                    public_key TEXT NOT NULL,
+                    secret_key_ref TEXT NOT NULL,
+                    webhook_secret_ref TEXT,
+                    supported_methods TEXT NOT NULL DEFAULT 'UPI,NetBanking,Card,Wallet',
+                    currency TEXT NOT NULL DEFAULT 'INR',
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    last_validated_at TIMESTAMP,
+                    validation_status TEXT DEFAULT 'Unvalidated',
+                    created_by_user_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (institution_id) REFERENCES institutions(id) ON DELETE SET NULL,
+                    FOREIGN KEY (campus_id) REFERENCES campuses(id) ON DELETE SET NULL,
+                    FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+                );
+            """)
+
+            # 2. payment_orders
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS payment_orders (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    order_reference TEXT UNIQUE NOT NULL,
+                    invoice_id INTEGER NOT NULL,
+                    student_id INTEGER NOT NULL,
+                    institution_id INTEGER,
+                    campus_id INTEGER,
+                    gateway_config_id INTEGER,
+                    gateway_provider TEXT NOT NULL,
+                    gateway_order_id TEXT,
+                    amount_paise INTEGER NOT NULL,
+                    currency TEXT NOT NULL DEFAULT 'INR',
+                    payment_method_selected TEXT DEFAULT 'All',
+                    status TEXT NOT NULL DEFAULT 'Created',
+                    upi_vpa TEXT,
+                    upi_intent_uri TEXT,
+                    qr_code_data TEXT,
+                    checkout_url TEXT,
+                    failure_reason TEXT,
+                    expires_at TIMESTAMP,
+                    completed_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
+                    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE RESTRICT,
+                    FOREIGN KEY (gateway_config_id) REFERENCES payment_gateway_configs(id) ON DELETE SET NULL
+                );
+            """)
+
+            # 3. Add columns to payments table if missing
+            cursor.execute("PRAGMA table_info(payments);")
+            pmt_cols = {col[1] for col in cursor.fetchall()}
+            if "payment_order_id" not in pmt_cols:
+                cursor.execute("ALTER TABLE payments ADD COLUMN payment_order_id INTEGER REFERENCES payment_orders(id) ON DELETE SET NULL;")
+            if "gateway_provider" not in pmt_cols:
+                cursor.execute("ALTER TABLE payments ADD COLUMN gateway_provider TEXT;")
+            if "gateway_payment_id" not in pmt_cols:
+                cursor.execute("ALTER TABLE payments ADD COLUMN gateway_payment_id TEXT;")
+            if "gateway_signature" not in pmt_cols:
+                cursor.execute("ALTER TABLE payments ADD COLUMN gateway_signature TEXT;")
+            if "verified_at" not in pmt_cols:
+                cursor.execute("ALTER TABLE payments ADD COLUMN verified_at TIMESTAMP;")
+
+            # 4. payment_status_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS payment_status_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    payment_order_id INTEGER NOT NULL,
+                    previous_status TEXT,
+                    new_status TEXT NOT NULL,
+                    change_source TEXT NOT NULL,
+                    gateway_status_raw TEXT,
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (payment_order_id) REFERENCES payment_orders(id) ON DELETE CASCADE
+                );
+            """)
+
+            # 5. webhook_events
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS webhook_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id TEXT UNIQUE NOT NULL,
+                    gateway_provider TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    signature TEXT,
+                    payload_json TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Received',
+                    error_message TEXT,
+                    processed_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. refund_transactions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS refund_transactions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    refund_reference TEXT UNIQUE NOT NULL,
+                    payment_order_id INTEGER,
+                    payment_id INTEGER NOT NULL,
+                    invoice_id INTEGER NOT NULL,
+                    student_id INTEGER NOT NULL,
+                    gateway_refund_id TEXT,
+                    gateway_provider TEXT NOT NULL,
+                    amount_paise INTEGER NOT NULL,
+                    currency TEXT NOT NULL DEFAULT 'INR',
+                    reason TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Pending',
+                    failure_reason TEXT,
+                    requested_by_user_id INTEGER NOT NULL,
+                    approved_by_user_id INTEGER,
+                    approved_at TIMESTAMP,
+                    processed_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (payment_order_id) REFERENCES payment_orders(id) ON DELETE SET NULL,
+                    FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE CASCADE,
+                    FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
+                    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE RESTRICT,
+                    FOREIGN KEY (requested_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+                    FOREIGN KEY (approved_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+                );
+            """)
+
+            # 7. reconciliation_batches
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS reconciliation_batches (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    batch_reference TEXT UNIQUE NOT NULL,
+                    gateway_provider TEXT NOT NULL,
+                    start_date DATE NOT NULL,
+                    end_date DATE NOT NULL,
+                    total_records INTEGER NOT NULL DEFAULT 0,
+                    matched_records INTEGER NOT NULL DEFAULT 0,
+                    mismatched_records INTEGER NOT NULL DEFAULT 0,
+                    total_amount_paise INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'Completed',
+                    executed_by_user_id INTEGER NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (executed_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+                );
+            """)
+
+            # 8. reconciliation_records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS reconciliation_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    batch_id INTEGER NOT NULL,
+                    payment_order_id INTEGER,
+                    payment_id INTEGER,
+                    gateway_payment_id TEXT,
+                    gateway_order_id TEXT,
+                    hms_amount_paise INTEGER,
+                    gateway_amount_paise INTEGER,
+                    discrepancy_type TEXT NOT NULL,
+                    resolution_notes TEXT,
+                    resolved_by_user_id INTEGER,
+                    resolved_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (batch_id) REFERENCES reconciliation_batches(id) ON DELETE CASCADE,
+                    FOREIGN KEY (payment_order_id) REFERENCES payment_orders(id) ON DELETE SET NULL,
+                    FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE SET NULL,
+                    FOREIGN KEY (resolved_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+                );
+            """)
+
+            # 9. settlement_records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS settlement_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    settlement_reference TEXT UNIQUE NOT NULL,
+                    gateway_provider TEXT NOT NULL,
+                    gateway_settlement_id TEXT,
+                    settlement_date DATE NOT NULL,
+                    gross_amount_paise INTEGER NOT NULL,
+                    fee_amount_paise INTEGER NOT NULL DEFAULT 0,
+                    tax_amount_paise INTEGER NOT NULL DEFAULT 0,
+                    net_amount_paise INTEGER NOT NULL,
+                    currency TEXT NOT NULL DEFAULT 'INR',
+                    utr_number TEXT,
+                    status TEXT NOT NULL DEFAULT 'Settled',
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # Indexes
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_pgc_provider ON payment_gateway_configs(provider_name, is_active);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_porder_inv ON payment_orders(invoice_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_porder_student ON payment_orders(student_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_porder_gw_order ON payment_orders(gateway_order_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_porder_ref ON payment_orders(order_reference);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_pstat_order ON payment_status_history(payment_order_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_webhook_evt ON webhook_events(event_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_reftx_order ON refund_transactions(payment_order_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_reftx_payment ON refund_transactions(payment_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_recrec_batch ON reconciliation_records(batch_id, discrepancy_type);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_settle_date ON settlement_records(settlement_date, status);")
+
+            # Seed standard sandbox gateway configs if none exist
+            cfg_count = cursor.execute("SELECT COUNT(*) FROM payment_gateway_configs;").fetchone()[0]
+            if cfg_count == 0:
+                seed_configs = [
+                    ('PGC-SANDBOX-MOCK', 'MockSandbox', 'MERCH-MOCK-001', 'Sandbox', 'mock_pk_sandbox', 'mock_sk_sandbox', 'mock_whsec_sandbox', 'UPI,NetBanking,Card,Wallet', 'INR', 1, 'Valid'),
+                    ('PGC-SANDBOX-RZP', 'Razorpay', 'MERCH-RZP-TEST', 'Sandbox', 'rzp_test_placeholder_key', 'rzp_test_placeholder_secret', 'rzp_whsec_placeholder', 'UPI,NetBanking,Card,Wallet', 'INR', 1, 'Unvalidated'),
+                    ('PGC-SANDBOX-CF', 'Cashfree', 'MERCH-CF-TEST', 'Sandbox', 'cf_test_placeholder_app_id', 'cf_test_placeholder_secret_key', 'cf_whsec_placeholder', 'UPI,NetBanking,Card', 'INR', 1, 'Unvalidated')
+                ]
+                for code, prov, acc_id, env, pk, sk, wh, meth, cur, active, v_stat in seed_configs:
+                    cursor.execute("""
+                        INSERT OR IGNORE INTO payment_gateway_configs (
+                            config_code, provider_name, provider_account_id, environment,
+                            public_key, secret_key_ref, webhook_secret_ref, supported_methods,
+                            currency, is_active, validation_status
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    """, (code, prov, acc_id, env, pk, sk, wh, meth, cur, active, v_stat))
+
+            # Foreign key validation
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = [f"Table '{v[0]}' row {v[1]} references missing key in '{v[2]}'" for v in fk_violations[:5]]
+                err_msg = f"Migration 042 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "042_m35_online_payment_gateway_reconciliation", "M3.5 Online Payment Gateway, UPI & Payment Reconciliation", commit=False)
+            applied_now.append("042_m35_online_payment_gateway_reconciliation")
+            logger.info("Migration 042_m35_online_payment_gateway_reconciliation applied successfully.")
+
+        # =========================================================================
+        # M3.6 SCHOLARSHIP, FINANCIAL AID, CONCESSION & REFUND MANAGEMENT
+        # =========================================================================
+        if "043_m36_scholarship_concession_refund_management" not in applied:
+            logger.info("Applying Migration 043: M3.6 Scholarship, Financial Aid, Concession & Refund Management...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. funding_sources
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS funding_sources (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    source_code TEXT UNIQUE NOT NULL,
+                    name TEXT NOT NULL,
+                    source_type TEXT NOT NULL,
+                    institution_id INTEGER NOT NULL,
+                    campus_id INTEGER,
+                    total_allocated_paise INTEGER NOT NULL DEFAULT 0,
+                    awarded_paise INTEGER NOT NULL DEFAULT 0,
+                    disbursed_paise INTEGER NOT NULL DEFAULT 0,
+                    fiscal_year TEXT NOT NULL,
+                    contact_person TEXT,
+                    status TEXT NOT NULL DEFAULT 'Active',
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (institution_id) REFERENCES institutions(id),
+                    FOREIGN KEY (campus_id) REFERENCES campuses(id)
+                );
+            """)
+
+            # 2. scholarship_programmes
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS scholarship_programmes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    programme_code TEXT UNIQUE NOT NULL,
+                    name TEXT NOT NULL,
+                    description TEXT,
+                    category TEXT NOT NULL,
+                    institution_id INTEGER NOT NULL,
+                    campus_id INTEGER,
+                    hostel_id INTEGER,
+                    academic_year TEXT NOT NULL,
+                    applicable_semester TEXT,
+                    funding_source_id INTEGER,
+                    total_budget_paise INTEGER NOT NULL DEFAULT 0,
+                    max_award_paise INTEGER NOT NULL DEFAULT 0,
+                    award_percentage REAL,
+                    max_beneficiaries INTEGER,
+                    current_beneficiaries INTEGER DEFAULT 0,
+                    application_start_date TEXT,
+                    application_end_date TEXT,
+                    disbursement_method TEXT NOT NULL DEFAULT 'Fee_Adjustment',
+                    renewal_allowed INTEGER DEFAULT 1,
+                    eligibility_criteria_json TEXT,
+                    required_documents_json TEXT,
+                    status TEXT NOT NULL DEFAULT 'Draft',
+                    created_by_user_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (institution_id) REFERENCES institutions(id),
+                    FOREIGN KEY (campus_id) REFERENCES campuses(id),
+                    FOREIGN KEY (hostel_id) REFERENCES hostels(id),
+                    FOREIGN KEY (funding_source_id) REFERENCES funding_sources(id),
+                    FOREIGN KEY (created_by_user_id) REFERENCES users(id)
+                );
+            """)
+
+            # 3. scholarship_applications
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS scholarship_applications (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    application_reference TEXT UNIQUE NOT NULL,
+                    programme_id INTEGER NOT NULL,
+                    student_id INTEGER NOT NULL,
+                    academic_year TEXT NOT NULL,
+                    semester TEXT,
+                    requested_amount_paise INTEGER,
+                    current_cgpa REAL,
+                    family_annual_income_paise INTEGER,
+                    attendance_percentage REAL,
+                    statement_of_purpose TEXT,
+                    status TEXT NOT NULL DEFAULT 'Submitted',
+                    assigned_reviewer_id INTEGER,
+                    eligibility_status TEXT DEFAULT 'Pending',
+                    eligibility_notes TEXT,
+                    verification_checklist_json TEXT,
+                    reviewer_remarks TEXT,
+                    committee_remarks TEXT,
+                    rejection_reason TEXT,
+                    submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    reviewed_at TIMESTAMP,
+                    approved_at TIMESTAMP,
+                    approved_by_user_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (programme_id) REFERENCES scholarship_programmes(id),
+                    FOREIGN KEY (student_id) REFERENCES students(id),
+                    FOREIGN KEY (assigned_reviewer_id) REFERENCES users(id),
+                    FOREIGN KEY (approved_by_user_id) REFERENCES users(id)
+                );
+            """)
+
+            # 4. scholarship_application_documents
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS scholarship_application_documents (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    application_id INTEGER NOT NULL,
+                    document_type TEXT NOT NULL,
+                    document_name TEXT NOT NULL,
+                    file_path TEXT NOT NULL,
+                    file_size INTEGER,
+                    verification_status TEXT DEFAULT 'Pending',
+                    verified_by_user_id INTEGER,
+                    verified_at TIMESTAMP,
+                    verification_notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (application_id) REFERENCES scholarship_applications(id),
+                    FOREIGN KEY (verified_by_user_id) REFERENCES users(id)
+                );
+            """)
+
+            # 5. scholarship_awards
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS scholarship_awards (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    award_reference TEXT UNIQUE NOT NULL,
+                    application_id INTEGER NOT NULL,
+                    programme_id INTEGER NOT NULL,
+                    student_id INTEGER NOT NULL,
+                    award_amount_paise INTEGER NOT NULL,
+                    disbursed_amount_paise INTEGER NOT NULL DEFAULT 0,
+                    award_type TEXT NOT NULL DEFAULT 'Fixed',
+                    disbursement_method TEXT NOT NULL DEFAULT 'Fee_Adjustment',
+                    award_date TEXT NOT NULL,
+                    academic_year TEXT NOT NULL,
+                    semester TEXT,
+                    status TEXT NOT NULL DEFAULT 'Awarded',
+                    awarded_by_user_id INTEGER NOT NULL,
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (application_id) REFERENCES scholarship_applications(id),
+                    FOREIGN KEY (programme_id) REFERENCES scholarship_programmes(id),
+                    FOREIGN KEY (student_id) REFERENCES students(id),
+                    FOREIGN KEY (awarded_by_user_id) REFERENCES users(id)
+                );
+            """)
+
+            # 6. scholarship_disbursements
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS scholarship_disbursements (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    disbursement_reference TEXT UNIQUE NOT NULL,
+                    award_id INTEGER NOT NULL,
+                    student_id INTEGER NOT NULL,
+                    invoice_id INTEGER,
+                    amount_paise INTEGER NOT NULL,
+                    disbursement_method TEXT NOT NULL,
+                    payment_reference TEXT,
+                    status TEXT NOT NULL DEFAULT 'Completed',
+                    disbursed_by_user_id INTEGER NOT NULL,
+                    disbursed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    notes TEXT,
+                    FOREIGN KEY (award_id) REFERENCES scholarship_awards(id),
+                    FOREIGN KEY (student_id) REFERENCES students(id),
+                    FOREIGN KEY (invoice_id) REFERENCES invoices(id),
+                    FOREIGN KEY (disbursed_by_user_id) REFERENCES users(id)
+                );
+            """)
+
+            # 7. scholarship_renewals
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS scholarship_renewals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    renewal_reference TEXT UNIQUE NOT NULL,
+                    original_award_id INTEGER NOT NULL,
+                    student_id INTEGER NOT NULL,
+                    programme_id INTEGER NOT NULL,
+                    academic_year TEXT NOT NULL,
+                    semester TEXT,
+                    cgpa_achieved REAL,
+                    attendance_percentage REAL,
+                    disciplinary_clearance INTEGER DEFAULT 1,
+                    status TEXT NOT NULL DEFAULT 'Submitted',
+                    approved_amount_paise INTEGER,
+                    new_award_id INTEGER,
+                    reviewed_by_user_id INTEGER,
+                    decision_date TIMESTAMP,
+                    decision_notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (original_award_id) REFERENCES scholarship_awards(id),
+                    FOREIGN KEY (student_id) REFERENCES students(id),
+                    FOREIGN KEY (programme_id) REFERENCES scholarship_programmes(id),
+                    FOREIGN KEY (new_award_id) REFERENCES scholarship_awards(id),
+                    FOREIGN KEY (reviewed_by_user_id) REFERENCES users(id)
+                );
+            """)
+
+            # 8. concession_policies
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS concession_policies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    policy_code TEXT UNIQUE NOT NULL,
+                    title TEXT NOT NULL,
+                    concession_category TEXT NOT NULL,
+                    institution_id INTEGER NOT NULL,
+                    campus_id INTEGER,
+                    applicable_fee_heads_json TEXT,
+                    concession_type TEXT NOT NULL DEFAULT 'Fixed',
+                    concession_value_paise_or_percent REAL NOT NULL,
+                    max_concession_paise INTEGER,
+                    combinable INTEGER DEFAULT 0,
+                    approval_authority_role TEXT NOT NULL DEFAULT 'accountant',
+                    status TEXT NOT NULL DEFAULT 'Active',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (institution_id) REFERENCES institutions(id),
+                    FOREIGN KEY (campus_id) REFERENCES campuses(id)
+                );
+            """)
+
+            # 9. concession_requests
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS concession_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    concession_reference TEXT UNIQUE NOT NULL,
+                    policy_id INTEGER,
+                    student_id INTEGER NOT NULL,
+                    invoice_id INTEGER NOT NULL,
+                    concession_category TEXT NOT NULL,
+                    requested_paise INTEGER NOT NULL,
+                    approved_paise INTEGER DEFAULT 0,
+                    reason TEXT NOT NULL,
+                    supporting_document_ref TEXT,
+                    status TEXT NOT NULL DEFAULT 'Pending',
+                    requested_by_user_id INTEGER NOT NULL,
+                    reviewed_by_user_id INTEGER,
+                    decision_date TIMESTAMP,
+                    decision_notes TEXT,
+                    fee_adjustment_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (policy_id) REFERENCES concession_policies(id),
+                    FOREIGN KEY (student_id) REFERENCES students(id),
+                    FOREIGN KEY (invoice_id) REFERENCES invoices(id),
+                    FOREIGN KEY (requested_by_user_id) REFERENCES users(id),
+                    FOREIGN KEY (reviewed_by_user_id) REFERENCES users(id),
+                    FOREIGN KEY (fee_adjustment_id) REFERENCES fee_adjustments(id)
+                );
+            """)
+
+            # 10. refund_policies
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS refund_policies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    policy_code TEXT UNIQUE NOT NULL,
+                    title TEXT NOT NULL,
+                    refund_reason_type TEXT NOT NULL,
+                    institution_id INTEGER NOT NULL,
+                    campus_id INTEGER,
+                    time_threshold_days INTEGER DEFAULT 0,
+                    refund_percentage REAL NOT NULL DEFAULT 100.0,
+                    deduction_paise INTEGER NOT NULL DEFAULT 0,
+                    non_refundable_heads_json TEXT,
+                    approval_levels INTEGER DEFAULT 1,
+                    is_active INTEGER DEFAULT 1,
+                    version INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (institution_id) REFERENCES institutions(id),
+                    FOREIGN KEY (campus_id) REFERENCES campuses(id)
+                );
+            """)
+
+            # 11. refund_requests
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS refund_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    refund_reference TEXT UNIQUE NOT NULL,
+                    policy_id INTEGER,
+                    student_id INTEGER NOT NULL,
+                    payment_id INTEGER NOT NULL,
+                    invoice_id INTEGER,
+                    payment_order_id INTEGER,
+                    original_amount_paise INTEGER NOT NULL,
+                    already_refunded_paise INTEGER NOT NULL DEFAULT 0,
+                    non_refundable_paise INTEGER NOT NULL DEFAULT 0,
+                    deductions_paise INTEGER NOT NULL DEFAULT 0,
+                    eligible_refundable_paise INTEGER NOT NULL,
+                    requested_paise INTEGER NOT NULL,
+                    approved_paise INTEGER DEFAULT 0,
+                    refund_reason TEXT NOT NULL,
+                    supporting_document_url TEXT,
+                    student_bank_details_json TEXT,
+                    status TEXT NOT NULL DEFAULT 'Requested',
+                    requested_by_user_id INTEGER NOT NULL,
+                    reviewed_by_user_id INTEGER,
+                    approved_by_user_id INTEGER,
+                    approved_at TIMESTAMP,
+                    rejection_reason TEXT,
+                    gateway_refund_transaction_id INTEGER,
+                    processed_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (policy_id) REFERENCES refund_policies(id),
+                    FOREIGN KEY (student_id) REFERENCES students(id),
+                    FOREIGN KEY (payment_id) REFERENCES payments(id),
+                    FOREIGN KEY (invoice_id) REFERENCES invoices(id),
+                    FOREIGN KEY (payment_order_id) REFERENCES payment_orders(id),
+                    FOREIGN KEY (requested_by_user_id) REFERENCES users(id),
+                    FOREIGN KEY (reviewed_by_user_id) REFERENCES users(id),
+                    FOREIGN KEY (approved_by_user_id) REFERENCES users(id),
+                    FOREIGN KEY (gateway_refund_transaction_id) REFERENCES refund_transactions(id)
+                );
+            """)
+
+            # 12. Indexes
+            indexes = [
+                "CREATE INDEX IF NOT EXISTS idx_fnd_src_inst ON funding_sources(institution_id, status);",
+                "CREATE INDEX IF NOT EXISTS idx_sch_prog_cat ON scholarship_programmes(category, status);",
+                "CREATE INDEX IF NOT EXISTS idx_sch_prog_inst ON scholarship_programmes(institution_id, campus_id);",
+                "CREATE INDEX IF NOT EXISTS idx_sch_app_prog_stud ON scholarship_applications(programme_id, student_id);",
+                "CREATE INDEX IF NOT EXISTS idx_sch_app_stat ON scholarship_applications(status);",
+                "CREATE INDEX IF NOT EXISTS idx_sch_awd_stud ON scholarship_awards(student_id, status);",
+                "CREATE INDEX IF NOT EXISTS idx_sch_disb_awd ON scholarship_disbursements(award_id);",
+                "CREATE INDEX IF NOT EXISTS idx_sch_rnw_awd ON scholarship_renewals(original_award_id);",
+                "CREATE INDEX IF NOT EXISTS idx_conc_req_stud_inv ON concession_requests(student_id, invoice_id);",
+                "CREATE INDEX IF NOT EXISTS idx_ref_req_stud_pmt ON refund_requests(student_id, payment_id);",
+                "CREATE INDEX IF NOT EXISTS idx_ref_req_stat ON refund_requests(status);"
+            ]
+            for idx in indexes:
+                cursor.execute(idx)
+
+            # 13. Baseline seed data
+            funding_seeds = [
+                ("FND-SRC-2026-INST", "Institutional Merit & Welfare Fund", "Institutional", 1, 250000000, "2026-2027", "Finance Office", "Active"),
+                ("FND-SRC-2026-GOVT", "State Higher Education Need-Based Grant", "Government", 1, 500000000, "2026-2027", "Dept of Education", "Active"),
+                ("FND-SRC-2026-ALUM", "Alumni Excellence Endowment", "External_Donor", 1, 150000000, "2026-2027", "Alumni Association", "Active")
+            ]
+            for s in funding_seeds:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO funding_sources (source_code, name, source_type, institution_id, total_allocated_paise, fiscal_year, contact_person, status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                """, s)
+
+            prog_seeds = [
+                ("SCH-PROG-2026-MERIT", "Institutional Academic Excellence Scholarship", "Merit-based financial award for academic distinction", "Merit", 1, 1, "2026-2027", 100000000, 5000000, 50, '{"min_cgpa": 8.5, "min_attendance": 80.0}', '["Marksheet_Transcript", "Aadhaar_ID"]', "Published"),
+                ("SCH-PROG-2026-NEED", "Economic Assistance & Hostel Fee Relief", "Need-based accommodation subsidy for disadvantaged backgrounds", "Need_Based", 1, 2, "2026-2027", 150000000, 3000000, 80, '{"max_family_income_paise": 30000000, "min_attendance": 75.0}', '["Income_Certificate", "Aadhaar_ID", "Bank_Passbook"]', "Published"),
+                ("SCH-PROG-2026-SPORTS", "National & Inter-University Sports Fellowship", "Athletic talent recognition and residential scholarship", "Sports_Achievement", 1, 1, "2026-2027", 50000000, 4000000, 20, '{"min_cgpa": 6.5, "sports_certificate_required": true}', '["Sports_Certificate", "Marksheet_Transcript"]', "Published")
+            ]
+            for p in prog_seeds:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO scholarship_programmes (programme_code, name, description, category, institution_id, funding_source_id, academic_year, total_budget_paise, max_award_paise, max_beneficiaries, eligibility_criteria_json, required_documents_json, status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """, p)
+
+            conc_seeds = [
+                ("CONC-POL-2026-SIBLING", "Sibling Hostel Fee Concession", "Sibling_Discount", 1, '["Hostel_Fee", "Room_Rent"]', "Percentage", 10.0, 1000000, 0),
+                ("CONC-POL-2026-STAFF", "Staff Ward Accommodation Concession", "Staff_Ward", 1, '["Hostel_Fee", "Room_Rent"]', "Percentage", 25.0, 2500000, 0),
+                ("CONC-POL-2026-EWS", "Economically Weaker Section Fee Concession", "Economically_Weaker_Section", 1, '["ALL"]', "Percentage", 20.0, 2000000, 1),
+                ("CONC-POL-2026-LATE", "Exceptional Late Fee Waiver Policy", "Late_Fee_Waiver", 1, '["Late_Fine"]', "Percentage", 100.0, 500000, 1)
+            ]
+            for c in conc_seeds:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO concession_policies (policy_code, title, concession_category, institution_id, applicable_fee_heads_json, concession_type, concession_value_paise_or_percent, max_concession_paise, combinable)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """, c)
+
+            ref_seeds = [
+                ("REF-POL-2026-ADM", "Admission Cancellation & Withdrawal Policy", "Admission_Cancellation", 1, 15, 90.0, 100000, '["Registration_Fee"]'),
+                ("REF-POL-2026-ROOM", "Room Vacate & Mid-Term Hostel Withdrawal Policy", "Hostel_Withdrawal", 1, 30, 80.0, 50000, '[]'),
+                ("REF-POL-2026-OVERPAY", "Overpayment & Duplicate Payment Refund Policy", "Overpayment", 1, 365, 100.0, 0, '[]'),
+                ("REF-POL-2026-DEPOSIT", "Caution Deposit Full Refund Policy", "Excess_Caution_Deposit", 1, 365, 100.0, 0, '[]')
+            ]
+            for r in ref_seeds:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO refund_policies (policy_code, title, refund_reason_type, institution_id, time_threshold_days, refund_percentage, deduction_paise, non_refundable_heads_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                """, r)
+
+            # Foreign key validation
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = [f"Table '{v[0]}' row {v[1]} references missing key in '{v[2]}'" for v in fk_violations[:5]]
+                err_msg = f"Migration 043 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "043_m36_scholarship_concession_refund_management", "M3.6 Scholarship, Financial Aid, Concession & Refund Management", commit=False)
+            applied_now.append("043_m36_scholarship_concession_refund_management")
+            logger.info("Migration 043_m36_scholarship_concession_refund_management applied successfully.")
+
+        # ---------------------------------------------------------------------
+        # Migration 044: M3.7 Accounting, General Ledger & Financial Statements
+        # ---------------------------------------------------------------------
+        if "044_m37_accounting_general_ledger_financial_statements" not in applied:
+            logger.info("Applying Migration 044: M3.7 Accounting, General Ledger & Financial Statements...")
+
+            # 1. Financial Years
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS financial_years (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT UNIQUE NOT NULL,
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Draft', 'Active', 'Closed', 'Locked')),
+                    is_current INTEGER NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. Accounting Periods
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS accounting_periods (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    financial_year_id INTEGER NOT NULL REFERENCES financial_years(id) ON DELETE CASCADE,
+                    period_name TEXT NOT NULL,
+                    period_number INTEGER NOT NULL,
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Open' CHECK(status IN ('Open', 'Closed', 'Locked')),
+                    closed_by_user_id INTEGER REFERENCES users(id),
+                    closed_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(financial_year_id, period_number),
+                    UNIQUE(financial_year_id, period_name)
+                );
+            """)
+
+            # 3. Chart of Accounts
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS chart_of_accounts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    account_code TEXT NOT NULL,
+                    account_name TEXT NOT NULL,
+                    account_type TEXT NOT NULL CHECK(account_type IN ('Asset', 'Liability', 'Equity', 'Revenue', 'Expense')),
+                    subcategory TEXT NOT NULL,
+                    parent_account_id INTEGER REFERENCES chart_of_accounts(id) ON DELETE RESTRICT,
+                    normal_balance TEXT NOT NULL CHECK(normal_balance IN ('Debit', 'Credit')),
+                    description TEXT,
+                    institution_id INTEGER REFERENCES institutions(id),
+                    campus_id INTEGER REFERENCES campuses(id),
+                    opening_balance_paise INTEGER NOT NULL DEFAULT 0,
+                    current_balance_paise INTEGER NOT NULL DEFAULT 0,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    is_reconcilable INTEGER NOT NULL DEFAULT 0,
+                    is_system_account INTEGER NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(account_code, institution_id)
+                );
+            """)
+
+            # 4. Voucher Sequences
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS voucher_sequences (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    voucher_type TEXT NOT NULL,
+                    prefix TEXT NOT NULL,
+                    fiscal_year TEXT NOT NULL,
+                    next_number INTEGER NOT NULL DEFAULT 1,
+                    padding INTEGER NOT NULL DEFAULT 6,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(voucher_type, fiscal_year)
+                );
+            """)
+
+            # 5. Journal Entries
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS journal_entries (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    entry_number TEXT UNIQUE NOT NULL,
+                    voucher_type TEXT NOT NULL CHECK(voucher_type IN ('General_Journal', 'Payment_Voucher', 'Receipt_Voucher', 'Contra_Voucher', 'Adjustment_Voucher', 'Credit_Note', 'Debit_Note', 'Reversal_Voucher', 'Opening_Balance_Voucher', 'Depreciation_Voucher')),
+                    entry_date TEXT NOT NULL,
+                    financial_year_id INTEGER NOT NULL REFERENCES financial_years(id),
+                    accounting_period_id INTEGER NOT NULL REFERENCES accounting_periods(id),
+                    narration TEXT NOT NULL,
+                    source_module TEXT NOT NULL DEFAULT 'MANUAL' CHECK(source_module IN ('MANUAL', 'FEE_BILLING', 'PAYMENT_GATEWAY', 'SCHOLARSHIPS', 'CONCESSIONS', 'REFUNDS', 'INVENTORY', 'PAYROLL', 'FIXED_ASSETS')),
+                    source_reference_id TEXT,
+                    source_reference_type TEXT,
+                    total_debit_paise INTEGER NOT NULL,
+                    total_credit_paise INTEGER NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Submitted', 'Under_Review', 'Approved', 'Posted', 'Rejected', 'Cancelled', 'Reversed')),
+                    created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    reviewed_by_user_id INTEGER REFERENCES users(id),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    posted_by_user_id INTEGER REFERENCES users(id),
+                    posted_at TIMESTAMP,
+                    is_reversal INTEGER NOT NULL DEFAULT 0,
+                    reversal_of_entry_id INTEGER REFERENCES journal_entries(id),
+                    supporting_document_url TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    CHECK(total_debit_paise = total_credit_paise)
+                );
+            """)
+
+            # 6. Journal Entry Lines
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS journal_entry_lines (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    journal_entry_id INTEGER NOT NULL REFERENCES journal_entries(id) ON DELETE CASCADE,
+                    line_number INTEGER NOT NULL,
+                    account_id INTEGER NOT NULL REFERENCES chart_of_accounts(id),
+                    entry_type TEXT NOT NULL CHECK(entry_type IN ('Debit', 'Credit')),
+                    amount_paise INTEGER NOT NULL CHECK(amount_paise > 0),
+                    narration TEXT,
+                    reconciliation_status TEXT NOT NULL DEFAULT 'Unreconciled' CHECK(reconciliation_status IN ('Unreconciled', 'Reconciled')),
+                    reconciled_at TIMESTAMP,
+                    bank_statement_tx_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(journal_entry_id, line_number)
+                );
+            """)
+
+            # 7. Accounting Mappings
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS accounting_mappings (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_type TEXT UNIQUE NOT NULL,
+                    description TEXT,
+                    debit_account_code TEXT NOT NULL,
+                    credit_account_code TEXT NOT NULL,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    updated_by_user_id INTEGER REFERENCES users(id),
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 8. Bank Accounts
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS bank_accounts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    account_code TEXT UNIQUE NOT NULL,
+                    account_name TEXT NOT NULL,
+                    gl_account_id INTEGER NOT NULL REFERENCES chart_of_accounts(id),
+                    bank_name TEXT NOT NULL,
+                    branch_name TEXT,
+                    account_number_masked TEXT NOT NULL,
+                    ifsc_code TEXT,
+                    account_type TEXT NOT NULL DEFAULT 'Current' CHECK(account_type IN ('Current', 'Savings', 'Escrow', 'Cash_In_Hand')),
+                    currency TEXT NOT NULL DEFAULT 'INR',
+                    opening_balance_paise INTEGER NOT NULL DEFAULT 0,
+                    current_balance_paise INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Inactive', 'Closed')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 9. Bank Statements
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS bank_statements (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    bank_account_id INTEGER NOT NULL REFERENCES bank_accounts(id) ON DELETE CASCADE,
+                    statement_reference TEXT UNIQUE NOT NULL,
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL,
+                    opening_balance_paise INTEGER NOT NULL,
+                    closing_balance_paise INTEGER NOT NULL,
+                    total_transactions INTEGER NOT NULL DEFAULT 0,
+                    file_name TEXT,
+                    imported_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    imported_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 10. Bank Statement Transactions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS bank_statement_transactions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    bank_statement_id INTEGER NOT NULL REFERENCES bank_statements(id) ON DELETE CASCADE,
+                    bank_account_id INTEGER NOT NULL REFERENCES bank_accounts(id),
+                    transaction_date TEXT NOT NULL,
+                    value_date TEXT,
+                    description TEXT NOT NULL,
+                    reference_number TEXT,
+                    transaction_type TEXT NOT NULL CHECK(transaction_type IN ('Deposit', 'Withdrawal')),
+                    amount_paise INTEGER NOT NULL CHECK(amount_paise > 0),
+                    balance_after_paise INTEGER,
+                    match_status TEXT NOT NULL DEFAULT 'Unmatched' CHECK(match_status IN ('Unmatched', 'Matched', 'Manually_Matched', 'Ignored')),
+                    matched_journal_line_id INTEGER REFERENCES journal_entry_lines(id),
+                    matched_at TIMESTAMP,
+                    matched_by_user_id INTEGER REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. Bank Reconciliations
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS bank_reconciliations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    reconciliation_reference TEXT UNIQUE NOT NULL,
+                    bank_account_id INTEGER NOT NULL REFERENCES bank_accounts(id),
+                    statement_id INTEGER REFERENCES bank_statements(id),
+                    reconciliation_date TEXT NOT NULL,
+                    period_id INTEGER REFERENCES accounting_periods(id),
+                    statement_balance_paise INTEGER NOT NULL,
+                    book_balance_paise INTEGER NOT NULL,
+                    outstanding_deposits_paise INTEGER NOT NULL DEFAULT 0,
+                    unpresented_checks_paise INTEGER NOT NULL DEFAULT 0,
+                    reconciled_balance_paise INTEGER NOT NULL,
+                    discrepancy_paise INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Reconciled', 'Approved', 'Rejected')),
+                    prepared_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 12. Bank Reconciliation Items
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS bank_reconciliation_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    reconciliation_id INTEGER NOT NULL REFERENCES bank_reconciliations(id) ON DELETE CASCADE,
+                    item_type TEXT NOT NULL CHECK(item_type IN ('Outstanding_Deposit', 'Unpresented_Payment', 'Bank_Charge', 'Interest_Credit', 'Adjustment')),
+                    journal_line_id INTEGER REFERENCES journal_entry_lines(id),
+                    statement_tx_id INTEGER REFERENCES bank_statement_transactions(id),
+                    amount_paise INTEGER NOT NULL,
+                    description TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 13. Performance Indexes
+            accounting_indexes = [
+                "CREATE INDEX IF NOT EXISTS idx_coa_code ON chart_of_accounts(account_code);",
+                "CREATE INDEX IF NOT EXISTS idx_coa_type ON chart_of_accounts(account_type);",
+                "CREATE INDEX IF NOT EXISTS idx_coa_parent ON chart_of_accounts(parent_account_id);",
+                "CREATE INDEX IF NOT EXISTS idx_je_period ON journal_entries(accounting_period_id, status);",
+                "CREATE INDEX IF NOT EXISTS idx_je_num ON journal_entries(entry_number);",
+                "CREATE INDEX IF NOT EXISTS idx_je_src ON journal_entries(source_module, source_reference_id);",
+                "CREATE INDEX IF NOT EXISTS idx_jel_je ON journal_entry_lines(journal_entry_id);",
+                "CREATE INDEX IF NOT EXISTS idx_jel_acc ON journal_entry_lines(account_id);",
+                "CREATE INDEX IF NOT EXISTS idx_bank_acc_gl ON bank_accounts(gl_account_id);",
+                "CREATE INDEX IF NOT EXISTS idx_stmt_tx_stmt ON bank_statement_transactions(bank_statement_id, match_status);",
+                "CREATE INDEX IF NOT EXISTS idx_bank_recon_acc ON bank_reconciliations(bank_account_id, status);"
+            ]
+            for idx in accounting_indexes:
+                cursor.execute(idx)
+
+            # 14. Seed Data: Financial Year 2026-2027 & Periods
+            cursor.execute("""
+                INSERT OR IGNORE INTO financial_years (id, name, start_date, end_date, status, is_current)
+                VALUES (1, '2026-2027', '2026-04-01', '2027-03-31', 'Active', 1);
+            """)
+
+            periods_data = [
+                (1, 1, '2026-04', 1, '2026-04-01', '2026-04-30', 'Open'),
+                (2, 1, '2026-05', 2, '2026-05-01', '2026-05-31', 'Open'),
+                (3, 1, '2026-06', 3, '2026-06-01', '2026-06-30', 'Open'),
+                (4, 1, '2026-07', 4, '2026-07-01', '2026-07-31', 'Open'),
+                (5, 1, '2026-08', 5, '2026-08-01', '2026-08-31', 'Open'),
+                (6, 1, '2026-09', 6, '2026-09-01', '2026-09-30', 'Open'),
+                (7, 1, '2026-10', 7, '2026-10-01', '2026-10-31', 'Open'),
+                (8, 1, '2026-11', 8, '2026-11-01', '2026-11-30', 'Open'),
+                (9, 1, '2026-12', 9, '2026-12-01', '2026-12-31', 'Open'),
+                (10, 1, '2027-01', 10, '2027-01-01', '2027-01-31', 'Open'),
+                (11, 1, '2027-02', 11, '2027-02-01', '2027-02-28', 'Open'),
+                (12, 1, '2027-03', 12, '2027-03-01', '2027-03-31', 'Open'),
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO accounting_periods (id, financial_year_id, period_name, period_number, start_date, end_date, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?);
+            """, periods_data)
+
+            # 15. Seed Data: Baseline Chart of Accounts
+            coa_seed = [
+                # Assets
+                ('1010', 'Cash in Hand', 'Asset', 'Cash and Cash Equivalents', None, 'Debit', 'Physical cash held on campus', 1, 1, 5000000, 5000000, 1, 1, 1),
+                ('1020', 'Primary Bank Account (SBI)', 'Asset', 'Bank Accounts', None, 'Debit', 'State Bank of India main operational account', 1, 1, 1000000000, 1000000000, 1, 1, 1),
+                ('1030', 'Payment Gateway Clearing Account', 'Asset', 'Cash and Cash Equivalents', None, 'Debit', 'Transit clearing account for online collections', 1, 1, 0, 0, 1, 1, 1),
+                ('1110', 'Student Fee Receivables', 'Asset', 'Receivables', None, 'Debit', 'Outstanding student fee liabilities', 1, 1, 0, 0, 1, 0, 1),
+                ('1210', 'Prepaid Expenses', 'Asset', 'Prepaid Expenses', None, 'Debit', 'Prepaid insurance, rates and licenses', 1, 1, 0, 0, 1, 0, 1),
+                ('1510', 'Hostel Furniture & Fixtures', 'Asset', 'Fixed Assets', None, 'Debit', 'Beds, almirahs, study tables, chairs', 1, 1, 500000000, 500000000, 1, 0, 1),
+
+                # Liabilities
+                ('2010', 'Student Caution & Security Deposits', 'Liability', 'Student Deposits', None, 'Credit', 'Refundable security deposits from residents', 1, 1, 500000000, 500000000, 1, 0, 1),
+                ('2020', 'Fee Refund Payables', 'Liability', 'Refund Payables', None, 'Credit', 'Approved refunds due to students', 1, 1, 0, 0, 1, 0, 1),
+                ('2110', 'Sundry Creditors & Vendor Payables', 'Liability', 'Vendor Payables', None, 'Credit', 'Outstanding dues to mess and maintenance suppliers', 1, 1, 25000000, 25000000, 1, 0, 1),
+                ('2210', 'Outstanding Expenses & Accruals', 'Liability', 'Accrued Liabilities', None, 'Credit', 'Accrued electricity, water, and staff obligations', 1, 1, 10000000, 10000000, 1, 0, 1),
+
+                # Equity / Fund Balance
+                ('3010', 'Institutional Fund Balance', 'Equity', 'Fund Balance', None, 'Credit', 'Accumulated institutional capital reserves', 1, 1, 970000000, 970000000, 1, 0, 1),
+                ('3020', 'Scholarship & Welfare Reserve', 'Equity', 'Restricted Reserves', None, 'Credit', 'Endowments dedicated to student financial aid', 1, 1, 0, 0, 1, 0, 1),
+
+                # Revenue
+                ('4010', 'Hostel Accommodation Fee Revenue', 'Revenue', 'Fee Revenue', None, 'Credit', 'Income recognized from student residential fees', 1, 1, 0, 0, 1, 0, 1),
+                ('4020', 'Mess & Food Service Revenue', 'Revenue', 'Fee Revenue', None, 'Credit', 'Income recognized from dining hall subscriptions', 1, 1, 0, 0, 1, 0, 1),
+                ('4030', 'Admission & Registration Fee', 'Revenue', 'Other Operating Revenue', None, 'Credit', 'One-time admission and enrollment charges', 1, 1, 0, 0, 1, 0, 1),
+                ('4040', 'Late Fines & Penalties', 'Revenue', 'Other Operating Revenue', None, 'Credit', 'Fines for late fee payments and disciplinary damages', 1, 1, 0, 0, 1, 0, 1),
+                ('4050', 'Miscellaneous Income', 'Revenue', 'Other Operating Revenue', None, 'Credit', 'Guest room charges, laundry, recycling sales', 1, 1, 0, 0, 1, 0, 1),
+
+                # Expenses
+                ('5010', 'Mess Food & Provision Expenses', 'Expense', 'Direct Operating Expenses', None, 'Debit', 'Procurement of groceries, vegetables, dairy, gas', 1, 1, 0, 0, 1, 0, 1),
+                ('5020', 'Electricity & Utility Expenses', 'Expense', 'Utilities', None, 'Debit', 'Power grid and water supply municipal charges', 1, 1, 0, 0, 1, 0, 1),
+                ('5030', 'Facility Repairs & Maintenance', 'Expense', 'Repairs and Maintenance', None, 'Debit', 'Plumbing, electrical, carpentry, HVAC upkeep', 1, 1, 0, 0, 1, 0, 1),
+                ('5040', 'Scholarship & Financial Aid Expense', 'Expense', 'Student Welfare', None, 'Debit', 'Institutional scholarship grants and subsidies', 1, 1, 0, 0, 1, 0, 1),
+                ('5050', 'Fee Concessions & Waivers', 'Expense', 'Student Welfare', None, 'Debit', 'Authorized discounts and hardship waivers', 1, 1, 0, 0, 1, 0, 1),
+                ('5060', 'Payment Gateway & Bank Charges', 'Expense', 'Financial Expenses', None, 'Debit', 'Transaction fees, merchant discount rate, SMS fees', 1, 1, 0, 0, 1, 0, 1),
+                ('5070', 'Housekeeping & Sanitation Expenses', 'Expense', 'Administrative Expenses', None, 'Debit', 'Cleaning chemicals, pest control, waste disposal', 1, 1, 0, 0, 1, 0, 1),
+                ('5080', 'Depreciation Expense', 'Expense', 'Depreciation', None, 'Debit', 'Periodic amortization of hostel fixed assets', 1, 1, 0, 0, 1, 0, 1)
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO chart_of_accounts (
+                    account_code, account_name, account_type, subcategory, parent_account_id,
+                    normal_balance, description, institution_id, campus_id, opening_balance_paise,
+                    current_balance_paise, is_active, is_reconcilable, is_system_account
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """, coa_seed)
+
+            # 16. Seed Data: Default Accounting Mappings
+            mappings_seed = [
+                ('INVOICE_ISSUED', 'Standard student residential fee billing', '1110', '4010'),
+                ('MESS_INVOICE_ISSUED', 'Student dining and mess bill generation', '1110', '4020'),
+                ('PAYMENT_RECEIVED', 'Fee payment collection via bank/direct deposit', '1020', '1110'),
+                ('GATEWAY_PAYMENT_RECEIVED', 'Online payment collection transit via gateway', '1030', '1110'),
+                ('GATEWAY_SETTLEMENT', 'Gateway settlement transfer to operating bank account', '1020', '1030'),
+                ('SCHOLARSHIP_ADJUSTED', 'Scholarship award credit applied against fee invoice', '5040', '1110'),
+                ('SCHOLARSHIP_PAID', 'Scholarship disbursed directly to student bank account', '5040', '1020'),
+                ('CONCESSION_APPLIED', 'Fee concession or waiver applied against invoice', '5050', '1110'),
+                ('REFUND_PROCESSED', 'Fee or deposit refund disbursed to student', '2020', '1020'),
+                ('LATE_FEE_ASSESSED', 'Penalty charge levied for late payment', '1110', '4040'),
+                ('BANK_CHARGES', 'Bank service fee or payment gateway MDR charges', '5060', '1020')
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO accounting_mappings (event_type, description, debit_account_code, credit_account_code)
+                VALUES (?, ?, ?, ?);
+            """, mappings_seed)
+
+            # 17. Seed Data: Primary Bank Accounts
+            # Find GL account ids for 1020 and 1010
+            sbi_gl_id = cursor.execute("SELECT id FROM chart_of_accounts WHERE account_code = '1020'").fetchone()
+            sbi_gl_id = sbi_gl_id[0] if sbi_gl_id else 2
+            cash_gl_id = cursor.execute("SELECT id FROM chart_of_accounts WHERE account_code = '1010'").fetchone()
+            cash_gl_id = cash_gl_id[0] if cash_gl_id else 1
+
+            bank_seed = [
+                ('BANK-SBI-001', 'State Bank of India - Operating Account', sbi_gl_id, 'State Bank of India', 'University Campus Branch', 'XXXX-XXXX-8921', 'SBIN0001234', 'Current', 'INR', 1000000000, 1000000000, 'Active'),
+                ('CASH-MAIN-001', 'Central Campus Petty Cash Box', cash_gl_id, 'Hostel Cash Office', 'Admin Block', 'CASH-VAULT-01', 'N/A', 'Cash_In_Hand', 'INR', 5000000, 5000000, 'Active')
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO bank_accounts (
+                    account_code, account_name, gl_account_id, bank_name, branch_name,
+                    account_number_masked, ifsc_code, account_type, currency,
+                    opening_balance_paise, current_balance_paise, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """, bank_seed)
+
+            # Foreign key validation
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = [f"Table '{v[0]}' row {v[1]} references missing key in '{v[2]}'" for v in fk_violations[:5]]
+                err_msg = f"Migration 044 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "044_m37_accounting_general_ledger_financial_statements", "M3.7 Accounting, General Ledger & Financial Statements", commit=False)
+            applied_now.append("044_m37_accounting_general_ledger_financial_statements")
+            logger.info("Migration 044_m37_accounting_general_ledger_financial_statements applied successfully.")
+
+        # ---------------------------------------------------------------------
+        # Migration 045: M3.8 Budgeting, Expenses, Vendor Payments & Auditing
+        # ---------------------------------------------------------------------
+        if "045_m38_budgeting_expenses_vendor_payments" not in applied:
+            logger.info("Applying Migration 045: M3.8 Budgeting, Expenses, Vendor Payments & Auditing...")
+
+            # 1. Budget Categories
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS budget_categories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    code TEXT UNIQUE NOT NULL,
+                    name TEXT NOT NULL,
+                    group_type TEXT NOT NULL CHECK(group_type IN ('Operational', 'Human_Resources', 'Infrastructure', 'Student_Welfare', 'Capital_Expenditure', 'Contingency')),
+                    description TEXT,
+                    gl_account_id INTEGER REFERENCES chart_of_accounts(id),
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. Cost Centres
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS cost_centres (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    code TEXT UNIQUE NOT NULL,
+                    name TEXT NOT NULL,
+                    description TEXT,
+                    department_id INTEGER REFERENCES departments(id),
+                    budget_owner_user_id INTEGER REFERENCES users(id),
+                    institution_id INTEGER REFERENCES institutions(id),
+                    campus_id INTEGER REFERENCES campuses(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. Institutional Budgets
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS institutional_budgets (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    budget_reference TEXT UNIQUE NOT NULL,
+                    budget_name TEXT NOT NULL,
+                    financial_year_id INTEGER NOT NULL REFERENCES financial_years(id),
+                    period_type TEXT NOT NULL DEFAULT 'Annual' CHECK(period_type IN ('Annual', 'Quarterly', 'Monthly', 'Custom')),
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL,
+                    budget_category_id INTEGER NOT NULL REFERENCES budget_categories(id),
+                    cost_centre_id INTEGER NOT NULL REFERENCES cost_centres(id),
+                    institution_id INTEGER REFERENCES institutions(id),
+                    campus_id INTEGER REFERENCES campuses(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    department_id INTEGER REFERENCES departments(id),
+                    allocated_paise INTEGER NOT NULL,
+                    approved_paise INTEGER NOT NULL DEFAULT 0,
+                    revised_paise INTEGER NOT NULL DEFAULT 0,
+                    committed_paise INTEGER NOT NULL DEFAULT 0,
+                    utilized_paise INTEGER NOT NULL DEFAULT 0,
+                    warning_threshold_pct REAL NOT NULL DEFAULT 80.0,
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Submitted', 'Under_Review', 'Approved', 'Active', 'Closed', 'Rejected')),
+                    budget_owner_user_id INTEGER NOT NULL REFERENCES users(id),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. Budget Reallocations / Transfers
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS budget_reallocations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    reallocation_reference TEXT UNIQUE NOT NULL,
+                    source_budget_id INTEGER NOT NULL REFERENCES institutional_budgets(id),
+                    destination_budget_id INTEGER NOT NULL REFERENCES institutional_budgets(id),
+                    amount_paise INTEGER NOT NULL CHECK(amount_paise > 0),
+                    reason TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Requested' CHECK(status IN ('Requested', 'Approved', 'Rejected')),
+                    requested_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    rejection_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. Budget Commitments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS budget_commitments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    commitment_reference TEXT UNIQUE NOT NULL,
+                    budget_id INTEGER NOT NULL REFERENCES institutional_budgets(id),
+                    cost_centre_id INTEGER NOT NULL REFERENCES cost_centres(id),
+                    amount_paise INTEGER NOT NULL CHECK(amount_paise > 0),
+                    source_type TEXT NOT NULL CHECK(source_type IN ('Purchase_Order', 'Contract', 'Reimbursement', 'Advance', 'Manual')),
+                    source_reference_id TEXT,
+                    description TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Released', 'Liquidated')),
+                    created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. Expense Records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS expense_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    expense_reference TEXT UNIQUE NOT NULL,
+                    expense_date TEXT NOT NULL,
+                    category_id INTEGER NOT NULL REFERENCES budget_categories(id),
+                    cost_centre_id INTEGER NOT NULL REFERENCES cost_centres(id),
+                    budget_id INTEGER REFERENCES institutional_budgets(id),
+                    institution_id INTEGER REFERENCES institutions(id),
+                    campus_id INTEGER REFERENCES campuses(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    vendor_id INTEGER REFERENCES suppliers(id),
+                    payee_name TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    amount_paise INTEGER NOT NULL CHECK(amount_paise > 0),
+                    tax_amount_paise INTEGER NOT NULL DEFAULT 0,
+                    payment_method TEXT NOT NULL DEFAULT 'Bank_Transfer',
+                    purchase_order_id INTEGER REFERENCES purchase_orders(id),
+                    invoice_number TEXT,
+                    invoice_date TEXT,
+                    supporting_document_url TEXT,
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Submitted', 'Under_Review', 'Approved', 'Rejected', 'Posted', 'Paid')),
+                    requested_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    paid_at TIMESTAMP,
+                    journal_entry_id INTEGER REFERENCES journal_entries(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 7. Reimbursement Requests
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS reimbursement_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    reimbursement_reference TEXT UNIQUE NOT NULL,
+                    employee_user_id INTEGER NOT NULL REFERENCES users(id),
+                    expense_date TEXT NOT NULL,
+                    category_id INTEGER NOT NULL REFERENCES budget_categories(id),
+                    cost_centre_id INTEGER NOT NULL REFERENCES cost_centres(id),
+                    budget_id INTEGER REFERENCES institutional_budgets(id),
+                    amount_paise INTEGER NOT NULL CHECK(amount_paise > 0),
+                    description TEXT NOT NULL,
+                    receipt_url TEXT,
+                    status TEXT NOT NULL DEFAULT 'Submitted' CHECK(status IN ('Submitted', 'Under_Review', 'Approved', 'Rejected', 'Paid')),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    rejection_reason TEXT,
+                    payment_reference TEXT,
+                    journal_entry_id INTEGER REFERENCES journal_entries(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 8. Advance Requests
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS advance_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    advance_reference TEXT UNIQUE NOT NULL,
+                    recipient_user_id INTEGER NOT NULL REFERENCES users(id),
+                    purpose TEXT NOT NULL,
+                    requested_paise INTEGER NOT NULL CHECK(requested_paise > 0),
+                    approved_paise INTEGER NOT NULL DEFAULT 0,
+                    disbursed_paise INTEGER NOT NULL DEFAULT 0,
+                    settled_paise INTEGER NOT NULL DEFAULT 0,
+                    settlement_deadline TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Requested' CHECK(status IN ('Requested', 'Approved', 'Disbursed', 'Settled', 'Partially_Settled', 'Rejected')),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    disbursed_at TIMESTAMP,
+                    journal_entry_id INTEGER REFERENCES journal_entries(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 9. Advance Settlements
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS advance_settlements (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    settlement_reference TEXT UNIQUE NOT NULL,
+                    advance_id INTEGER NOT NULL REFERENCES advance_requests(id) ON DELETE CASCADE,
+                    expense_id INTEGER REFERENCES expense_records(id),
+                    settlement_amount_paise INTEGER NOT NULL CHECK(settlement_amount_paise > 0),
+                    return_cash_paise INTEGER NOT NULL DEFAULT 0,
+                    notes TEXT,
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    settled_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 10. Vendor Invoices
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS vendor_invoices (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    invoice_reference TEXT UNIQUE NOT NULL,
+                    invoice_number TEXT NOT NULL,
+                    vendor_id INTEGER NOT NULL REFERENCES suppliers(id),
+                    po_id INTEGER REFERENCES purchase_orders(id),
+                    invoice_date TEXT NOT NULL,
+                    due_date TEXT NOT NULL,
+                    subtotal_paise INTEGER NOT NULL CHECK(subtotal_paise >= 0),
+                    tax_paise INTEGER NOT NULL DEFAULT 0,
+                    total_amount_paise INTEGER NOT NULL CHECK(total_amount_paise > 0),
+                    paid_amount_paise INTEGER NOT NULL DEFAULT 0,
+                    match_status TEXT NOT NULL DEFAULT 'Pending' CHECK(match_status IN ('Matched', 'Mismatch', 'Exempt', 'Pending')),
+                    mismatch_notes TEXT,
+                    supporting_document_url TEXT,
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Verified', 'Approved', 'Partially_Paid', 'Paid', 'Cancelled')),
+                    verified_by_user_id INTEGER REFERENCES users(id),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    journal_entry_id INTEGER REFERENCES journal_entries(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. Vendor Payment Requests
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS vendor_payment_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    payment_reference TEXT UNIQUE NOT NULL,
+                    vendor_id INTEGER NOT NULL REFERENCES suppliers(id),
+                    invoice_id INTEGER NOT NULL REFERENCES vendor_invoices(id),
+                    requested_amount_paise INTEGER NOT NULL CHECK(requested_amount_paise > 0),
+                    payment_method TEXT NOT NULL DEFAULT 'Bank_Transfer' CHECK(payment_method IN ('Bank_Transfer', 'NEFT', 'RTGS', 'IMPS', 'Cheque', 'Cash')),
+                    bank_account_id INTEGER REFERENCES bank_accounts(id),
+                    beneficiary_details_json TEXT,
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Under_Review', 'Approved', 'Processing', 'Settled', 'Failed', 'Rejected')),
+                    requested_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    transaction_reference TEXT,
+                    settled_at TIMESTAMP,
+                    failure_reason TEXT,
+                    journal_entry_id INTEGER REFERENCES journal_entries(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 12. Indexes
+            p15_indexes = [
+                "CREATE INDEX IF NOT EXISTS idx_bdg_cat_code ON budget_categories(code);",
+                "CREATE INDEX IF NOT EXISTS idx_cost_ctr_code ON cost_centres(code);",
+                "CREATE INDEX IF NOT EXISTS idx_inst_bdg_fy ON institutional_budgets(financial_year_id, status);",
+                "CREATE INDEX IF NOT EXISTS idx_inst_bdg_cat_cost ON institutional_budgets(budget_category_id, cost_centre_id);",
+                "CREATE INDEX IF NOT EXISTS idx_exp_rec_date ON expense_records(expense_date, status);",
+                "CREATE INDEX IF NOT EXISTS idx_exp_rec_bdg ON expense_records(budget_id);",
+                "CREATE INDEX IF NOT EXISTS idx_reimb_emp ON reimbursement_requests(employee_user_id, status);",
+                "CREATE INDEX IF NOT EXISTS idx_adv_recip ON advance_requests(recipient_user_id, status);",
+                "CREATE INDEX IF NOT EXISTS idx_vinv_vnd ON vendor_invoices(vendor_id, status);",
+                "CREATE INDEX IF NOT EXISTS idx_vinv_po ON vendor_invoices(po_id);",
+                "CREATE INDEX IF NOT EXISTS idx_vpmt_inv ON vendor_payment_requests(invoice_id, status);"
+            ]
+            for idx in p15_indexes:
+                cursor.execute(idx)
+
+            # 13. Baseline Seed Data
+            # GL account lookups
+            gl_mess = cursor.execute("SELECT id FROM chart_of_accounts WHERE account_code = '5010'").fetchone()
+            gl_mess_id = gl_mess[0] if gl_mess else 18
+            gl_util = cursor.execute("SELECT id FROM chart_of_accounts WHERE account_code = '5020'").fetchone()
+            gl_util_id = gl_util[0] if gl_util else 19
+            gl_maint = cursor.execute("SELECT id FROM chart_of_accounts WHERE account_code = '5030'").fetchone()
+            gl_maint_id = gl_maint[0] if gl_maint else 20
+            gl_aid = cursor.execute("SELECT id FROM chart_of_accounts WHERE account_code = '5040'").fetchone()
+            gl_aid_id = gl_aid[0] if gl_aid else 21
+            gl_staff = cursor.execute("SELECT id FROM chart_of_accounts WHERE account_code = '5070'").fetchone()
+            gl_staff_id = gl_staff[0] if gl_staff else 24
+
+            categories_seed = [
+                ('OP-MESS', 'Food and Mess Operations', 'Operational', 'Dining provisions, dairy, gas, vegetables', gl_mess_id),
+                ('OP-ELEC', 'Electricity & Power Utilities', 'Operational', 'Grid power and backup generators', gl_util_id),
+                ('OP-MAINT', 'Facility Repairs & Maintenance', 'Infrastructure', 'Plumbing, electrical, structural upkeep', gl_maint_id),
+                ('HR-STAFF', 'Staff Salaries & Operations', 'Human_Resources', 'Housekeeping, security and warden staff', gl_staff_id),
+                ('WEL-AID', 'Student Welfare & Emergency Aid', 'Student_Welfare', 'Emergency medical and student assistance', gl_aid_id)
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO budget_categories (code, name, group_type, description, gl_account_id)
+                VALUES (?, ?, ?, ?, ?);
+            """, categories_seed)
+
+            cost_centres_seed = [
+                ('CC-ADMIN-01', 'Central Campus Administration', 'Central office governance and utility oversight', 1, 1, 1, 1, 1),
+                ('CC-MESS-01', 'Central Hostel Dining Hall & Kitchen', 'Dining, grocery procurement and mess hall', 1, 1, 1, 1, 1),
+                ('CC-MAINT-01', 'Hostel Infrastructure Maintenance Unit', 'Trade operations for civil, plumbing, electrical', 1, 1, 1, 1, 1)
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO cost_centres (code, name, description, department_id, budget_owner_user_id, institution_id, campus_id, hostel_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+            """, cost_centres_seed)
+
+            # Baseline Institutional Budgets for 2026-2027
+            budgets_seed = [
+                ('HMS-BDG-2026-MESS', 'Annual Mess & Dining Budget', 1, 'Annual', '2026-04-01', '2027-03-31', 1, 2, 1, 1, 1, 1, 500000000, 500000000, 500000000, 0, 0, 80.0, 'Active', 1, 1, '2026-04-01 00:00:00', 'Approved by Finance Committee'),
+                ('HMS-BDG-2026-UTIL', 'Hostel Power & Utilities Budget', 1, 'Annual', '2026-04-01', '2027-03-31', 2, 1, 1, 1, 1, 1, 250000000, 250000000, 250000000, 0, 0, 80.0, 'Active', 1, 1, '2026-04-01 00:00:00', 'Approved by Finance Committee'),
+                ('HMS-BDG-2026-MAINT', 'Hostel Repairs & Upkeep Budget', 1, 'Annual', '2026-04-01', '2027-03-31', 3, 3, 1, 1, 1, 1, 150000000, 150000000, 150000000, 0, 0, 80.0, 'Active', 1, 1, '2026-04-01 00:00:00', 'Approved by Finance Committee')
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO institutional_budgets (
+                    budget_reference, budget_name, financial_year_id, period_type, start_date, end_date,
+                    budget_category_id, cost_centre_id, institution_id, campus_id, hostel_id, department_id,
+                    allocated_paise, approved_paise, revised_paise, committed_paise, utilized_paise,
+                    warning_threshold_pct, status, budget_owner_user_id, approved_by_user_id, approved_at, notes
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """, budgets_seed)
+
+            # Foreign key validation
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = [f"Table '{v[0]}' row {v[1]} references missing key in '{v[2]}'" for v in fk_violations[:5]]
+                err_msg = f"Migration 045 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "045_m38_budgeting_expenses_vendor_payments", "M3.8 Budgeting, Expenses, Vendor Payments & Auditing", commit=False)
+            applied_now.append("045_m38_budgeting_expenses_vendor_payments")
+            logger.info("Migration 045_m38_budgeting_expenses_vendor_payments applied successfully.")
+
+        # =====================================================================
+        # Migration 046: Complete HR & Employee Lifecycle Management (Prompt 16)
+        # =====================================================================
+        if "046_m41_complete_hr_employee_lifecycle" not in applied:
+            logger.info("Applying Migration 046: M4.1 Complete HR & Employee Lifecycle Management...")
+
+            # 1. Employee Profiles (Central Master)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_profiles (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    employee_code TEXT UNIQUE NOT NULL,
+                    user_id INTEGER UNIQUE REFERENCES users(id),
+                    staff_profile_id INTEGER REFERENCES staff_profiles(id),
+                    first_name TEXT NOT NULL,
+                    last_name TEXT NOT NULL,
+                    email TEXT UNIQUE NOT NULL,
+                    phone TEXT,
+                    date_of_birth TEXT,
+                    gender TEXT,
+                    department_id INTEGER REFERENCES departments(id),
+                    designation_id INTEGER REFERENCES designations(id),
+                    reporting_manager_id INTEGER REFERENCES users(id),
+                    institution_id INTEGER REFERENCES institutions(id) DEFAULT 1,
+                    campus_id INTEGER REFERENCES campuses(id) DEFAULT 1,
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    cost_centre_id INTEGER REFERENCES cost_centres(id),
+                    employment_category TEXT NOT NULL DEFAULT 'Permanent' CHECK(employment_category IN ('Permanent', 'Contractual', 'Temporary', 'Part_Time', 'Full_Time', 'Visiting', 'Outsourced', 'Intern')),
+                    employment_status TEXT NOT NULL DEFAULT 'Active' CHECK(employment_status IN ('Active', 'On_Probation', 'Notice_Period', 'Suspended', 'On_Leave', 'Separated', 'Archived')),
+                    probation_status TEXT NOT NULL DEFAULT 'Confirmed' CHECK(probation_status IN ('Under_Probation', 'Confirmed', 'Extended', 'Waived')),
+                    probation_end_date TEXT,
+                    joining_date TEXT NOT NULL,
+                    exit_date TEXT,
+                    work_location TEXT,
+                    profile_photo_url TEXT,
+                    emergency_contact_name TEXT,
+                    emergency_contact_phone TEXT,
+                    address_json TEXT,
+                    qualifications_json TEXT,
+                    skills_json TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. Job Requisitions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS job_requisitions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    requisition_code TEXT UNIQUE NOT NULL,
+                    title TEXT NOT NULL,
+                    department_id INTEGER NOT NULL REFERENCES departments(id),
+                    designation_id INTEGER REFERENCES designations(id),
+                    vacancies_count INTEGER NOT NULL DEFAULT 1 CHECK(vacancies_count > 0),
+                    employment_category TEXT NOT NULL DEFAULT 'Permanent',
+                    job_description TEXT NOT NULL,
+                    required_qualifications TEXT,
+                    required_experience_years REAL DEFAULT 0.0,
+                    min_salary_paise INTEGER DEFAULT 0,
+                    max_salary_paise INTEGER DEFAULT 0,
+                    campus_id INTEGER REFERENCES campuses(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Submitted', 'Approved', 'Published', 'Closed', 'Cancelled')),
+                    requested_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    rejection_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. Job Applications
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS job_applications (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    application_code TEXT UNIQUE NOT NULL,
+                    requisition_id INTEGER NOT NULL REFERENCES job_requisitions(id) ON DELETE CASCADE,
+                    candidate_name TEXT NOT NULL,
+                    email TEXT NOT NULL,
+                    phone TEXT NOT NULL,
+                    resume_url TEXT,
+                    cover_letter TEXT,
+                    experience_years REAL DEFAULT 0.0,
+                    highest_qualification TEXT,
+                    current_stage TEXT NOT NULL DEFAULT 'Submitted' CHECK(current_stage IN ('Draft', 'Submitted', 'Under_Review', 'Shortlisted', 'Interview_Scheduled', 'Selected', 'Rejected', 'Offer_Issued', 'Accepted', 'Declined')),
+                    screening_notes TEXT,
+                    offered_salary_paise INTEGER DEFAULT 0,
+                    offer_date TEXT,
+                    joining_deadline TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. Recruitment Interviews
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS recruitment_interviews (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    application_id INTEGER NOT NULL REFERENCES job_applications(id) ON DELETE CASCADE,
+                    round_number INTEGER NOT NULL DEFAULT 1,
+                    round_name TEXT NOT NULL,
+                    interviewer_user_id INTEGER NOT NULL REFERENCES users(id),
+                    scheduled_at TIMESTAMP NOT NULL,
+                    location_or_link TEXT,
+                    feedback TEXT,
+                    rating INTEGER CHECK(rating BETWEEN 1 AND 5),
+                    recommendation TEXT CHECK(recommendation IN ('Advance', 'Select', 'Reject', 'On_Hold')),
+                    status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(status IN ('Scheduled', 'Completed', 'Cancelled', 'Rescheduled')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. Employee Onboardings
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_onboardings (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    onboarding_reference TEXT UNIQUE NOT NULL,
+                    application_id INTEGER REFERENCES job_applications(id),
+                    user_id INTEGER REFERENCES users(id),
+                    employee_profile_id INTEGER REFERENCES employee_profiles(id),
+                    joining_date TEXT NOT NULL,
+                    reporting_manager_id INTEGER REFERENCES users(id),
+                    department_id INTEGER NOT NULL REFERENCES departments(id),
+                    designation_id INTEGER NOT NULL REFERENCES designations(id),
+                    status TEXT NOT NULL DEFAULT 'Initiated' CHECK(status IN ('Initiated', 'Documents_Pending', 'Verification', 'Approved', 'Joined', 'Completed')),
+                    checklist_items_json TEXT,
+                    verified_by_user_id INTEGER REFERENCES users(id),
+                    verified_at TIMESTAMP,
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. Employment Contracts
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employment_contracts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    contract_reference TEXT UNIQUE NOT NULL,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id) ON DELETE CASCADE,
+                    contract_type TEXT NOT NULL DEFAULT 'Permanent' CHECK(contract_type IN ('Permanent', 'Fixed_Term', 'Probationary', 'Consultancy', 'Apprenticeship')),
+                    start_date TEXT NOT NULL,
+                    end_date TEXT,
+                    terms_and_conditions TEXT NOT NULL,
+                    base_salary_paise INTEGER NOT NULL DEFAULT 0 CHECK(base_salary_paise >= 0),
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Renewed', 'Expired', 'Terminated', 'Under_Review')),
+                    contract_document_url TEXT,
+                    created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 7. Employee Transfers
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_transfers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    transfer_reference TEXT UNIQUE NOT NULL,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id) ON DELETE CASCADE,
+                    transfer_type TEXT NOT NULL CHECK(transfer_type IN ('Department', 'Campus', 'Hostel', 'Designation', 'Reporting_Manager', 'Composite')),
+                    previous_details_json TEXT NOT NULL,
+                    new_details_json TEXT NOT NULL,
+                    effective_date TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Requested' CHECK(status IN ('Requested', 'Approved', 'Rejected', 'Executed')),
+                    requested_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    rejection_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 8. Employee Promotions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_promotions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    promotion_reference TEXT UNIQUE NOT NULL,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id) ON DELETE CASCADE,
+                    previous_designation_id INTEGER NOT NULL REFERENCES designations(id),
+                    new_designation_id INTEGER NOT NULL REFERENCES designations(id),
+                    previous_salary_paise INTEGER NOT NULL,
+                    new_salary_paise INTEGER NOT NULL,
+                    effective_date TEXT NOT NULL,
+                    justification TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Requested' CHECK(status IN ('Requested', 'Approved', 'Rejected', 'Executed')),
+                    requested_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    rejection_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 9. Employee Documents
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_documents (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    document_reference TEXT UNIQUE NOT NULL,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id) ON DELETE CASCADE,
+                    document_category TEXT NOT NULL CHECK(document_category IN ('Identity', 'Address', 'Educational', 'Experience', 'Appointment_Letter', 'Employment_Contract', 'Professional_License', 'Training_Certificate', 'Performance', 'Disciplinary', 'Exit')),
+                    document_name TEXT NOT NULL,
+                    file_path TEXT NOT NULL,
+                    expiry_date TEXT,
+                    verification_status TEXT NOT NULL DEFAULT 'Pending' CHECK(verification_status IN ('Pending', 'Verified', 'Rejected')),
+                    verified_by_user_id INTEGER REFERENCES users(id),
+                    verified_at TIMESTAMP,
+                    verification_notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 10. Training Programmes
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS training_programmes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    programme_code TEXT UNIQUE NOT NULL,
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    category TEXT NOT NULL CHECK(category IN ('Internal', 'External', 'Safety', 'Compliance', 'Technical', 'Soft_Skills')),
+                    trainer_name TEXT NOT NULL,
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL,
+                    capacity INTEGER NOT NULL DEFAULT 30,
+                    location_or_url TEXT,
+                    status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(status IN ('Scheduled', 'In_Progress', 'Completed', 'Cancelled')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. Training Participants
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS training_participants (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    programme_id INTEGER NOT NULL REFERENCES training_programmes(id) ON DELETE CASCADE,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id) ON DELETE CASCADE,
+                    attendance_status TEXT NOT NULL DEFAULT 'Enrolled' CHECK(attendance_status IN ('Enrolled', 'Attended', 'Completed', 'Absent', 'Failed')),
+                    assessment_score REAL,
+                    feedback TEXT,
+                    certificate_url TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(programme_id, employee_id)
+                );
+            """)
+
+            # 12. Performance Cycles
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS performance_cycles (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    cycle_code TEXT UNIQUE NOT NULL,
+                    cycle_name TEXT NOT NULL,
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Active', 'Evaluation_Open', 'Review_Period', 'Closed')),
+                    evaluation_model_json TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 13. Performance Reviews
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS performance_reviews (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    cycle_id INTEGER NOT NULL REFERENCES performance_cycles(id) ON DELETE CASCADE,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id) ON DELETE CASCADE,
+                    reviewer_user_id INTEGER NOT NULL REFERENCES users(id),
+                    self_assessment_text TEXT,
+                    self_rating REAL,
+                    manager_assessment_text TEXT,
+                    manager_rating REAL,
+                    final_score REAL,
+                    promotion_recommendation TEXT DEFAULT 'No' CHECK(promotion_recommendation IN ('Yes', 'No', 'Conditional')),
+                    improvement_plan TEXT,
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Self_Submitted', 'Manager_Reviewed', 'Finalized', 'Acknowledged')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(cycle_id, employee_id)
+                );
+            """)
+
+            # 14. Employee Grievances
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_grievances (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    grievance_reference TEXT UNIQUE NOT NULL,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id) ON DELETE CASCADE,
+                    category TEXT NOT NULL CHECK(category IN ('Harassment', 'Workplace_Conflict', 'Compensation', 'Working_Conditions', 'Discrimination', 'Other')),
+                    subject TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    assigned_investigator_user_id INTEGER REFERENCES users(id),
+                    investigation_notes TEXT,
+                    resolution_text TEXT,
+                    appeal_notes TEXT,
+                    status TEXT NOT NULL DEFAULT 'Submitted' CHECK(status IN ('Submitted', 'Under_Investigation', 'Hearing_Scheduled', 'Resolved', 'Appealed', 'Closed')),
+                    is_confidential INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 15. Employee Disciplinary Records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_disciplinary_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    disciplinary_reference TEXT UNIQUE NOT NULL,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id) ON DELETE CASCADE,
+                    incident_date TEXT NOT NULL,
+                    violation_category TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    action_taken TEXT NOT NULL CHECK(action_taken IN ('Verbal_Warning', 'Written_Warning', 'Suspension', 'Demotion', 'Termination')),
+                    hearing_date TEXT,
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Under_Review', 'Action_Issued', 'Appeal_Pending', 'Closed')),
+                    authorized_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 16. Employee Exits
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_exits (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    exit_reference TEXT UNIQUE NOT NULL,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id) ON DELETE CASCADE,
+                    separation_reason TEXT NOT NULL CHECK(separation_reason IN ('Resignation', 'Retirement', 'Contract_Completion', 'Termination', 'Transfer_External', 'Other')),
+                    resignation_date TEXT NOT NULL,
+                    notice_period_days INTEGER NOT NULL DEFAULT 30,
+                    proposed_last_working_day TEXT NOT NULL,
+                    actual_exit_date TEXT,
+                    exit_interview_notes TEXT,
+                    account_deactivated INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'Initiated' CHECK(status IN ('Initiated', 'Notice_Period', 'Clearance_Pending', 'Final_Review', 'Approved', 'Separated', 'Archived')),
+                    created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 17. Employee Exit Clearances
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_exit_clearances (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    exit_id INTEGER NOT NULL REFERENCES employee_exits(id) ON DELETE CASCADE,
+                    department_type TEXT NOT NULL CHECK(department_type IN ('HR', 'Finance', 'IT', 'Security', 'Hostel_Administration', 'Assets_Inventory', 'Department_Head')),
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Cleared', 'Waived')),
+                    dues_or_assets_recovered_notes TEXT,
+                    cleared_by_user_id INTEGER REFERENCES users(id),
+                    cleared_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(exit_id, department_type)
+                );
+            """)
+
+            # 18. Indexes
+            p16_indexes = [
+                "CREATE INDEX IF NOT EXISTS idx_emp_code ON employee_profiles(employee_code);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_dept_desig ON employee_profiles(department_id, designation_id);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_status ON employee_profiles(employment_status);",
+                "CREATE INDEX IF NOT EXISTS idx_job_req_status ON job_requisitions(status);",
+                "CREATE INDEX IF NOT EXISTS idx_job_app_req_stage ON job_applications(requisition_id, current_stage);",
+                "CREATE INDEX IF NOT EXISTS idx_rec_int_app ON recruitment_interviews(application_id);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_onb_status ON employee_onboardings(status);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_cnt_emp ON employment_contracts(employee_id, status);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_trf_emp ON employee_transfers(employee_id);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_prm_emp ON employee_promotions(employee_id);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_doc_emp ON employee_documents(employee_id, document_category);",
+                "CREATE INDEX IF NOT EXISTS idx_trn_prg_status ON training_programmes(status);",
+                "CREATE INDEX IF NOT EXISTS idx_perf_rev_cycle ON performance_reviews(cycle_id);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_grv_emp ON employee_grievances(employee_id, status);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_disc_emp ON employee_disciplinary_records(employee_id);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_exit_status ON employee_exits(status);"
+            ]
+            for idx in p16_indexes:
+                cursor.execute(idx)
+
+            # 19. Seed existing staff into employee_profiles
+            cursor.execute("""
+                INSERT OR IGNORE INTO employee_profiles (
+                    employee_code, user_id, staff_profile_id, first_name, last_name, email,
+                    phone, department_id, designation_id, joining_date, employment_category,
+                    employment_status, probation_status, work_location
+                )
+                SELECT 
+                    coalesce(s.employee_id, 'EMP-' || printf('%04d', u.id)),
+                    u.id,
+                    s.id,
+                    coalesce(u.first_name, 'Staff'),
+                    coalesce(u.last_name, printf('%d', u.id)),
+                    coalesce(u.email, printf('staff_%d@univ.edu', u.id)),
+                    u.phone,
+                    1,
+                    1,
+                    coalesce(s.date_of_joining, '2026-01-01'),
+                    'Permanent',
+                    'Active',
+                    'Confirmed',
+                    coalesce(s.assigned_location, 'Campus Main')
+                FROM staff_profiles s
+                JOIN users u ON s.user_id = u.id;
+            """)
+
+            # 20. Seed sample baseline Job Requisition and Performance Cycle
+            cursor.execute("""
+                INSERT OR IGNORE INTO job_requisitions (
+                    requisition_code, title, department_id, designation_id, vacancies_count,
+                    employment_category, job_description, required_qualifications,
+                    required_experience_years, min_salary_paise, max_salary_paise, status, requested_by_user_id
+                ) VALUES (
+                    'HMS-REQ-2026-001', 'Assistant Hostel Warden (Boys Wing)', 2, 3, 2,
+                    'Permanent', 'Manage floor logistics, evening curfews and student pastoral care',
+                    'Bachelor degree or higher; prior residential education experience',
+                    2.0, 3500000, 4500000, 'Published', 1
+                );
+            """)
+
+            cursor.execute("""
+                INSERT OR IGNORE INTO performance_cycles (
+                    cycle_code, cycle_name, start_date, end_date, status, evaluation_model_json
+                ) VALUES (
+                    'HMS-PERF-2026-A', 'Annual Staff Performance Appraisal 2026-2027',
+                    '2026-04-01', '2027-03-31', 'Active',
+                    '{"categories": ["Operational Excellence", "Student Care", "Punctuality", "Leadership"], "weightage": [30, 30, 20, 20]}'
+                );
+            """)
+
+            # Foreign key validation
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = [f"Table '{v[0]}' row {v[1]} references missing key in '{v[2]}'" for v in fk_violations[:5]]
+                err_msg = f"Migration 046 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "046_m41_complete_hr_employee_lifecycle", "M4.1 Complete HR & Employee Lifecycle Management", commit=False)
+            applied_now.append("046_m41_complete_hr_employee_lifecycle")
+            logger.info("Migration 046_m41_complete_hr_employee_lifecycle applied successfully.")
+
+        # =====================================================================
+        # Migration 047: Employee Attendance, Shifts, Rosters & Leave (Prompt 17)
+        # =====================================================================
+        if "047_m42_employee_attendance_shifts_rosters_leave" not in applied:
+            logger.info("Applying Migration 047: M4.2 Employee Attendance, Shifts, Rosters & Leave Management...")
+
+            # 1. Shifts
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_shifts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    shift_code TEXT UNIQUE NOT NULL,
+                    shift_name TEXT NOT NULL,
+                    shift_type TEXT NOT NULL DEFAULT 'General' CHECK(shift_type IN ('General', 'Morning', 'Evening', 'Night', 'Rotational', 'Split', 'Flexible', 'Custom')),
+                    start_time TEXT NOT NULL,
+                    end_time TEXT NOT NULL,
+                    is_overnight INTEGER NOT NULL DEFAULT 0,
+                    break_duration_minutes INTEGER NOT NULL DEFAULT 60,
+                    grace_period_minutes INTEGER NOT NULL DEFAULT 15,
+                    expected_working_hours REAL NOT NULL DEFAULT 8.0,
+                    applicable_days_json TEXT DEFAULT '["Mon","Tue","Wed","Thu","Fri"]',
+                    overtime_eligible INTEGER NOT NULL DEFAULT 1,
+                    department_id INTEGER REFERENCES departments(id),
+                    campus_id INTEGER REFERENCES campuses(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. Work Calendars
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS institutional_work_calendars (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    calendar_code TEXT UNIQUE NOT NULL,
+                    calendar_name TEXT NOT NULL,
+                    year INTEGER NOT NULL,
+                    scope_type TEXT NOT NULL DEFAULT 'Institution' CHECK(scope_type IN ('Institution', 'Campus', 'Hostel', 'Department')),
+                    scope_id INTEGER,
+                    standard_weekly_offs_json TEXT DEFAULT '["Sunday"]',
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. Holidays
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS institutional_holidays (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    calendar_id INTEGER NOT NULL REFERENCES institutional_work_calendars(id) ON DELETE CASCADE,
+                    holiday_name TEXT NOT NULL,
+                    holiday_date DATE NOT NULL,
+                    holiday_type TEXT NOT NULL DEFAULT 'National' CHECK(holiday_type IN ('National', 'Regional', 'Institutional', 'Optional', 'Restricted')),
+                    is_restricted INTEGER NOT NULL DEFAULT 0,
+                    applicable_campus_id INTEGER REFERENCES campuses(id),
+                    applicable_hostel_id INTEGER REFERENCES hostels(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. Leave Types
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_leave_types (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    leave_code TEXT UNIQUE NOT NULL,
+                    leave_name TEXT NOT NULL,
+                    description TEXT,
+                    annual_quota REAL NOT NULL DEFAULT 12.0,
+                    accrual_frequency TEXT NOT NULL DEFAULT 'Monthly' CHECK(accrual_frequency IN ('Monthly', 'Quarterly', 'Annual', 'None')),
+                    max_consecutive_days INTEGER DEFAULT 15,
+                    carry_forward_max REAL DEFAULT 0.0,
+                    encashable INTEGER NOT NULL DEFAULT 0,
+                    requires_document INTEGER NOT NULL DEFAULT 0,
+                    half_day_allowed INTEGER NOT NULL DEFAULT 1,
+                    is_paid INTEGER NOT NULL DEFAULT 1,
+                    applicable_categories_json TEXT DEFAULT '["Permanent","Contractual","Full_Time"]',
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. Leave Balances
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_leave_balances (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id) ON DELETE CASCADE,
+                    leave_type_id INTEGER NOT NULL REFERENCES employee_leave_types(id) ON DELETE CASCADE,
+                    calendar_year INTEGER NOT NULL,
+                    opening_balance REAL NOT NULL DEFAULT 0.0,
+                    accrued_days REAL NOT NULL DEFAULT 0.0,
+                    consumed_days REAL NOT NULL DEFAULT 0.0,
+                    pending_approval_days REAL NOT NULL DEFAULT 0.0,
+                    carried_forward_days REAL NOT NULL DEFAULT 0.0,
+                    adjusted_days REAL NOT NULL DEFAULT 0.0,
+                    closing_balance REAL NOT NULL DEFAULT 0.0,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(employee_id, leave_type_id, calendar_year)
+                );
+            """)
+
+            # 6. Leave Applications
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_leave_applications (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    application_reference TEXT UNIQUE NOT NULL,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    leave_type_id INTEGER NOT NULL REFERENCES employee_leave_types(id),
+                    start_date DATE NOT NULL,
+                    end_date DATE NOT NULL,
+                    duration_days REAL NOT NULL,
+                    is_half_day INTEGER NOT NULL DEFAULT 0,
+                    half_day_session TEXT CHECK(half_day_session IN ('First_Half', 'Second_Half', NULL)),
+                    reason TEXT NOT NULL,
+                    contact_during_leave TEXT,
+                    document_url TEXT,
+                    status TEXT NOT NULL DEFAULT 'Submitted' CHECK(status IN ('Draft', 'Submitted', 'Manager_Review', 'HR_Review', 'Approved', 'Rejected', 'Cancelled', 'Withdrawn')),
+                    reviewed_by_user_id INTEGER REFERENCES users(id),
+                    reviewed_at TIMESTAMP,
+                    review_remarks TEXT,
+                    rejection_reason TEXT,
+                    cancellation_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 7. Leave Transactions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_leave_transactions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    leave_type_id INTEGER NOT NULL REFERENCES employee_leave_types(id),
+                    transaction_type TEXT NOT NULL CHECK(transaction_type IN ('Accrual', 'Deduction', 'Reversal', 'Carry_Forward', 'Manual_Adjustment', 'Encashment')),
+                    amount_days REAL NOT NULL,
+                    balance_before REAL NOT NULL,
+                    balance_after REAL NOT NULL,
+                    leave_application_id INTEGER REFERENCES employee_leave_applications(id),
+                    reason TEXT NOT NULL,
+                    authorized_by_user_id INTEGER REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 8. Duty Rosters
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_duty_rosters (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    roster_reference TEXT UNIQUE NOT NULL,
+                    roster_name TEXT NOT NULL,
+                    period_start DATE NOT NULL,
+                    period_end DATE NOT NULL,
+                    department_id INTEGER REFERENCES departments(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    campus_id INTEGER REFERENCES campuses(id),
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Published', 'Archived')),
+                    version INTEGER NOT NULL DEFAULT 1,
+                    published_by_user_id INTEGER REFERENCES users(id),
+                    published_at TIMESTAMP,
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 9. Roster Assignments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_roster_assignments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    roster_id INTEGER NOT NULL REFERENCES employee_duty_rosters(id) ON DELETE CASCADE,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    shift_id INTEGER REFERENCES employee_shifts(id),
+                    duty_date DATE NOT NULL,
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    department_id INTEGER REFERENCES departments(id),
+                    assigned_role TEXT,
+                    is_weekly_off INTEGER NOT NULL DEFAULT 0,
+                    is_holiday_duty INTEGER NOT NULL DEFAULT 0,
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(employee_id, duty_date)
+                );
+            """)
+
+            # 10. Shift Swap Requests
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_shift_swap_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    swap_reference TEXT UNIQUE NOT NULL,
+                    requesting_employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    proposed_employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    source_assignment_id INTEGER NOT NULL REFERENCES employee_roster_assignments(id),
+                    target_assignment_id INTEGER NOT NULL REFERENCES employee_roster_assignments(id),
+                    reason TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Requested' CHECK(status IN ('Requested', 'Peer_Accepted', 'Peer_Declined', 'Approved', 'Rejected', 'Executed', 'Cancelled')),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    approval_remarks TEXT,
+                    rejection_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. Attendance Devices
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS attendance_devices (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    device_code TEXT UNIQUE NOT NULL,
+                    device_name TEXT NOT NULL,
+                    device_type TEXT NOT NULL CHECK(device_type IN ('Biometric_Fingerprint', 'Biometric_Facial', 'RFID_Card', 'QR_Scanner', 'API_Terminal')),
+                    ip_address TEXT,
+                    mac_address TEXT,
+                    campus_id INTEGER REFERENCES campuses(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    location_description TEXT,
+                    api_key_hash TEXT,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Offline', 'Maintenance', 'Disabled')),
+                    operational_status TEXT NOT NULL DEFAULT 'Integration_Ready' CHECK(operational_status IN ('Tested', 'Integration_Ready')),
+                    last_heartbeat TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 12. Device Events
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS attendance_device_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    device_id INTEGER NOT NULL REFERENCES attendance_devices(id),
+                    event_hash TEXT UNIQUE NOT NULL,
+                    device_employee_code TEXT NOT NULL,
+                    event_timestamp TIMESTAMP NOT NULL,
+                    punch_type TEXT NOT NULL CHECK(punch_type IN ('Check_In', 'Check_Out', 'Unknown')),
+                    raw_payload_json TEXT,
+                    processing_status TEXT NOT NULL DEFAULT 'Processed' CHECK(processing_status IN ('Pending', 'Processed', 'Failed', 'Ignored')),
+                    error_message TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 13. Attendance
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_attendance (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    attendance_reference TEXT UNIQUE NOT NULL,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    attendance_date DATE NOT NULL,
+                    assigned_shift_id INTEGER REFERENCES employee_shifts(id),
+                    roster_assignment_id INTEGER REFERENCES employee_roster_assignments(id),
+                    check_in_time TIMESTAMP,
+                    check_out_time TIMESTAMP,
+                    total_working_minutes INTEGER NOT NULL DEFAULT 0,
+                    total_break_minutes INTEGER NOT NULL DEFAULT 0,
+                    late_arrival_minutes INTEGER NOT NULL DEFAULT 0,
+                    early_departure_minutes INTEGER NOT NULL DEFAULT 0,
+                    overtime_minutes INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'Present' CHECK(status IN ('Present', 'Absent', 'Half_Day', 'Late', 'Early_Departure', 'On_Leave', 'Weekly_Off', 'Holiday', 'Work_From_Home', 'On_Duty', 'Missed_Punch', 'Pending_Verification')),
+                    work_location TEXT,
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    attendance_source TEXT NOT NULL DEFAULT 'Web_Portal' CHECK(attendance_source IN ('Web_Portal', 'Mobile_App', 'Biometric_Device', 'QR_Scan', 'RFID', 'Manual_Entry', 'Bulk_Import')),
+                    device_id INTEGER REFERENCES attendance_devices(id),
+                    verification_status TEXT NOT NULL DEFAULT 'Auto_Verified' CHECK(verification_status IN ('Auto_Verified', 'Supervisor_Verified', 'HR_Verified', 'Pending', 'Disputed')),
+                    marked_by_user_id INTEGER REFERENCES users(id),
+                    regularization_id INTEGER,
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(employee_id, attendance_date)
+                );
+            """)
+
+            # 14. Attendance Punches
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_attendance_punches (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    attendance_id INTEGER NOT NULL REFERENCES employee_attendance(id) ON DELETE CASCADE,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    punch_time TIMESTAMP NOT NULL,
+                    punch_type TEXT NOT NULL CHECK(punch_type IN ('Check_In', 'Check_Out', 'Break_Start', 'Break_End')),
+                    source TEXT NOT NULL DEFAULT 'Web_Portal',
+                    device_id INTEGER REFERENCES attendance_devices(id),
+                    geo_lat REAL,
+                    geo_lng REAL,
+                    ip_address TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 15. Attendance Regularizations
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_attendance_regularizations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    regularization_reference TEXT UNIQUE NOT NULL,
+                    attendance_id INTEGER REFERENCES employee_attendance(id),
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    attendance_date DATE NOT NULL,
+                    correction_type TEXT NOT NULL CHECK(correction_type IN ('Missed_Check_In', 'Missed_Check_Out', 'Incorrect_Punch', 'Wrong_Shift', 'Incorrect_Status', 'Approved_Off_Site', 'Device_Sync_Error')),
+                    original_check_in TIMESTAMP,
+                    original_check_out TIMESTAMP,
+                    original_status TEXT,
+                    requested_check_in TIMESTAMP,
+                    requested_check_out TIMESTAMP,
+                    requested_status TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    supporting_document_url TEXT,
+                    status TEXT NOT NULL DEFAULT 'Requested' CHECK(status IN ('Requested', 'Supervisor_Approved', 'HR_Approved', 'Rejected', 'Cancelled')),
+                    reviewed_by_user_id INTEGER REFERENCES users(id),
+                    reviewed_at TIMESTAMP,
+                    review_remarks TEXT,
+                    rejection_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 16. Overtime Records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_overtime_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    overtime_reference TEXT UNIQUE NOT NULL,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    attendance_id INTEGER REFERENCES employee_attendance(id),
+                    duty_date DATE NOT NULL,
+                    shift_id INTEGER REFERENCES employee_shifts(id),
+                    overtime_type TEXT NOT NULL DEFAULT 'Pre_Approved' CHECK(overtime_type IN ('Pre_Approved', 'Emergency', 'Holiday_Duty', 'Weekly_Off_Duty')),
+                    actual_extra_minutes INTEGER NOT NULL DEFAULT 0,
+                    approved_payable_minutes INTEGER NOT NULL DEFAULT 0,
+                    reason TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Requested' CHECK(status IN ('Requested', 'Verified', 'Approved', 'Rejected', 'Cancelled')),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    approval_remarks TEXT,
+                    rejection_reason TEXT,
+                    payroll_period TEXT,
+                    payroll_exported INTEGER NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 17. Staffing Requirements
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS workforce_staffing_requirements (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    requirement_code TEXT UNIQUE NOT NULL,
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    department_id INTEGER REFERENCES departments(id),
+                    shift_id INTEGER REFERENCES employee_shifts(id),
+                    role_name TEXT NOT NULL,
+                    min_staff_count INTEGER NOT NULL DEFAULT 1,
+                    target_staff_count INTEGER NOT NULL DEFAULT 1,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 18. Payroll Attendance Summaries
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS workforce_payroll_summaries (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    summary_reference TEXT UNIQUE NOT NULL,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    payroll_period TEXT NOT NULL,
+                    period_start DATE NOT NULL,
+                    period_end DATE NOT NULL,
+                    total_calendar_days INTEGER NOT NULL,
+                    total_working_days INTEGER NOT NULL,
+                    present_days REAL NOT NULL DEFAULT 0.0,
+                    half_days REAL NOT NULL DEFAULT 0.0,
+                    absent_days REAL NOT NULL DEFAULT 0.0,
+                    paid_leave_days REAL NOT NULL DEFAULT 0.0,
+                    unpaid_leave_days REAL NOT NULL DEFAULT 0.0,
+                    weekly_off_days REAL NOT NULL DEFAULT 0.0,
+                    holiday_days REAL NOT NULL DEFAULT 0.0,
+                    approved_overtime_hours REAL NOT NULL DEFAULT 0.0,
+                    late_arrivals_count INTEGER NOT NULL DEFAULT 0,
+                    early_departures_count INTEGER NOT NULL DEFAULT 0,
+                    payable_days REAL NOT NULL DEFAULT 0.0,
+                    is_locked INTEGER NOT NULL DEFAULT 0,
+                    locked_by_user_id INTEGER REFERENCES users(id),
+                    locked_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(employee_id, payroll_period)
+                );
+            """)
+
+            # 19. Indexes
+            p17_indexes = [
+                "CREATE INDEX IF NOT EXISTS idx_emp_att_date ON employee_attendance(attendance_date);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_att_emp_date ON employee_attendance(employee_id, attendance_date);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_att_status ON employee_attendance(status);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_punches_att ON employee_attendance_punches(attendance_id);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_leave_bal ON employee_leave_balances(employee_id, calendar_year);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_leave_app_emp ON employee_leave_applications(employee_id, status);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_roster_period ON employee_duty_rosters(period_start, period_end);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_rost_asgn_date ON employee_roster_assignments(duty_date);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_ot_emp ON employee_overtime_records(employee_id, duty_date);",
+                "CREATE INDEX IF NOT EXISTS idx_emp_reg_emp ON employee_attendance_regularizations(employee_id, status);"
+            ]
+            for idx in p17_indexes:
+                cursor.execute(idx)
+
+            # 20. Seed Standard Shifts
+            shifts_seed = [
+                ('SHF-GEN', 'General Day Shift', 'General', '09:00', '17:00', 0, 60, 15, 8.0, '["Mon","Tue","Wed","Thu","Fri"]', 1),
+                ('SHF-MORN', 'Morning Residential Shift', 'Morning', '06:00', '14:00', 0, 45, 15, 8.0, '["Mon","Tue","Wed","Thu","Fri","Sat"]', 1),
+                ('SHF-EVE', 'Evening Operations Shift', 'Evening', '14:00', '22:00', 0, 45, 15, 8.0, '["Mon","Tue","Wed","Thu","Fri","Sat"]', 1),
+                ('SHF-NIGHT', 'Night Residential & Security Shift', 'Night', '22:00', '06:00', 1, 60, 15, 8.0, '["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]', 1),
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO employee_shifts (
+                    shift_code, shift_name, shift_type, start_time, end_time, is_overnight,
+                    break_duration_minutes, grace_period_minutes, expected_working_hours, applicable_days_json, overtime_eligible
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """, shifts_seed)
+
+            # 21. Seed Standard Leave Types
+            leave_types_seed = [
+                ('CL', 'Casual Leave', 'Short duration leave for personal affairs', 12.0, 'Monthly', 3, 0.0, 0, 0, 1, 1),
+                ('SL', 'Sick / Medical Leave', 'Medical ailment and doctor certified rest', 10.0, 'Quarterly', 15, 5.0, 0, 1, 1, 1),
+                ('EL', 'Earned / Privilege Leave', 'Annual vacation and accrued service leave', 15.0, 'Annual', 30, 30.0, 1, 0, 0, 1),
+                ('EML', 'Emergency Leave', 'Urgent family or unforeseen crisis leave', 5.0, 'Annual', 5, 0.0, 0, 0, 1, 1),
+                ('COMP', 'Compensatory Off', 'Earned by working on declared holidays or weekly offs', 0.0, 'None', 5, 0.0, 0, 0, 1, 1),
+                ('LWP', 'Leave Without Pay', 'Unpaid authorized absence', 0.0, 'None', 90, 0.0, 0, 0, 1, 0),
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO employee_leave_types (
+                    leave_code, leave_name, description, annual_quota, accrual_frequency, max_consecutive_days,
+                    carry_forward_max, encashable, requires_document, half_day_allowed, is_paid
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """, leave_types_seed)
+
+            # 22. Seed Calendar & Holidays for 2026
+            cursor.execute("""
+                INSERT OR IGNORE INTO institutional_work_calendars (
+                    calendar_code, calendar_name, year, scope_type, standard_weekly_offs_json
+                ) VALUES ('HMS-CAL-2026', 'Institutional Standard Calendar 2026', 2026, 'Institution', '["Sunday"]');
+            """)
+            cal_id_row = cursor.execute("SELECT id FROM institutional_work_calendars WHERE calendar_code='HMS-CAL-2026'").fetchone()
+            cal_id = cal_id_row[0] if cal_id_row else 1
+
+            holidays_seed = [
+                (cal_id, 'Republic Day', '2026-01-26', 'National', 0),
+                (cal_id, 'Holi', '2026-03-04', 'National', 0),
+                (cal_id, 'Independence Day', '2026-08-15', 'National', 0),
+                (cal_id, 'Mahatma Gandhi Jayanti', '2026-10-02', 'National', 0),
+                (cal_id, 'Diwali', '2026-11-08', 'National', 0),
+                (cal_id, 'Christmas', '2026-12-25', 'National', 0)
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO institutional_holidays (
+                    calendar_id, holiday_name, holiday_date, holiday_type, is_restricted
+                ) VALUES (?, ?, ?, ?, ?);
+            """, holidays_seed)
+
+            # 23. Seed Integration-Ready Attendance Devices
+            devices_seed = [
+                ('DEV-BIO-RTH-01', 'Rabindranath Tagore Biometric Terminal 1', 'Biometric_Fingerprint', '192.168.10.101', '00:1A:2B:3C:4D:5E', 1, 1, 'Main Security Foyer', 'Integration_Ready'),
+                ('DEV-FAC-SNH-01', 'Sarojini Naidu Facial Scanner 1', 'Biometric_Facial', '192.168.10.102', '00:1A:2B:3C:4D:5F', 1, 2, 'Warden Administration Office', 'Integration_Ready'),
+                ('DEV-QR-CENTRAL', 'Central Campus QR Kiosk Terminal', 'QR_Scanner', '192.168.10.103', '00:1A:2B:3C:4D:60', 1, None, 'Central HR Reception', 'Integration_Ready')
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO attendance_devices (
+                    device_code, device_name, device_type, ip_address, mac_address, campus_id, hostel_id, location_description, operational_status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """, devices_seed)
+
+            # 24. Pre-seed Leave Balances for all active employees for 2026
+            cursor.execute("""
+                INSERT OR IGNORE INTO employee_leave_balances (
+                    employee_id, leave_type_id, calendar_year, opening_balance, accrued_days, closing_balance
+                )
+                SELECT 
+                    e.id, lt.id, 2026, lt.annual_quota, lt.annual_quota, lt.annual_quota
+                FROM employee_profiles e
+                CROSS JOIN employee_leave_types lt
+                WHERE e.employment_status = 'Active';
+            """)
+
+            # 25. Seed Minimum Staffing Requirements baseline
+            reqs_seed = [
+                ('REQ-RTH-NIGHT-WARDEN', 1, 2, 4, 'Hostel Warden', 1, 2),
+                ('REQ-RTH-NIGHT-SEC', 1, 14, 4, 'Security Guard', 2, 3),
+                ('REQ-SNH-NIGHT-WARDEN', 2, 2, 4, 'Hostel Warden', 1, 2),
+                ('REQ-SNH-NIGHT-SEC', 2, 14, 4, 'Security Guard', 2, 3)
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO workforce_staffing_requirements (
+                    requirement_code, hostel_id, department_id, shift_id, role_name, min_staff_count, target_staff_count
+                ) VALUES (?, ?, ?, ?, ?, ?, ?);
+            """, reqs_seed)
+
+            # 26. Register Workforce Permissions
+            permissions_seed = [
+                ('workforce.attendance:read', 'workforce', 'View employee attendance registers, summaries and punches', 'workforce.attendance:read', 'Workforce Attendance Read', 'read'),
+                ('workforce.attendance:mark', 'workforce', 'Mark employee attendance punches and manual entries', 'workforce.attendance:mark', 'Workforce Attendance Mark', 'create'),
+                ('workforce.attendance:regularize', 'workforce', 'Submit attendance regularization correction requests', 'workforce.attendance:regularize', 'Workforce Attendance Regularize', 'update'),
+                ('workforce.attendance:approve', 'workforce', 'Approve employee attendance regularization requests', 'workforce.attendance:approve', 'Workforce Attendance Approve', 'update'),
+                ('workforce.shifts:manage', 'workforce', 'Create, update and configure employee shifts and templates', 'workforce.shifts:manage', 'Workforce Shifts Manage', 'manage'),
+                ('workforce.roster:create', 'workforce', 'Draft and assemble employee duty rosters and shift assignments', 'workforce.roster:create', 'Workforce Roster Create', 'create'),
+                ('workforce.roster:publish', 'workforce', 'Publish and lock operational employee duty rosters', 'workforce.roster:publish', 'Workforce Roster Publish', 'update'),
+                ('workforce.roster:swap_approve', 'workforce', 'Review and approve peer shift swap requests', 'workforce.roster:swap_approve', 'Workforce Roster Swap Approve', 'update'),
+                ('workforce.leave:apply', 'workforce', 'Submit employee leave applications', 'workforce.leave:apply', 'Workforce Leave Apply', 'create'),
+                ('workforce.leave:approve', 'workforce', 'Approve or reject employee leave applications', 'workforce.leave:approve', 'Workforce Leave Approve', 'update'),
+                ('workforce.leave:adjust_balance', 'workforce', 'Perform manual adjustments to employee leave balances', 'workforce.leave:adjust_balance', 'Workforce Leave Adjust Balance', 'manage'),
+                ('workforce.overtime:request', 'workforce', 'Submit overtime and extra duty requests', 'workforce.overtime:request', 'Workforce Overtime Request', 'create'),
+                ('workforce.overtime:approve', 'workforce', 'Verify and approve payable employee overtime hours', 'workforce.overtime:approve', 'Workforce Overtime Approve', 'update'),
+                ('workforce.devices:manage', 'workforce', 'Register and manage attendance hardware devices and API keys', 'workforce.devices:manage', 'Workforce Devices Manage', 'manage'),
+                ('workforce.reports:read', 'workforce', 'View workforce attendance, roster and leave analytics dashboards', 'workforce.reports:read', 'Workforce Reports Read', 'read'),
+                ('workforce.reports:export', 'workforce', 'Export attendance registers and payroll attendance summaries', 'workforce.reports:export', 'Workforce Reports Export', 'export')
+            ]
+            for p in permissions_seed:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, module, description, code, display_name, action)
+                    VALUES (?, ?, ?, ?, ?, ?);
+                """, p)
+
+            # Foreign key validation
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = [f"Table '{v[0]}' row {v[1]} references missing key in '{v[2]}'" for v in fk_violations[:5]]
+                err_msg = f"Migration 047 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "047_m42_employee_attendance_shifts_rosters_leave", "M4.2 Employee Attendance, Shifts, Rosters & Leave Management", commit=False)
+            applied_now.append("047_m42_employee_attendance_shifts_rosters_leave")
+            logger.info("Migration 047_m42_employee_attendance_shifts_rosters_leave applied successfully.")
+
+        # =====================================================================
+        # Migration 048: Payroll, Salary, Allowance & Statutory Deductions (Prompt 18)
+        # =====================================================================
+        if "048_m43_payroll_salary_processing_compliance" not in applied:
+            logger.info("Applying Migration 048: M4.3 Payroll, Salary, Allowance & Statutory Deductions Management...")
+
+            # 1. Update Chart of Accounts with Payroll GL Accounts
+            coa_accounts = [
+                ('5110', 'Staff Salaries & Basic Wages Expense', 'Expense', 'Salaries and Wages', 'Direct base salary expenses for staff'),
+                ('5120', 'Staff Allowances Expense', 'Expense', 'Salaries and Wages', 'DA, HRA, Conveyance, and Medical allowances'),
+                ('5130', 'Staff Overtime & Duty Incentive Expense', 'Expense', 'Salaries and Wages', 'Approved overtime and holiday duty pay'),
+                ('5140', 'Employer Statutory Contributions Expense', 'Expense', 'Statutory Contributions', 'Employer PF and ESI contributions'),
+                ('2120', 'Net Salaries Payable', 'Liability', 'Payroll Liabilities', 'Accrued net salaries due to employees'),
+                ('2121', 'Provident Fund (PF) Payable', 'Liability', 'Statutory Liabilities', 'Employee and Employer PF payable to EPFO'),
+                ('2122', 'Employee State Insurance (ESI) Payable', 'Liability', 'Statutory Liabilities', 'Employee and Employer ESI payable to ESIC'),
+                ('2123', 'Professional Tax Payable', 'Liability', 'Statutory Liabilities', 'State professional tax deductions payable'),
+                ('2124', 'Tax Deducted at Source (TDS) Payable', 'Liability', 'Statutory Liabilities', 'Income tax TDS payable to IT department'),
+                ('2125', 'Salary Advances Recovery Clearing', 'Liability', 'Payroll Clearing', 'Advance deduction clearing against staff advances')
+            ]
+            for code, name, acc_type, subcat, desc in coa_accounts:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO chart_of_accounts (
+                        account_code, account_name, account_type, subcategory, description,
+                        institution_id, campus_id, normal_balance, is_system_account, is_active
+                    ) VALUES (?, ?, ?, ?, ?, 1, 1, ?, 1, 1);
+                """, (code, name, acc_type, subcat, desc, 'Debit' if acc_type == 'Expense' else 'Credit'))
+
+            # 2. Salary Structures
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS salary_structures (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    structure_code TEXT UNIQUE NOT NULL,
+                    structure_name TEXT NOT NULL,
+                    pay_grade TEXT NOT NULL,
+                    applicable_category TEXT NOT NULL DEFAULT 'Permanent',
+                    effective_from DATE NOT NULL,
+                    basic_salary_paise INTEGER NOT NULL,
+                    da_pct REAL NOT NULL DEFAULT 10.0,
+                    hra_pct REAL NOT NULL DEFAULT 20.0,
+                    conveyance_allowance_paise INTEGER NOT NULL DEFAULT 200000,
+                    medical_allowance_paise INTEGER NOT NULL DEFAULT 150000,
+                    special_allowance_paise INTEGER NOT NULL DEFAULT 250000,
+                    overtime_rate_multiplier REAL NOT NULL DEFAULT 1.5,
+                    pf_rate_employee_pct REAL NOT NULL DEFAULT 12.0,
+                    pf_rate_employer_pct REAL NOT NULL DEFAULT 12.0,
+                    esi_rate_employee_pct REAL NOT NULL DEFAULT 0.75,
+                    esi_rate_employer_pct REAL NOT NULL DEFAULT 3.25,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. Employee Payroll Profiles
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_payroll_profiles (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    employee_id INTEGER UNIQUE NOT NULL REFERENCES employee_profiles(id) ON DELETE CASCADE,
+                    payroll_code TEXT UNIQUE NOT NULL,
+                    pay_grade TEXT NOT NULL DEFAULT 'Grade_C' CHECK(pay_grade IN ('Grade_A', 'Grade_B', 'Grade_C', 'Grade_D', 'Contractual', 'Executive')),
+                    salary_payment_mode TEXT NOT NULL DEFAULT 'Bank_Transfer' CHECK(salary_payment_mode IN ('Bank_Transfer', 'Cheque', 'Cash', 'NEFT', 'RTGS', 'IMPS', 'UPI')),
+                    bank_name TEXT,
+                    bank_branch TEXT,
+                    bank_account_number TEXT,
+                    bank_ifsc_code TEXT,
+                    pan_number TEXT,
+                    pf_uan_number TEXT,
+                    esi_number TEXT,
+                    pf_eligible INTEGER NOT NULL DEFAULT 1,
+                    esi_eligible INTEGER NOT NULL DEFAULT 1,
+                    pt_eligible INTEGER NOT NULL DEFAULT 1,
+                    tds_regime TEXT NOT NULL DEFAULT 'New' CHECK(tds_regime IN ('New', 'Old')),
+                    tax_slab_pct REAL NOT NULL DEFAULT 0.0,
+                    base_salary_paise INTEGER NOT NULL DEFAULT 3500000,
+                    salary_structure_id INTEGER REFERENCES salary_structures(id),
+                    is_payroll_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. Salary Components
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS salary_components (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    component_code TEXT UNIQUE NOT NULL,
+                    component_name TEXT NOT NULL,
+                    component_type TEXT NOT NULL CHECK(component_type IN ('Earning', 'Deduction', 'Employer_Contribution')),
+                    calculation_type TEXT NOT NULL CHECK(calculation_type IN ('Fixed_Amount', 'Percentage_Of_Basic', 'Percentage_Of_Gross', 'Hourly_Rate')),
+                    default_value REAL NOT NULL DEFAULT 0.0,
+                    is_taxable INTEGER NOT NULL DEFAULT 1,
+                    gl_account_id INTEGER REFERENCES chart_of_accounts(id),
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. Payroll Periods
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS payroll_periods (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    period_code TEXT UNIQUE NOT NULL,
+                    period_name TEXT NOT NULL,
+                    financial_year_id INTEGER REFERENCES financial_years(id),
+                    start_date DATE NOT NULL,
+                    end_date DATE NOT NULL,
+                    cutoff_date DATE NOT NULL,
+                    disbursement_date DATE,
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Attendance_Review', 'Calculating', 'Under_Review', 'Approved', 'Processed', 'Paid', 'Closed')),
+                    total_employees_count INTEGER NOT NULL DEFAULT 0,
+                    gross_earnings_paise INTEGER NOT NULL DEFAULT 0,
+                    total_deductions_paise INTEGER NOT NULL DEFAULT 0,
+                    net_salaries_paise INTEGER NOT NULL DEFAULT 0,
+                    employer_contributions_paise INTEGER NOT NULL DEFAULT 0,
+                    journal_entry_id INTEGER REFERENCES journal_entries(id),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. Payroll Runs
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS payroll_runs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    run_reference TEXT UNIQUE NOT NULL,
+                    payroll_period_id INTEGER NOT NULL REFERENCES payroll_periods(id) ON DELETE CASCADE,
+                    run_type TEXT NOT NULL DEFAULT 'Standard' CHECK(run_type IN ('Standard', 'Correction_Rerun', 'Supplementary', 'Arrears_Only')),
+                    status TEXT NOT NULL DEFAULT 'Initiated' CHECK(status IN ('Initiated', 'Completed', 'Approved', 'Discarded')),
+                    total_employees INTEGER NOT NULL DEFAULT 0,
+                    gross_pay_paise INTEGER NOT NULL DEFAULT 0,
+                    deductions_paise INTEGER NOT NULL DEFAULT 0,
+                    net_pay_paise INTEGER NOT NULL DEFAULT 0,
+                    employer_cost_paise INTEGER NOT NULL DEFAULT 0,
+                    executed_by_user_id INTEGER REFERENCES users(id),
+                    executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 7. Payroll Run Employees
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS payroll_run_employees (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    run_id INTEGER NOT NULL REFERENCES payroll_runs(id) ON DELETE CASCADE,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    payroll_profile_id INTEGER REFERENCES employee_payroll_profiles(id),
+                    structure_id INTEGER REFERENCES salary_structures(id),
+                    total_calendar_days INTEGER NOT NULL DEFAULT 30,
+                    payable_days REAL NOT NULL DEFAULT 30.0,
+                    unpaid_leave_days REAL NOT NULL DEFAULT 0.0,
+                    overtime_hours REAL NOT NULL DEFAULT 0.0,
+                    basic_pay_paise INTEGER NOT NULL,
+                    da_paise INTEGER NOT NULL DEFAULT 0,
+                    hra_paise INTEGER NOT NULL DEFAULT 0,
+                    conveyance_paise INTEGER NOT NULL DEFAULT 0,
+                    medical_paise INTEGER NOT NULL DEFAULT 0,
+                    special_allowance_paise INTEGER NOT NULL DEFAULT 0,
+                    overtime_pay_paise INTEGER NOT NULL DEFAULT 0,
+                    bonus_incentive_paise INTEGER NOT NULL DEFAULT 0,
+                    arrears_pay_paise INTEGER NOT NULL DEFAULT 0,
+                    gross_earnings_paise INTEGER NOT NULL,
+                    pf_employee_paise INTEGER NOT NULL DEFAULT 0,
+                    esi_employee_paise INTEGER NOT NULL DEFAULT 0,
+                    professional_tax_paise INTEGER NOT NULL DEFAULT 0,
+                    tds_tax_paise INTEGER NOT NULL DEFAULT 0,
+                    advance_recovery_paise INTEGER NOT NULL DEFAULT 0,
+                    unpaid_leave_deduction_paise INTEGER NOT NULL DEFAULT 0,
+                    other_deductions_paise INTEGER NOT NULL DEFAULT 0,
+                    total_deductions_paise INTEGER NOT NULL,
+                    net_salary_paise INTEGER NOT NULL,
+                    pf_employer_paise INTEGER NOT NULL DEFAULT 0,
+                    esi_employer_paise INTEGER NOT NULL DEFAULT 0,
+                    total_employer_cost_paise INTEGER NOT NULL,
+                    calculation_details_json TEXT,
+                    status TEXT NOT NULL DEFAULT 'Calculated' CHECK(status IN ('Calculated', 'Approved', 'Paid', 'Hold')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(run_id, employee_id)
+                );
+            """)
+
+            # 8. Employee Payslips
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_payslips (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    payslip_number TEXT UNIQUE NOT NULL,
+                    payroll_run_employee_id INTEGER NOT NULL REFERENCES payroll_run_employees(id) ON DELETE CASCADE,
+                    payroll_period_id INTEGER NOT NULL REFERENCES payroll_periods(id),
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    issue_date DATE NOT NULL,
+                    gross_earnings_paise INTEGER NOT NULL,
+                    total_deductions_paise INTEGER NOT NULL,
+                    net_salary_paise INTEGER NOT NULL,
+                    net_salary_words TEXT NOT NULL,
+                    payment_status TEXT NOT NULL DEFAULT 'Pending' CHECK(payment_status IN ('Pending', 'Processing', 'Paid', 'Failed')),
+                    payment_reference TEXT,
+                    payslip_pdf_url TEXT,
+                    is_published INTEGER NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(payroll_period_id, employee_id)
+                );
+            """)
+
+            # 9. Salary Revisions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS salary_revisions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    revision_reference TEXT UNIQUE NOT NULL,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    previous_structure_id INTEGER REFERENCES salary_structures(id),
+                    new_structure_id INTEGER REFERENCES salary_structures(id),
+                    previous_base_paise INTEGER NOT NULL,
+                    new_base_paise INTEGER NOT NULL,
+                    effective_date DATE NOT NULL,
+                    reason TEXT NOT NULL,
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 10. Payroll Arrears
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS payroll_arrears (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    arrears_reference TEXT UNIQUE NOT NULL,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    from_period TEXT NOT NULL,
+                    to_period TEXT NOT NULL,
+                    calculated_arrears_paise INTEGER NOT NULL,
+                    payout_period_id INTEGER REFERENCES payroll_periods(id),
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Processed', 'Paid', 'Cancelled')),
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. Payroll Recovery Instructions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS payroll_recovery_instructions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    instruction_reference TEXT UNIQUE NOT NULL,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    advance_request_id INTEGER REFERENCES advance_requests(id),
+                    total_recoverable_paise INTEGER NOT NULL,
+                    recovered_paise INTEGER NOT NULL DEFAULT 0,
+                    monthly_installment_paise INTEGER NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Completed', 'Paused', 'Cancelled')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 12. Payment Batches
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS payroll_payment_batches (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    batch_reference TEXT UNIQUE NOT NULL,
+                    payroll_period_id INTEGER NOT NULL REFERENCES payroll_periods(id),
+                    payment_method TEXT NOT NULL DEFAULT 'Bank_Transfer' CHECK(payment_method IN ('Bank_Transfer', 'NEFT', 'RTGS', 'IMPS', 'Cheque', 'Cash')),
+                    bank_account_id INTEGER REFERENCES bank_accounts(id),
+                    total_transactions INTEGER NOT NULL DEFAULT 0,
+                    total_disbursed_paise INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'Initiated' CHECK(status IN ('Initiated', 'Processing', 'Completed', 'Failed')),
+                    processed_by_user_id INTEGER REFERENCES users(id),
+                    processed_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 13. Payment Transactions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS payroll_payment_transactions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    batch_id INTEGER NOT NULL REFERENCES payroll_payment_batches(id) ON DELETE CASCADE,
+                    payslip_id INTEGER NOT NULL REFERENCES employee_payslips(id),
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    amount_paise INTEGER NOT NULL,
+                    payment_mode TEXT NOT NULL,
+                    destination_account_number TEXT,
+                    destination_ifsc TEXT,
+                    utr_reference TEXT,
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Settled', 'Failed', 'Reversed')),
+                    error_message TEXT,
+                    settled_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 14. Employee Tax Declarations
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS employee_tax_declarations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    employee_id INTEGER NOT NULL REFERENCES employee_profiles(id),
+                    financial_year_id INTEGER REFERENCES financial_years(id),
+                    tax_regime TEXT NOT NULL DEFAULT 'New' CHECK(tax_regime IN ('New', 'Old')),
+                    declared_80c_paise INTEGER NOT NULL DEFAULT 0,
+                    declared_80d_paise INTEGER NOT NULL DEFAULT 0,
+                    declared_hra_exemption_paise INTEGER NOT NULL DEFAULT 0,
+                    verified_by_user_id INTEGER REFERENCES users(id),
+                    status TEXT NOT NULL DEFAULT 'Submitted' CHECK(status IN ('Draft', 'Submitted', 'Verified', 'Rejected')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 15. Payroll Approval Records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS payroll_approval_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    payroll_period_id INTEGER NOT NULL REFERENCES payroll_periods(id),
+                    action_type TEXT NOT NULL CHECK(action_type IN ('Calculated', 'Submitted_For_Review', 'Verified', 'Approved', 'Rejected', 'Processed', 'Paid', 'Closed')),
+                    action_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 16. Indexes
+            p18_indexes = [
+                "CREATE INDEX IF NOT EXISTS idx_pay_prof_emp ON employee_payroll_profiles(employee_id);",
+                "CREATE INDEX IF NOT EXISTS idx_pay_prd_code ON payroll_periods(period_code);",
+                "CREATE INDEX IF NOT EXISTS idx_pay_run_period ON payroll_runs(payroll_period_id);",
+                "CREATE INDEX IF NOT EXISTS idx_pay_emp_run ON payroll_run_employees(run_id, employee_id);",
+                "CREATE INDEX IF NOT EXISTS idx_payslip_emp ON employee_payslips(employee_id, payroll_period_id);",
+                "CREATE INDEX IF NOT EXISTS idx_sal_rev_emp ON salary_revisions(employee_id);",
+                "CREATE INDEX IF NOT EXISTS idx_pay_bat_period ON payroll_payment_batches(payroll_period_id);",
+                "CREATE INDEX IF NOT EXISTS idx_pay_tx_batch ON payroll_payment_transactions(batch_id);"
+            ]
+            for idx in p18_indexes:
+                cursor.execute(idx)
+
+            # 17. Seed Standard Salary Structures
+            structs = [
+                ('STR-EXEC-L1', 'Executive Leadership Salary Structure', 'Executive', 'Permanent', '2026-04-01', 8500000, 15.0, 25.0, 500000, 300000, 500000, 1.5),
+                ('STR-WARDEN-L1', 'Residential Warden Standard Structure', 'Grade_B', 'Permanent', '2026-04-01', 4500000, 10.0, 20.0, 250000, 200000, 300000, 1.5),
+                ('STR-STAFF-L1', 'Administrative & Facility Staff Structure', 'Grade_C', 'Permanent', '2026-04-01', 3200000, 10.0, 15.0, 200000, 150000, 200000, 1.5),
+                ('STR-SECURITY-L1', 'Campus Security & Guard Structure', 'Grade_D', 'Contractual', '2026-04-01', 2500000, 8.0, 15.0, 150000, 100000, 150000, 1.5),
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO salary_structures (
+                    structure_code, structure_name, pay_grade, applicable_category, effective_from,
+                    basic_salary_paise, da_pct, hra_pct, conveyance_allowance_paise, medical_allowance_paise,
+                    special_allowance_paise, overtime_rate_multiplier
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """, structs)
+
+            # 18. Pre-seed Payroll Profiles for all active employees
+            cursor.execute("""
+                INSERT OR IGNORE INTO employee_payroll_profiles (
+                    employee_id, payroll_code, pay_grade, salary_payment_mode, bank_name,
+                    bank_account_number, bank_ifsc_code, base_salary_paise, salary_structure_id
+                )
+                SELECT 
+                    e.id,
+                    'PAY-' || e.employee_code,
+                    CASE 
+                        WHEN e.designation_id = 1 THEN 'Executive'
+                        WHEN e.designation_id IN (2, 3) THEN 'Grade_B'
+                        WHEN e.designation_id IN (4, 5, 6) THEN 'Grade_C'
+                        ELSE 'Grade_D'
+                    END,
+                    'Bank_Transfer',
+                    'State Bank of India',
+                    '3098' || printf('%08d', e.id),
+                    'SBIN0001234',
+                    CASE 
+                        WHEN e.designation_id = 1 THEN 8500000
+                        WHEN e.designation_id IN (2, 3) THEN 4500000
+                        WHEN e.designation_id IN (4, 5, 6) THEN 3200000
+                        ELSE 2500000
+                    END,
+                    CASE 
+                        WHEN e.designation_id = 1 THEN 1
+                        WHEN e.designation_id IN (2, 3) THEN 2
+                        WHEN e.designation_id IN (4, 5, 6) THEN 3
+                        ELSE 4
+                    END
+                FROM employee_profiles e
+                WHERE e.employment_status = 'Active';
+            """)
+
+            # 19. Seed Sample Baseline Payroll Period for 2026-11
+            cursor.execute("""
+                INSERT OR IGNORE INTO payroll_periods (
+                    period_code, period_name, financial_year_id, start_date, end_date, cutoff_date,
+                    disbursement_date, status
+                ) VALUES (
+                    'PR-2026-11', 'November 2026 Monthly Payroll', 1, '2026-11-01', '2026-11-30', '2026-11-25',
+                    '2026-11-30', 'Draft'
+                );
+            """)
+
+            # 20. Register Payroll Permissions
+            permissions_seed = [
+                ('payroll.profile:read', 'payroll', 'View employee payroll profiles and bank coordinates', 'payroll.profile:read', 'Payroll Profile Read', 'read'),
+                ('payroll.profile:manage', 'payroll', 'Manage employee salary profiles, pay grades, and tax details', 'payroll.profile:manage', 'Payroll Profile Manage', 'manage'),
+                ('payroll.structures:manage', 'payroll', 'Configure salary structures, allowances, and deduction rates', 'payroll.structures:manage', 'Payroll Structures Manage', 'manage'),
+                ('payroll.periods:manage', 'payroll', 'Open, lock, and manage payroll cycles and cut-off deadlines', 'payroll.periods:manage', 'Payroll Periods Manage', 'manage'),
+                ('payroll.calculate:execute', 'payroll', 'Execute monthly payroll calculations from attendance and overtime', 'payroll.calculate:execute', 'Payroll Calculate Execute', 'create'),
+                ('payroll.review:execute', 'payroll', 'Verify and review payroll calculations and exception lists', 'payroll.review:execute', 'Payroll Review Execute', 'update'),
+                ('payroll.approval:execute', 'payroll', 'Authorize and approve final payroll batches for disbursement', 'payroll.approval:execute', 'Payroll Approval Execute', 'update'),
+                ('payroll.disburse:execute', 'payroll', 'Process bank disbursement files and record payment settlements', 'payroll.disburse:execute', 'Payroll Disburse Execute', 'manage'),
+                ('payroll.payslips:read', 'payroll', 'View and download employee payslips', 'payroll.payslips:read', 'Payroll Payslips Read', 'read'),
+                ('payroll.payslips:publish', 'payroll', 'Publish and release payslips to employee self-service portal', 'payroll.payslips:publish', 'Payroll Payslips Publish', 'update'),
+                ('payroll.reports:read', 'payroll', 'View payroll registers, deduction breakdowns, and bank files', 'payroll.reports:read', 'Payroll Reports Read', 'read'),
+                ('payroll.reports:export', 'payroll', 'Export monthly payroll registers, bank transfer CSVs, and tax summaries', 'payroll.reports:export', 'Payroll Reports Export', 'export')
+            ]
+            for p in permissions_seed:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, module, description, code, display_name, action)
+                    VALUES (?, ?, ?, ?, ?, ?);
+                """, p)
+
+            # Foreign key validation
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = [f"Table '{v[0]}' row {v[1]} references missing key in '{v[2]}'" for v in fk_violations[:5]]
+                err_msg = f"Migration 048 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "048_m43_payroll_salary_processing_compliance", "M4.3 Payroll, Salary Processing, Allowance & Statutory Deduction Management", commit=False)
+            applied_now.append("048_m43_payroll_salary_processing_compliance")
+            logger.info("Migration 048_m43_payroll_salary_processing_compliance applied successfully.")
+
+        # =====================================================================
+        # Migration 049: Phase 19 - Procurement, Vendor & Purchase Order Management (Module 4.4)
+        # =====================================================================
+        if "049_m44_procurement_vendor_purchase_orders" not in applied:
+            logger.info("Applying migration 049_m44_procurement_vendor_purchase_orders...")
+
+            # 1. Safely alter table suppliers
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+            sup_cols = [c[1] for c in cursor.execute("PRAGMA table_info(suppliers);").fetchall()]
+            new_sup_cols = [
+                ("vendor_code", "TEXT"),
+                ("business_type", "TEXT DEFAULT 'Proprietorship'"),
+                ("pan_number", "TEXT"),
+                ("gstin", "TEXT"),
+                ("tax_classification", "TEXT DEFAULT 'Registered'"),
+                ("registration_number", "TEXT"),
+                ("bank_name", "TEXT"),
+                ("bank_account_holder", "TEXT"),
+                ("bank_account_number", "TEXT"),
+                ("bank_ifsc", "TEXT"),
+                ("bank_branch", "TEXT"),
+                ("bank_verification_status", "TEXT DEFAULT 'Pending'"),
+                ("payment_terms", "TEXT DEFAULT 'Net 30'"),
+                ("credit_period_days", "INTEGER DEFAULT 30"),
+                ("vendor_rating", "REAL DEFAULT 4.0"),
+                ("onboarding_status", "TEXT DEFAULT 'Active'"),
+                ("verified_by_user_id", "INTEGER REFERENCES users(id)"),
+                ("verified_at", "TEXT"),
+                ("verification_method", "TEXT"),
+                ("rejection_remarks", "TEXT")
+            ]
+            for col_name, col_def in new_sup_cols:
+                if col_name not in sup_cols:
+                    cursor.execute(f"ALTER TABLE suppliers ADD COLUMN {col_name} {col_def};")
+
+            # Update existing suppliers with vendor_code if null
+            existing_sups = cursor.execute("SELECT id FROM suppliers WHERE vendor_code IS NULL;").fetchall()
+            for s in existing_sups:
+                cursor.execute("UPDATE suppliers SET vendor_code = ? WHERE id = ?;", (f"VND-{s[0]:04d}", s[0]))
+
+            # 2. Safely alter table purchase_orders
+            po_cols = [c[1] for c in cursor.execute("PRAGMA table_info(purchase_orders);").fetchall()]
+            new_po_cols = [
+                ("requisition_id", "INTEGER"),
+                ("quotation_id", "INTEGER"),
+                ("contract_id", "INTEGER"),
+                ("subtotal_paise", "INTEGER DEFAULT 0"),
+                ("discount_paise", "INTEGER DEFAULT 0"),
+                ("shipping_paise", "INTEGER DEFAULT 0"),
+                ("payment_terms", "TEXT DEFAULT 'Net 30'"),
+                ("warranty_terms", "TEXT"),
+                ("budget_category_id", "INTEGER REFERENCES budget_categories(id)"),
+                ("cost_centre_id", "INTEGER REFERENCES cost_centres(id)"),
+                ("commitment_reference", "TEXT"),
+                ("revision_number", "INTEGER DEFAULT 0"),
+                ("fulfillment_status", "TEXT DEFAULT 'Unfulfilled'")
+            ]
+            for col_name, col_def in new_po_cols:
+                if col_name not in po_cols:
+                    cursor.execute(f"ALTER TABLE purchase_orders ADD COLUMN {col_name} {col_def};")
+
+            # 3. Create normalized procurement tables
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS vendor_documents (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    supplier_id INTEGER NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
+                    document_type TEXT NOT NULL,
+                    document_name TEXT NOT NULL,
+                    document_url TEXT NOT NULL,
+                    verification_status TEXT DEFAULT 'Pending',
+                    verified_by_user_id INTEGER REFERENCES users(id),
+                    verified_at TEXT,
+                    rejection_reason TEXT,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS vendor_verification_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    supplier_id INTEGER NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
+                    verification_type TEXT NOT NULL,
+                    verified_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    status TEXT NOT NULL,
+                    verification_method TEXT NOT NULL,
+                    remarks TEXT,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS procurement_categories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    code TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    description TEXT,
+                    inventory_category_id INTEGER REFERENCES inventory_categories(id),
+                    gl_expense_account_id INTEGER REFERENCES chart_of_accounts(id),
+                    is_active INTEGER DEFAULT 1,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS purchase_requisitions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    requisition_number TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    description TEXT,
+                    requisition_type TEXT NOT NULL DEFAULT 'Operational',
+                    priority TEXT NOT NULL DEFAULT 'Medium',
+                    requesting_department_id INTEGER REFERENCES departments(id),
+                    requesting_user_id INTEGER NOT NULL REFERENCES users(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    campus_id INTEGER REFERENCES campuses(id),
+                    budget_category_id INTEGER REFERENCES budget_categories(id),
+                    cost_centre_id INTEGER REFERENCES cost_centres(id),
+                    estimated_total_paise INTEGER NOT NULL DEFAULT 0,
+                    required_by_date TEXT,
+                    justification TEXT,
+                    status TEXT NOT NULL DEFAULT 'Draft',
+                    rejection_reason TEXT,
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TEXT,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS purchase_requisition_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    requisition_id INTEGER NOT NULL REFERENCES purchase_requisitions(id) ON DELETE CASCADE,
+                    item_id INTEGER REFERENCES inventory_items(id),
+                    item_name TEXT NOT NULL,
+                    specifications TEXT,
+                    quantity_requested REAL NOT NULL,
+                    unit_of_measure TEXT NOT NULL DEFAULT 'Unit',
+                    estimated_unit_price_paise INTEGER NOT NULL DEFAULT 0,
+                    estimated_total_paise INTEGER NOT NULL DEFAULT 0,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS procurement_approvals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    entity_type TEXT NOT NULL,
+                    entity_id INTEGER NOT NULL,
+                    approval_stage TEXT NOT NULL,
+                    approver_user_id INTEGER NOT NULL REFERENCES users(id),
+                    action TEXT NOT NULL,
+                    comments TEXT,
+                    approval_limit_paise INTEGER,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS request_for_quotations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    rfq_number TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    description TEXT,
+                    requisition_id INTEGER REFERENCES purchase_requisitions(id),
+                    procurement_category_id INTEGER REFERENCES procurement_categories(id),
+                    rfq_type TEXT NOT NULL DEFAULT 'Competitive',
+                    delivery_location TEXT NOT NULL DEFAULT 'Central Campus Stores',
+                    issue_date TEXT NOT NULL,
+                    submission_deadline TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Draft',
+                    created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    awarded_quotation_id INTEGER,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS rfq_vendor_invitations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    rfq_id INTEGER NOT NULL REFERENCES request_for_quotations(id) ON DELETE CASCADE,
+                    supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+                    invitation_status TEXT NOT NULL DEFAULT 'Invited',
+                    invited_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    acknowledged_at TEXT,
+                    UNIQUE(rfq_id, supplier_id)
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS vendor_quotations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    quotation_number TEXT NOT NULL UNIQUE,
+                    rfq_id INTEGER NOT NULL REFERENCES request_for_quotations(id),
+                    supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+                    submission_date TEXT NOT NULL,
+                    validity_date TEXT NOT NULL,
+                    subtotal_paise INTEGER NOT NULL DEFAULT 0,
+                    tax_paise INTEGER NOT NULL DEFAULT 0,
+                    discount_paise INTEGER NOT NULL DEFAULT 0,
+                    delivery_charges_paise INTEGER NOT NULL DEFAULT 0,
+                    total_amount_paise INTEGER NOT NULL DEFAULT 0,
+                    delivery_timeline_days INTEGER DEFAULT 7,
+                    payment_terms TEXT DEFAULT 'Net 30',
+                    warranty_terms TEXT,
+                    document_url TEXT,
+                    status TEXT NOT NULL DEFAULT 'Submitted',
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS vendor_quotation_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    quotation_id INTEGER NOT NULL REFERENCES vendor_quotations(id) ON DELETE CASCADE,
+                    requisition_item_id INTEGER REFERENCES purchase_requisition_items(id),
+                    item_id INTEGER REFERENCES inventory_items(id),
+                    item_name TEXT NOT NULL,
+                    quantity REAL NOT NULL,
+                    unit_price_paise INTEGER NOT NULL,
+                    tax_pct REAL DEFAULT 0.0,
+                    total_paise INTEGER NOT NULL
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS quotation_evaluations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    rfq_id INTEGER NOT NULL REFERENCES request_for_quotations(id),
+                    evaluator_user_id INTEGER NOT NULL REFERENCES users(id),
+                    selected_quotation_id INTEGER REFERENCES vendor_quotations(id),
+                    technical_score REAL DEFAULT 0.0,
+                    commercial_score REAL DEFAULT 0.0,
+                    composite_score REAL DEFAULT 0.0,
+                    selection_justification TEXT,
+                    committee_notes TEXT,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS purchase_order_amendments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    amendment_number TEXT NOT NULL UNIQUE,
+                    po_id INTEGER NOT NULL REFERENCES purchase_orders(id),
+                    revision_number INTEGER NOT NULL,
+                    change_reason TEXT NOT NULL,
+                    changes_json TEXT NOT NULL,
+                    old_total_paise INTEGER NOT NULL,
+                    new_total_paise INTEGER NOT NULL,
+                    requested_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    status TEXT NOT NULL DEFAULT 'Pending',
+                    approved_at TEXT,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS goods_receipt_notes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    grn_number TEXT NOT NULL UNIQUE,
+                    po_id INTEGER NOT NULL REFERENCES purchase_orders(id),
+                    supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+                    receipt_date TEXT NOT NULL,
+                    delivery_challan_number TEXT,
+                    delivery_challan_date TEXT,
+                    received_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    total_received_items INTEGER DEFAULT 0,
+                    inspection_status TEXT NOT NULL DEFAULT 'Pending',
+                    status TEXT NOT NULL DEFAULT 'Received',
+                    general_remarks TEXT,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS goods_receipt_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    grn_id INTEGER NOT NULL REFERENCES goods_receipt_notes(id) ON DELETE CASCADE,
+                    po_item_id INTEGER REFERENCES purchase_order_items(id),
+                    item_id INTEGER REFERENCES inventory_items(id),
+                    item_name TEXT NOT NULL,
+                    ordered_quantity REAL NOT NULL,
+                    delivered_quantity REAL NOT NULL,
+                    accepted_quantity REAL NOT NULL DEFAULT 0.0,
+                    rejected_quantity REAL NOT NULL DEFAULT 0.0,
+                    unit_price_paise INTEGER NOT NULL,
+                    accepted_amount_paise INTEGER NOT NULL DEFAULT 0,
+                    rejection_reason TEXT,
+                    stock_transaction_id INTEGER REFERENCES inventory_transactions(id)
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS quality_inspections (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    inspection_reference TEXT NOT NULL UNIQUE,
+                    grn_id INTEGER NOT NULL REFERENCES goods_receipt_notes(id),
+                    inspector_user_id INTEGER NOT NULL REFERENCES users(id),
+                    inspection_date TEXT NOT NULL,
+                    defect_classification TEXT NOT NULL DEFAULT 'None',
+                    action_taken TEXT NOT NULL DEFAULT 'Accepted',
+                    checklist_results_json TEXT,
+                    inspector_notes TEXT,
+                    vendor_notified INTEGER DEFAULT 0,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS purchase_returns (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    return_number TEXT NOT NULL UNIQUE,
+                    po_id INTEGER REFERENCES purchase_orders(id),
+                    grn_id INTEGER REFERENCES goods_receipt_notes(id),
+                    supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+                    return_date TEXT NOT NULL,
+                    return_reason TEXT NOT NULL,
+                    total_return_amount_paise INTEGER NOT NULL DEFAULT 0,
+                    action_status TEXT NOT NULL DEFAULT 'Requested',
+                    credit_note_reference TEXT,
+                    credit_note_amount_paise INTEGER DEFAULT 0,
+                    processed_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS purchase_return_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    return_id INTEGER NOT NULL REFERENCES purchase_returns(id) ON DELETE CASCADE,
+                    grn_item_id INTEGER REFERENCES goods_receipt_items(id),
+                    item_id INTEGER REFERENCES inventory_items(id),
+                    item_name TEXT NOT NULL,
+                    quantity_returned REAL NOT NULL,
+                    unit_price_paise INTEGER NOT NULL,
+                    total_paise INTEGER NOT NULL,
+                    condition_notes TEXT
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS vendor_contracts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    contract_reference TEXT NOT NULL UNIQUE,
+                    supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+                    title TEXT NOT NULL,
+                    contract_type TEXT NOT NULL DEFAULT 'Rate_Agreement',
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL,
+                    total_contract_value_paise INTEGER NOT NULL DEFAULT 0,
+                    payment_terms TEXT DEFAULT 'Net 30',
+                    sla_terms TEXT,
+                    renewal_conditions TEXT,
+                    document_url TEXT,
+                    status TEXT NOT NULL DEFAULT 'Active',
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS vendor_performance_reviews (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    review_reference TEXT NOT NULL UNIQUE,
+                    supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+                    evaluation_period TEXT NOT NULL,
+                    timeliness_score REAL NOT NULL DEFAULT 100.0,
+                    quality_score REAL NOT NULL DEFAULT 100.0,
+                    quantity_accuracy_score REAL NOT NULL DEFAULT 100.0,
+                    pricing_score REAL NOT NULL DEFAULT 100.0,
+                    composite_score REAL NOT NULL DEFAULT 100.0,
+                    reviewer_user_id INTEGER NOT NULL REFERENCES users(id),
+                    remarks TEXT,
+                    recommendation TEXT NOT NULL DEFAULT 'Preferred',
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. Seed default procurement categories
+            categories_seed = [
+                ('PROC-FOOD', 'Food and Kitchen Supplies', 'Dining provisions, dairy, gas, fresh vegetables', 1, 18),
+                ('PROC-GROC', 'Groceries & Provisions', 'Dry rations, pulses, grains, cooking oils', 1, 18),
+                ('PROC-FURN', 'Hostel Furniture', 'Beds, study desks, chairs, wardrobes, mattresses', 2, 20),
+                ('PROC-ELEC', 'Electrical Equipment', 'Switches, wiring, lights, fans, power backups', 3, 19),
+                ('PROC-PLUMB', 'Plumbing Materials', 'Pipes, taps, fixtures, valves, tanks', 3, 20),
+                ('PROC-MAINT', 'Facility Maintenance Supplies', 'General repair hardware, tools, paints', 3, 20),
+                ('PROC-CLEAN', 'Cleaning & Housekeeping Products', 'Disinfectants, mops, detergents, bins', 4, 20),
+                ('PROC-SEC', 'Security & Surveillance Equipment', 'CCTV cameras, biometric sensors, turnstiles', 5, 20),
+                ('PROC-MED', 'Medical & First Aid Supplies', 'First aid kits, emergency medication, bandages', 6, 21),
+                ('PROC-ITHW', 'IT Hardware & Peripherals', 'Routers, access points, cables, monitors, PCs', 7, 20),
+                ('PROC-SW', 'Software Licenses & Cloud Services', 'Management software, security certs, licenses', 7, 20),
+                ('PROC-STAT', 'Office Stationery & Printing', 'Register books, paper reams, printer ink, forms', 8, 20),
+                ('PROC-LAUND', 'Laundry & Linen Supplies', 'Bedsheets, pillow covers, curtains, blankets', 9, 20),
+                ('PROC-TRANS', 'Transportation & Vehicle Services', 'Hostel shuttle services, vehicle maintenance', 10, 20),
+                ('PROC-CIVIL', 'Civil & Building Works', 'Masonry, waterproofing, roofing repairs', 3, 20)
+            ]
+            for c in categories_seed:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO procurement_categories (code, name, description, inventory_category_id, gl_expense_account_id)
+                    VALUES (?, ?, ?, ?, ?);
+                """, c)
+
+            # 5. Seed Permissions
+            proc_permissions = [
+                ('procurement.vendors:read', 'procurement', 'View vendor profiles and directory', 'procurement.vendors:read', 'Vendors Read', 'read'),
+                ('procurement.vendors:manage', 'procurement', 'Create and update vendor profiles and bank details', 'procurement.vendors:manage', 'Vendors Manage', 'manage'),
+                ('procurement.vendors:verify', 'procurement', 'Verify vendor documents, PAN, GST, and banking details', 'procurement.vendors:verify', 'Vendors Verify', 'update'),
+                ('procurement.requisitions:read', 'procurement', 'View purchase requisitions', 'procurement.requisitions:read', 'Requisitions Read', 'read'),
+                ('procurement.requisitions:create', 'procurement', 'Create and submit purchase requisitions', 'procurement.requisitions:create', 'Requisitions Create', 'create'),
+                ('procurement.requisitions:approve', 'procurement', 'Approve or reject purchase requisitions', 'procurement.requisitions:approve', 'Requisitions Approve', 'update'),
+                ('procurement.rfq:manage', 'procurement', 'Create, publish, and manage Requests for Quotations (RFQs)', 'procurement.rfq:manage', 'RFQ Manage', 'manage'),
+                ('procurement.quotations:evaluate', 'procurement', 'Evaluate and compare vendor quotations', 'procurement.quotations:evaluate', 'Quotations Evaluate', 'update'),
+                ('procurement.po:read', 'procurement', 'View purchase orders and fulfillment tracking', 'procurement.po:read', 'PO Read', 'read'),
+                ('procurement.po:create', 'procurement', 'Generate purchase orders from approved requisitions', 'procurement.po:create', 'PO Create', 'create'),
+                ('procurement.po:approve', 'procurement', 'Authorize and approve purchase orders', 'procurement.po:approve', 'PO Approve', 'update'),
+                ('procurement.po:amend', 'procurement', 'Amend or cancel purchase orders', 'procurement.po:amend', 'PO Amend', 'update'),
+                ('procurement.grn:create', 'procurement', 'Record goods receipts and delivery verification', 'procurement.grn:create', 'GRN Create', 'create'),
+                ('procurement.inspection:execute', 'procurement', 'Perform quality inspection and defect classification', 'procurement.inspection:execute', 'Inspection Execute', 'update'),
+                ('procurement.returns:manage', 'procurement', 'Process purchase returns and vendor credit notes', 'procurement.returns:manage', 'Returns Manage', 'manage'),
+                ('procurement.contracts:manage', 'procurement', 'Maintain vendor contracts and rate agreements', 'procurement.contracts:manage', 'Contracts Manage', 'manage'),
+                ('procurement.performance:evaluate', 'procurement', 'Evaluate vendor delivery and quality performance', 'procurement.performance:evaluate', 'Performance Evaluate', 'update'),
+                ('procurement.reports:read', 'procurement', 'View procurement analytics and registers', 'procurement.reports:read', 'Reports Read', 'read'),
+                ('procurement.reports:export', 'procurement', 'Export procurement audits, POs, and GRNs', 'procurement.reports:export', 'Reports Export', 'export')
+            ]
+            for p in proc_permissions:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, module, description, code, display_name, action)
+                    VALUES (?, ?, ?, ?, ?, ?);
+                """, p)
+
+            # Foreign key validation
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = [f"Table '{v[0]}' row {v[1]} references missing key in '{v[2]}'" for v in fk_violations[:5]]
+                err_msg = f"Migration 049 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "049_m44_procurement_vendor_purchase_orders", "M4.4 Procurement, Vendor & Purchase Order Management", commit=False)
+            applied_now.append("049_m44_procurement_vendor_purchase_orders")
+            logger.info("Migration 049_m44_procurement_vendor_purchase_orders applied successfully.")
+
+        if "050_m45_fixed_assets_and_equipment_lifecycle" not in applied:
+            logger.info("Applying migration 050_m45_fixed_assets_and_equipment_lifecycle...")
+
+            # 1. Chart of Accounts extensions for Fixed Assets if missing
+            cursor.execute("""
+                INSERT OR IGNORE INTO chart_of_accounts (account_code, account_name, account_type, subcategory, normal_balance, is_reconcilable, is_active, description, opening_balance_paise, current_balance_paise)
+                VALUES 
+                    ('1520', 'Electrical, HVAC & Utility Equipment', 'Asset', 'Fixed Assets', 'Debit', 1, 1, 'Fixed electrical generators, transformers, and HVAC assets', 0, 0),
+                    ('1530', 'IT Hardware & Office Equipment', 'Asset', 'Fixed Assets', 'Debit', 1, 1, 'Institutional computers, servers, printers, and networking equipment', 0, 0),
+                    ('1540', 'Kitchen & Dining Equipment', 'Asset', 'Fixed Assets', 'Debit', 1, 1, 'Commercial kitchen refrigeration, ovens, dishwashers, and food warmers', 0, 0),
+                    ('1550', 'Security & Surveillance Equipment', 'Asset', 'Fixed Assets', 'Debit', 1, 1, 'CCTV cameras, biometric turnstiles, and fire safety systems', 0, 0),
+                    ('1590', 'Accumulated Depreciation - Fixed Assets', 'Asset', 'Fixed Assets', 'Credit', 1, 1, 'Contra asset account tracking accumulated depreciation', 0, 0),
+                    ('4090', 'Gain on Disposal of Fixed Assets', 'Revenue', 'Other Income', 'Credit', 1, 1, 'Net gain realized on sale/disposal of capital assets', 0, 0),
+                    ('5090', 'Loss on Disposal of Fixed Assets', 'Expense', 'Other Expenses', 'Debit', 1, 1, 'Net book value loss on retired/scrapped capital assets', 0, 0);
+            """)
+
+            # 2. asset_categories
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS asset_categories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    code TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    classification TEXT NOT NULL CHECK(classification IN (
+                        'Furniture', 'Electrical', 'Electronics', 'IT_Hardware', 'Kitchen',
+                        'Medical', 'Security', 'Laundry', 'HVAC', 'Plumbing', 'Vehicle',
+                        'Building_Infrastructure', 'Machinery', 'Other'
+                    )),
+                    depreciation_method TEXT NOT NULL DEFAULT 'Straight_Line' CHECK(depreciation_method IN ('Straight_Line', 'Written_Down_Value', 'None')),
+                    default_useful_life_years REAL NOT NULL DEFAULT 5.0 CHECK(default_useful_life_years > 0),
+                    default_salvage_value_pct REAL NOT NULL DEFAULT 5.0 CHECK(default_salvage_value_pct >= 0 AND default_salvage_value_pct < 100),
+                    gl_asset_account_id INTEGER NULL REFERENCES chart_of_accounts(id),
+                    gl_depreciation_account_id INTEGER NULL REFERENCES chart_of_accounts(id),
+                    gl_accumulated_depreciation_account_id INTEGER NULL REFERENCES chart_of_accounts(id),
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. fixed_assets
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS fixed_assets (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    asset_tag TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    description TEXT DEFAULT '',
+                    category_id INTEGER NOT NULL REFERENCES asset_categories(id) ON DELETE RESTRICT,
+                    subcategory TEXT DEFAULT '',
+                    classification TEXT NOT NULL CHECK(classification IN (
+                        'Furniture', 'Electrical', 'Electronics', 'IT_Hardware', 'Kitchen',
+                        'Medical', 'Security', 'Laundry', 'HVAC', 'Plumbing', 'Vehicle',
+                        'Building_Infrastructure', 'Machinery', 'Other'
+                    )),
+                    manufacturer TEXT DEFAULT '',
+                    model_number TEXT DEFAULT '',
+                    serial_number TEXT DEFAULT '',
+                    barcode TEXT DEFAULT '',
+                    qr_code_data TEXT DEFAULT '',
+                    acquisition_date TEXT NOT NULL,
+                    acquisition_cost_paise INTEGER NOT NULL CHECK(acquisition_cost_paise >= 0),
+                    installation_cost_paise INTEGER NOT NULL DEFAULT 0 CHECK(installation_cost_paise >= 0),
+                    total_capitalized_cost_paise INTEGER NOT NULL CHECK(total_capitalized_cost_paise >= 0),
+                    current_book_value_paise INTEGER NOT NULL CHECK(current_book_value_paise >= 0),
+                    accumulated_depreciation_paise INTEGER NOT NULL DEFAULT 0 CHECK(accumulated_depreciation_paise >= 0),
+                    asset_condition TEXT NOT NULL DEFAULT 'Good' CHECK(asset_condition IN (
+                        'New', 'Excellent', 'Good', 'Fair', 'Damaged', 'Under_Repair', 'Beyond_Repair', 'Retired', 'Disposed'
+                    )),
+                    operational_status TEXT NOT NULL DEFAULT 'Available' CHECK(operational_status IN (
+                        'Available', 'Assigned', 'In_Use', 'Under_Maintenance', 'Temporarily_Unavailable',
+                        'Reserved', 'Lost', 'Stolen', 'Retired', 'Disposed'
+                    )),
+                    ownership_status TEXT NOT NULL DEFAULT 'Owned' CHECK(ownership_status IN (
+                        'Owned', 'Leased', 'Rented', 'Donated', 'Grant_Funded'
+                    )),
+                    institution_id INTEGER DEFAULT 1 REFERENCES institutions(id),
+                    campus_id INTEGER NULL REFERENCES campuses(id),
+                    hostel_id INTEGER NULL REFERENCES hostels(id),
+                    building_id INTEGER NULL REFERENCES buildings(id),
+                    floor INTEGER NULL,
+                    room_id INTEGER NULL REFERENCES rooms(id),
+                    department_id INTEGER NULL REFERENCES departments(id),
+                    assigned_to_user_id INTEGER NULL REFERENCES users(id),
+                    supplier_id INTEGER NULL REFERENCES suppliers(id),
+                    po_id INTEGER NULL REFERENCES purchase_orders(id),
+                    invoice_id INTEGER NULL REFERENCES vendor_invoices(id),
+                    grn_id INTEGER NULL REFERENCES goods_receipt_notes(id),
+                    is_reservable INTEGER NOT NULL DEFAULT 0,
+                    capitalization_date TEXT NULL,
+                    capitalization_status TEXT NOT NULL DEFAULT 'Draft' CHECK(capitalization_status IN ('Draft', 'Under_Review', 'Capitalized', 'Disposed')),
+                    created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. asset_acquisitions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS asset_acquisitions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    acquisition_reference TEXT NOT NULL UNIQUE,
+                    asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE CASCADE,
+                    acquisition_method TEXT NOT NULL CHECK(acquisition_method IN (
+                        'Direct_Purchase', 'Purchase_Order', 'Donation', 'Institutional_Transfer', 'Capitalization_Expense', 'Other'
+                    )),
+                    vendor_donor_name TEXT DEFAULT '',
+                    supplier_id INTEGER NULL REFERENCES suppliers(id),
+                    po_id INTEGER NULL REFERENCES purchase_orders(id),
+                    invoice_id INTEGER NULL REFERENCES vendor_invoices(id),
+                    grn_id INTEGER NULL REFERENCES goods_receipt_notes(id),
+                    purchase_date TEXT NOT NULL,
+                    receipt_date TEXT NOT NULL,
+                    invoice_reference TEXT DEFAULT '',
+                    acquisition_cost_paise INTEGER NOT NULL CHECK(acquisition_cost_paise >= 0),
+                    installation_cost_paise INTEGER NOT NULL DEFAULT 0 CHECK(installation_cost_paise >= 0),
+                    other_capitalized_cost_paise INTEGER NOT NULL DEFAULT 0 CHECK(other_capitalized_cost_paise >= 0),
+                    total_acquisition_cost_paise INTEGER NOT NULL CHECK(total_acquisition_cost_paise >= 0),
+                    funding_source TEXT DEFAULT 'Institutional Capital Budget',
+                    accounting_journal_id INTEGER NULL REFERENCES journal_entries(id),
+                    approved_by_user_id INTEGER NULL REFERENCES users(id),
+                    approval_date TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. asset_assignments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS asset_assignments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE CASCADE,
+                    assignment_type TEXT NOT NULL CHECK(assignment_type IN ('Location', 'Room', 'Department', 'Employee', 'Temporary')),
+                    previous_campus_id INTEGER NULL REFERENCES campuses(id),
+                    previous_hostel_id INTEGER NULL REFERENCES hostels(id),
+                    previous_building_id INTEGER NULL REFERENCES buildings(id),
+                    previous_floor INTEGER NULL,
+                    previous_room_id INTEGER NULL REFERENCES rooms(id),
+                    previous_department_id INTEGER NULL REFERENCES departments(id),
+                    previous_user_id INTEGER NULL REFERENCES users(id),
+                    new_campus_id INTEGER NULL REFERENCES campuses(id),
+                    new_hostel_id INTEGER NULL REFERENCES hostels(id),
+                    new_building_id INTEGER NULL REFERENCES buildings(id),
+                    new_floor INTEGER NULL,
+                    new_room_id INTEGER NULL REFERENCES rooms(id),
+                    new_department_id INTEGER NULL REFERENCES departments(id),
+                    new_user_id INTEGER NULL REFERENCES users(id),
+                    assigned_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    assigned_date TEXT NOT NULL,
+                    expected_return_date TEXT NULL,
+                    actual_return_date TEXT NULL,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Returned', 'Transferred')),
+                    assignment_reason TEXT DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. asset_transfers
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS asset_transfers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    transfer_number TEXT NOT NULL UNIQUE,
+                    asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE CASCADE,
+                    source_hostel_id INTEGER NULL REFERENCES hostels(id),
+                    source_room_id INTEGER NULL REFERENCES rooms(id),
+                    source_custodian_id INTEGER NULL REFERENCES users(id),
+                    destination_hostel_id INTEGER NULL REFERENCES hostels(id),
+                    destination_room_id INTEGER NULL REFERENCES rooms(id),
+                    destination_custodian_id INTEGER NULL REFERENCES users(id),
+                    transfer_reason TEXT NOT NULL,
+                    condition_before_dispatch TEXT NOT NULL DEFAULT 'Good',
+                    status TEXT NOT NULL DEFAULT 'Requested' CHECK(status IN (
+                        'Requested', 'Under_Review', 'Approved', 'Dispatched', 'Received', 'Completed', 'Rejected', 'Cancelled'
+                    )),
+                    requested_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    request_date TEXT NOT NULL,
+                    approved_by_user_id INTEGER NULL REFERENCES users(id),
+                    approval_date TEXT NULL,
+                    approval_notes TEXT DEFAULT '',
+                    dispatched_by_user_id INTEGER NULL REFERENCES users(id),
+                    dispatch_date TEXT NULL,
+                    received_by_user_id INTEGER NULL REFERENCES users(id),
+                    receiving_date TEXT NULL,
+                    condition_on_receipt TEXT NULL,
+                    receiving_remarks TEXT DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 7. asset_warranties
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS asset_warranties (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE CASCADE,
+                    provider_name TEXT NOT NULL,
+                    contract_reference TEXT DEFAULT '',
+                    warranty_type TEXT NOT NULL DEFAULT 'Standard' CHECK(warranty_type IN ('Standard', 'Extended', 'Comprehensive', 'OEM_Service_Agreement')),
+                    start_date TEXT NOT NULL,
+                    expiry_date TEXT NOT NULL,
+                    terms_description TEXT DEFAULT '',
+                    service_contact_name TEXT DEFAULT '',
+                    service_contact_phone TEXT DEFAULT '',
+                    service_contact_email TEXT DEFAULT '',
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 8. asset_insurances
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS asset_insurances (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE CASCADE,
+                    policy_number TEXT NOT NULL,
+                    insurer_name TEXT NOT NULL,
+                    coverage_type TEXT NOT NULL DEFAULT 'Comprehensive' CHECK(coverage_type IN ('Comprehensive', 'Fire_Disaster', 'Theft_Burglary', 'Transit', 'Equipment_Breakdown')),
+                    insured_value_paise INTEGER NOT NULL CHECK(insured_value_paise >= 0),
+                    annual_premium_paise INTEGER NOT NULL DEFAULT 0 CHECK(annual_premium_paise >= 0),
+                    start_date TEXT NOT NULL,
+                    expiry_date TEXT NOT NULL,
+                    claim_reference TEXT DEFAULT '',
+                    claim_status TEXT NOT NULL DEFAULT 'None' CHECK(claim_status IN ('None', 'Pending', 'In_Process', 'Settled', 'Rejected')),
+                    claim_amount_paise INTEGER NOT NULL DEFAULT 0,
+                    claim_settlement_date TEXT NULL,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 9. asset_maintenance_records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS asset_maintenance_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    maintenance_reference TEXT NOT NULL UNIQUE,
+                    asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE CASCADE,
+                    maintenance_task_id INTEGER NULL REFERENCES maintenance_tasks(id),
+                    maintenance_type TEXT NOT NULL CHECK(maintenance_type IN ('Preventive', 'Corrective', 'Breakdown', 'Inspection', 'Calibration', 'Overhaul')),
+                    performed_date TEXT NOT NULL,
+                    service_provider_vendor_id INTEGER NULL REFERENCES suppliers(id),
+                    technician_name TEXT DEFAULT '',
+                    work_performed TEXT NOT NULL,
+                    parts_replaced_notes TEXT DEFAULT '',
+                    labor_cost_paise INTEGER NOT NULL DEFAULT 0 CHECK(labor_cost_paise >= 0),
+                    parts_cost_paise INTEGER NOT NULL DEFAULT 0 CHECK(parts_cost_paise >= 0),
+                    total_cost_paise INTEGER NOT NULL DEFAULT 0 CHECK(total_cost_paise >= 0),
+                    downtime_hours REAL NOT NULL DEFAULT 0.0 CHECK(downtime_hours >= 0),
+                    operational_status_after TEXT NOT NULL DEFAULT 'Available',
+                    next_maintenance_due_date TEXT NULL,
+                    logged_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 10. asset_verification_sessions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS asset_verification_sessions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    session_code TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    verification_type TEXT NOT NULL CHECK(verification_type IN ('Annual', 'Quarterly', 'Monthly', 'Hostel_Level', 'Campus_Level', 'Department_Level', 'Risk_Based')),
+                    campus_id INTEGER NULL REFERENCES campuses(id),
+                    hostel_id INTEGER NULL REFERENCES hostels(id),
+                    department_id INTEGER NULL REFERENCES departments(id),
+                    scheduled_start_date TEXT NOT NULL,
+                    scheduled_end_date TEXT NOT NULL,
+                    lead_verifier_user_id INTEGER NOT NULL REFERENCES users(id),
+                    status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(status IN ('Scheduled', 'In_Progress', 'Completed', 'Approved', 'Cancelled')),
+                    total_assets_scoped INTEGER NOT NULL DEFAULT 0,
+                    total_assets_verified INTEGER NOT NULL DEFAULT 0,
+                    total_discrepancies INTEGER NOT NULL DEFAULT 0,
+                    verification_summary TEXT DEFAULT '',
+                    approved_by_user_id INTEGER NULL REFERENCES users(id),
+                    approval_date TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. asset_verification_records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS asset_verification_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    session_id INTEGER NOT NULL REFERENCES asset_verification_sessions(id) ON DELETE CASCADE,
+                    asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE RESTRICT,
+                    scanned_tag TEXT DEFAULT '',
+                    expected_location_str TEXT DEFAULT '',
+                    found_location_str TEXT DEFAULT '',
+                    expected_custodian_id INTEGER NULL REFERENCES users(id),
+                    found_custodian_id INTEGER NULL REFERENCES users(id),
+                    condition_found TEXT NOT NULL DEFAULT 'Good',
+                    verification_outcome TEXT NOT NULL DEFAULT 'Verified' CHECK(verification_outcome IN (
+                        'Verified', 'Location_Mismatch', 'Custodian_Mismatch', 'Condition_Mismatch', 'Missing', 'Damaged', 'Duplicate_Record', 'Pending_Investigation'
+                    )),
+                    verified_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    verified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    notes TEXT DEFAULT ''
+                );
+            """)
+
+            # 12. asset_depreciation_profiles
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS asset_depreciation_profiles (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    asset_id INTEGER NOT NULL UNIQUE REFERENCES fixed_assets(id) ON DELETE CASCADE,
+                    depreciation_method TEXT NOT NULL DEFAULT 'Straight_Line' CHECK(depreciation_method IN ('Straight_Line', 'Written_Down_Value', 'None')),
+                    useful_life_years REAL NOT NULL CHECK(useful_life_years > 0),
+                    salvage_value_paise INTEGER NOT NULL DEFAULT 0 CHECK(salvage_value_paise >= 0),
+                    depreciable_cost_paise INTEGER NOT NULL CHECK(depreciable_cost_paise >= 0),
+                    annual_depreciation_rate_pct REAL NOT NULL DEFAULT 0.0 CHECK(annual_depreciation_rate_pct >= 0),
+                    depreciation_frequency TEXT NOT NULL DEFAULT 'Monthly' CHECK(depreciation_frequency IN ('Monthly', 'Quarterly', 'Annual')),
+                    depreciation_start_date TEXT NOT NULL,
+                    gl_depreciation_expense_account_id INTEGER NULL REFERENCES chart_of_accounts(id),
+                    gl_accumulated_depreciation_account_id INTEGER NULL REFERENCES chart_of_accounts(id),
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 13. asset_depreciation_entries
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS asset_depreciation_entries (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    entry_reference TEXT NOT NULL UNIQUE,
+                    asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE CASCADE,
+                    fiscal_year TEXT NOT NULL,
+                    period_sequence INTEGER NOT NULL,
+                    period_name TEXT NOT NULL,
+                    calculation_date TEXT NOT NULL,
+                    depreciation_amount_paise INTEGER NOT NULL CHECK(depreciation_amount_paise >= 0),
+                    accumulated_depreciation_before_paise INTEGER NOT NULL CHECK(accumulated_depreciation_before_paise >= 0),
+                    accumulated_depreciation_after_paise INTEGER NOT NULL CHECK(accumulated_depreciation_after_paise >= 0),
+                    net_book_value_paise INTEGER NOT NULL CHECK(net_book_value_paise >= 0),
+                    is_posted INTEGER NOT NULL DEFAULT 0,
+                    accounting_journal_id INTEGER NULL REFERENCES journal_entries(id),
+                    approved_by_user_id INTEGER NULL REFERENCES users(id),
+                    approval_date TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 14. asset_disposals
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS asset_disposals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    disposal_reference TEXT NOT NULL UNIQUE,
+                    asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE CASCADE,
+                    disposal_reason TEXT NOT NULL,
+                    disposal_method TEXT NOT NULL CHECK(disposal_method IN (
+                        'Sale', 'Auction', 'Scrap', 'Donation', 'Write_Off', 'Lost_Stolen', 'Beyond_Repair', 'External_Transfer'
+                    )),
+                    asset_condition_at_disposal TEXT NOT NULL,
+                    original_cost_paise INTEGER NOT NULL,
+                    accumulated_depreciation_paise INTEGER NOT NULL,
+                    net_book_value_paise INTEGER NOT NULL,
+                    disposal_proceeds_paise INTEGER NOT NULL DEFAULT 0,
+                    gain_loss_paise INTEGER NOT NULL,
+                    buyer_recipient_name TEXT DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'Requested' CHECK(status IN (
+                        'Requested', 'Inspected', 'Valuated', 'Approved', 'Disposal_Executed', 'Accounting_Adjusted', 'Closed', 'Rejected'
+                    )),
+                    requested_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    request_date TEXT NOT NULL,
+                    approved_by_user_id INTEGER NULL REFERENCES users(id),
+                    approval_date TEXT NULL,
+                    approval_remarks TEXT DEFAULT '',
+                    disposal_date TEXT NULL,
+                    accounting_journal_id INTEGER NULL REFERENCES journal_entries(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 15. asset_incidents
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS asset_incidents (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    incident_number TEXT NOT NULL UNIQUE,
+                    asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE CASCADE,
+                    incident_type TEXT NOT NULL CHECK(incident_type IN (
+                        'Lost', 'Stolen', 'Accidental_Damage', 'Fire_Disaster', 'Misuse_Negligence', 'Unauthorized_Movement'
+                    )),
+                    incident_date TEXT NOT NULL,
+                    last_known_location TEXT DEFAULT '',
+                    assigned_custodian_id INTEGER NULL REFERENCES users(id),
+                    reported_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    description TEXT NOT NULL,
+                    police_complaint_number TEXT DEFAULT '',
+                    insurance_policy_id INTEGER NULL REFERENCES asset_insurances(id),
+                    insurance_claim_number TEXT DEFAULT '',
+                    investigation_status TEXT NOT NULL DEFAULT 'Reported' CHECK(investigation_status IN (
+                        'Reported', 'Investigating', 'Recovered', 'Claim_Filed', 'Written_Off', 'Closed'
+                    )),
+                    investigator_notes TEXT DEFAULT '',
+                    final_decision TEXT DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 16. asset_reservations
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS asset_reservations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    reservation_number TEXT NOT NULL UNIQUE,
+                    asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE CASCADE,
+                    reserved_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    purpose TEXT NOT NULL,
+                    start_time TEXT NOT NULL,
+                    end_time TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Requested' CHECK(status IN (
+                        'Requested', 'Approved', 'Checked_Out', 'Returned', 'Cancelled', 'Rejected'
+                    )),
+                    approved_by_user_id INTEGER NULL REFERENCES users(id),
+                    condition_before_checkout TEXT NOT NULL DEFAULT 'Good',
+                    condition_on_return TEXT NULL,
+                    checked_out_by_user_id INTEGER NULL REFERENCES users(id),
+                    checked_out_at TEXT NULL,
+                    checked_in_by_user_id INTEGER NULL REFERENCES users(id),
+                    checked_in_at TEXT NULL,
+                    notes TEXT DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 17. asset_lifecycle_documents
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS asset_lifecycle_documents (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE CASCADE,
+                    document_type TEXT NOT NULL CHECK(document_type IN (
+                        'Invoice', 'PO_Copy', 'GRN_Challan', 'Warranty_Card', 'Insurance_Policy',
+                        'Installation_Report', 'Inspection_Report', 'Disposal_Certificate', 'Police_FIR', 'Photograph', 'Other'
+                    )),
+                    document_name TEXT NOT NULL,
+                    file_path TEXT NOT NULL,
+                    uploaded_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # Seed Default Asset Categories
+            fur_acct = cursor.execute("SELECT id FROM chart_of_accounts WHERE account_code = '1510'").fetchone()
+            ele_acct = cursor.execute("SELECT id FROM chart_of_accounts WHERE account_code = '1520'").fetchone()
+            it_acct = cursor.execute("SELECT id FROM chart_of_accounts WHERE account_code = '1530'").fetchone()
+            kit_acct = cursor.execute("SELECT id FROM chart_of_accounts WHERE account_code = '1540'").fetchone()
+            sec_acct = cursor.execute("SELECT id FROM chart_of_accounts WHERE account_code = '1550'").fetchone()
+            dep_exp = cursor.execute("SELECT id FROM chart_of_accounts WHERE account_code = '5080'").fetchone()
+            acc_dep = cursor.execute("SELECT id FROM chart_of_accounts WHERE account_code = '1590'").fetchone()
+
+            fur_id = fur_acct[0] if fur_acct else None
+            ele_id = ele_acct[0] if ele_acct else None
+            it_id = it_acct[0] if it_acct else None
+            kit_id = kit_acct[0] if kit_acct else None
+            sec_id = sec_acct[0] if sec_acct else None
+            dep_exp_id = dep_exp[0] if dep_exp else None
+            acc_dep_id = acc_dep[0] if acc_dep else None
+
+            default_categories = [
+                ('AST-FURN', 'Hostel & Room Furniture', 'Furniture', 'Straight_Line', 8.0, 5.0, fur_id, dep_exp_id, acc_dep_id),
+                ('AST-ELEC', 'Electrical & Power Distribution', 'Electrical', 'Straight_Line', 7.0, 5.0, ele_id, dep_exp_id, acc_dep_id),
+                ('AST-HVAC', 'Air Conditioning & Ventilation', 'HVAC', 'Straight_Line', 6.0, 5.0, ele_id, dep_exp_id, acc_dep_id),
+                ('AST-ITHW', 'IT Computing & Workstations', 'IT_Hardware', 'Written_Down_Value', 3.0, 2.0, it_id, dep_exp_id, acc_dep_id),
+                ('AST-NETW', 'Network & Telecommunications', 'IT_Hardware', 'Straight_Line', 5.0, 2.0, it_id, dep_exp_id, acc_dep_id),
+                ('AST-KITC', 'Commercial Kitchen & Mess Equipment', 'Kitchen', 'Straight_Line', 6.0, 5.0, kit_id, dep_exp_id, acc_dep_id),
+                ('AST-SECU', 'CCTV & Biometric Access Systems', 'Security', 'Straight_Line', 5.0, 5.0, sec_id, dep_exp_id, acc_dep_id),
+                ('AST-LAUN', 'Commercial Laundry Washers & Dryers', 'Laundry', 'Straight_Line', 7.0, 5.0, ele_id, dep_exp_id, acc_dep_id),
+                ('AST-PLMB', 'Water Heating & Pumping Machinery', 'Plumbing', 'Straight_Line', 8.0, 5.0, ele_id, dep_exp_id, acc_dep_id),
+                ('AST-VEHI', 'Campus Transport & Utility Vehicles', 'Vehicle', 'Written_Down_Value', 8.0, 10.0, ele_id, dep_exp_id, acc_dep_id),
+                ('AST-MEDI', 'Dispensary & First Aid Equipment', 'Medical', 'Straight_Line', 5.0, 5.0, sec_id, dep_exp_id, acc_dep_id),
+                ('AST-BLDG', 'Hostel Building Fixtures & Elevators', 'Building_Infrastructure', 'Straight_Line', 15.0, 10.0, ele_id, dep_exp_id, acc_dep_id)
+            ]
+
+            for cat in default_categories:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO asset_categories (
+                        code, name, classification, depreciation_method, default_useful_life_years,
+                        default_salvage_value_pct, gl_asset_account_id, gl_depreciation_account_id,
+                        gl_accumulated_depreciation_account_id, is_active
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1);
+                """, cat)
+
+            # Seed Permissions
+            asset_permissions = [
+                ('assets.register:read', 'assets', 'View fixed assets register and profiles', 'assets.register:read', 'Assets Read', 'read'),
+                ('assets.register:create', 'assets', 'Register new institutional fixed assets', 'assets.register:create', 'Assets Create', 'create'),
+                ('assets.register:update', 'assets', 'Update asset metadata and technical specs', 'assets.register:update', 'Assets Update', 'update'),
+                ('assets.capitalization:approve', 'assets', 'Authorize asset capitalization and accounting recognition', 'assets.capitalization:approve', 'Assets Capitalize', 'update'),
+                ('assets.assignment:manage', 'assets', 'Assign, relocate, or return asset custodianship', 'assets.assignment:manage', 'Assets Assign', 'manage'),
+                ('assets.transfer:request', 'assets', 'Request asset transfer across locations', 'assets.transfer:request', 'Transfer Request', 'create'),
+                ('assets.transfer:approve', 'assets', 'Authorize asset dispatch and transfer requests', 'assets.transfer:approve', 'Transfer Approve', 'update'),
+                ('assets.transfer:receive', 'assets', 'Confirm receipt and condition of transferred asset', 'assets.transfer:receive', 'Transfer Receive', 'update'),
+                ('assets.warranty:manage', 'assets', 'Manage warranty and insurance policies', 'assets.warranty:manage', 'Warranty Manage', 'manage'),
+                ('assets.maintenance:record', 'assets', 'Log repair and preventive maintenance history', 'assets.maintenance:record', 'Maintenance Record', 'create'),
+                ('assets.verification:manage', 'assets', 'Create and lead physical verification audits', 'assets.verification:manage', 'Verification Manage', 'manage'),
+                ('assets.verification:audit', 'assets', 'Scan tags and record physical audit observations', 'assets.verification:audit', 'Verification Audit', 'create'),
+                ('assets.depreciation:calculate', 'assets', 'Compute straight-line and WDV depreciation schedules', 'assets.depreciation:calculate', 'Depreciation Calculate', 'read'),
+                ('assets.depreciation:post', 'assets', 'Post depreciation journals to General Ledger', 'assets.depreciation:post', 'Depreciation Post', 'update'),
+                ('assets.disposal:request', 'assets', 'Initiate asset disposal or write-off request', 'assets.disposal:request', 'Disposal Request', 'create'),
+                ('assets.disposal:approve', 'assets', 'Approve asset disposal, valuation, and retirement', 'assets.disposal:approve', 'Disposal Approve', 'update'),
+                ('assets.incident:report', 'assets', 'Report lost, stolen, or damaged asset incidents', 'assets.incident:report', 'Incident Report', 'create'),
+                ('assets.reservation:manage', 'assets', 'Reserve shared equipment and check-in/out', 'assets.reservation:manage', 'Reservation Manage', 'manage'),
+                ('assets.reports:view', 'assets', 'Access asset valuation, register, and lifecycle reports', 'assets.reports:view', 'Reports Read', 'read')
+            ]
+            for p in asset_permissions:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, module, description, code, display_name, action)
+                    VALUES (?, ?, ?, ?, ?, ?);
+                """, p)
+
+            # Foreign key validation
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = [f"Table '{v[0]}' row {v[1]} references missing key in '{v[2]}'" for v in fk_violations[:5]]
+                err_msg = f"Migration 050 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "050_m45_fixed_assets_and_equipment_lifecycle", "M4.5 Fixed Asset, Equipment & Institutional Asset Lifecycle Management", commit=False)
+            applied_now.append("050_m45_fixed_assets_and_equipment_lifecycle")
+            logger.info("Migration 050_m45_fixed_assets_and_equipment_lifecycle applied successfully.")
+
+        # =========================================================================
+        # MIGRATION 051: M4.6 Preventive, Corrective & Emergency Maintenance Management
+        # =========================================================================
+        if "051_m46_maintenance_preventive_corrective_emergency" not in applied:
+            logger.info("Applying Migration 051_m46_maintenance_preventive_corrective_emergency...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. maintenance_categories
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS maintenance_categories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    code TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    description TEXT DEFAULT '',
+                    default_priority TEXT NOT NULL DEFAULT 'Medium' CHECK(default_priority IN ('Low', 'Medium', 'High', 'Critical')),
+                    sla_response_hours INTEGER NOT NULL DEFAULT 4,
+                    sla_resolution_hours INTEGER NOT NULL DEFAULT 24,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. maintenance_teams
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS maintenance_teams (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    team_code TEXT NOT NULL UNIQUE,
+                    team_name TEXT NOT NULL,
+                    specialization TEXT NOT NULL,
+                    supervisor_user_id INTEGER NULL REFERENCES users(id),
+                    campus_id INTEGER NULL REFERENCES campuses(id),
+                    hostel_id INTEGER NULL REFERENCES hostels(id),
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. maintenance_team_members
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS maintenance_team_members (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    team_id INTEGER NOT NULL REFERENCES maintenance_teams(id) ON DELETE CASCADE,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    role_in_team TEXT NOT NULL DEFAULT 'Technician',
+                    is_primary INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(team_id, user_id)
+                );
+            """)
+
+            # 4. maintenance_requests
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS maintenance_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    request_number TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    category_id INTEGER NULL REFERENCES maintenance_categories(id),
+                    category_name TEXT NOT NULL DEFAULT 'General',
+                    subcategory TEXT DEFAULT '',
+                    request_type TEXT NOT NULL DEFAULT 'Corrective' CHECK(request_type IN ('Corrective', 'Preventive', 'Emergency', 'Routine', 'Inspection')),
+                    priority TEXT NOT NULL DEFAULT 'Medium' CHECK(priority IN ('Low', 'Medium', 'High', 'Critical')),
+                    severity TEXT NOT NULL DEFAULT 'Minor_Repair' CHECK(severity IN ('Life_Safety_Risk', 'Major_Infrastructure_Failure', 'Hostel_Service_Disruption', 'Equipment_Breakdown', 'Minor_Repair', 'Routine_Maintenance')),
+                    campus_id INTEGER NULL REFERENCES campuses(id),
+                    hostel_id INTEGER NULL REFERENCES hostels(id),
+                    building_id INTEGER NULL REFERENCES buildings(id),
+                    floor_id INTEGER NULL REFERENCES floors(id),
+                    room_id INTEGER NULL REFERENCES rooms(id),
+                    bed_id INTEGER NULL REFERENCES beds(id),
+                    asset_id INTEGER NULL REFERENCES fixed_assets(id),
+                    requested_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    submission_date TEXT NOT NULL,
+                    preferred_inspection_time TEXT DEFAULT '',
+                    safety_operational_impact TEXT DEFAULT '',
+                    attachment_url TEXT DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'Submitted' CHECK(status IN ('Submitted', 'Under_Review', 'Approved', 'Rejected', 'Converted_to_Work_Order', 'In_Progress', 'On_Hold', 'Resolved', 'Closed')),
+                    assigned_team_id INTEGER NULL REFERENCES maintenance_teams(id),
+                    assigned_technician_id INTEGER NULL REFERENCES users(id),
+                    rejection_reason TEXT DEFAULT '',
+                    internal_remarks TEXT DEFAULT '',
+                    is_emergency INTEGER NOT NULL DEFAULT 0,
+                    converted_work_order_id INTEGER NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. preventive_maintenance_plans
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS preventive_maintenance_plans (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    plan_code TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    category_id INTEGER NULL REFERENCES maintenance_categories(id),
+                    asset_id INTEGER NULL REFERENCES fixed_assets(id),
+                    hostel_id INTEGER NULL REFERENCES hostels(id),
+                    building_id INTEGER NULL REFERENCES buildings(id),
+                    room_id INTEGER NULL REFERENCES rooms(id),
+                    frequency TEXT NOT NULL DEFAULT 'Monthly' CHECK(frequency IN ('Daily', 'Weekly', 'Monthly', 'Quarterly', 'Half_Yearly', 'Annually', 'Custom')),
+                    custom_interval_days INTEGER NULL DEFAULT 30,
+                    start_date TEXT NOT NULL,
+                    last_generated_date TEXT NULL,
+                    next_due_date TEXT NOT NULL,
+                    assigned_team_id INTEGER NULL REFERENCES maintenance_teams(id),
+                    assigned_user_id INTEGER NULL REFERENCES users(id),
+                    vendor_id INTEGER NULL REFERENCES suppliers(id),
+                    estimated_duration_hours REAL NOT NULL DEFAULT 2.0,
+                    estimated_cost_paise INTEGER NOT NULL DEFAULT 0,
+                    required_tools_notes TEXT DEFAULT '',
+                    instructions TEXT DEFAULT '',
+                    checklist_id INTEGER NULL,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Paused', 'Retired')),
+                    postponed_reason TEXT DEFAULT '',
+                    created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. work_orders
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS work_orders (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    work_order_number TEXT NOT NULL UNIQUE,
+                    maintenance_request_id INTEGER NULL REFERENCES maintenance_requests(id),
+                    preventive_plan_id INTEGER NULL REFERENCES preventive_maintenance_plans(id),
+                    asset_id INTEGER NULL REFERENCES fixed_assets(id),
+                    campus_id INTEGER NULL REFERENCES campuses(id),
+                    hostel_id INTEGER NULL REFERENCES hostels(id),
+                    building_id INTEGER NULL REFERENCES buildings(id),
+                    floor_id INTEGER NULL REFERENCES floors(id),
+                    room_id INTEGER NULL REFERENCES rooms(id),
+                    bed_id INTEGER NULL REFERENCES beds(id),
+                    work_type TEXT NOT NULL DEFAULT 'Corrective' CHECK(work_type IN ('Corrective', 'Preventive', 'Emergency', 'Routine', 'Inspection')),
+                    category TEXT NOT NULL DEFAULT 'General',
+                    priority TEXT NOT NULL DEFAULT 'Medium' CHECK(priority IN ('Low', 'Medium', 'High', 'Critical')),
+                    severity TEXT NOT NULL DEFAULT 'Minor_Repair' CHECK(severity IN ('Life_Safety_Risk', 'Major_Infrastructure_Failure', 'Hostel_Service_Disruption', 'Equipment_Breakdown', 'Minor_Repair', 'Routine_Maintenance')),
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    assigned_team_id INTEGER NULL REFERENCES maintenance_teams(id),
+                    assigned_technician_id INTEGER NULL REFERENCES users(id),
+                    vendor_id INTEGER NULL REFERENCES suppliers(id),
+                    vendor_po_id INTEGER NULL REFERENCES purchase_orders(id),
+                    vendor_quotation_ref TEXT DEFAULT '',
+                    vendor_service_report TEXT DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'Approved' CHECK(status IN (
+                        'Draft', 'Approved', 'Assigned', 'Accepted', 'In_Progress', 'On_Hold',
+                        'Awaiting_Parts', 'Awaiting_Vendor', 'Awaiting_Inspection', 'Completed', 'Closed', 'Cancelled'
+                    )),
+                    hold_reason TEXT DEFAULT '',
+                    cancellation_reason TEXT DEFAULT '',
+                    planned_start_date TEXT NULL,
+                    planned_completion_date TEXT NULL,
+                    actual_start_date TEXT NULL,
+                    actual_completion_date TEXT NULL,
+                    estimated_labor_cost_paise INTEGER NOT NULL DEFAULT 0,
+                    estimated_parts_cost_paise INTEGER NOT NULL DEFAULT 0,
+                    estimated_vendor_cost_paise INTEGER NOT NULL DEFAULT 0,
+                    estimated_total_cost_paise INTEGER NOT NULL DEFAULT 0,
+                    actual_labor_cost_paise INTEGER NOT NULL DEFAULT 0,
+                    actual_parts_cost_paise INTEGER NOT NULL DEFAULT 0,
+                    actual_vendor_cost_paise INTEGER NOT NULL DEFAULT 0,
+                    actual_total_cost_paise INTEGER NOT NULL DEFAULT 0,
+                    labor_hours REAL NOT NULL DEFAULT 0.0,
+                    downtime_hours REAL NOT NULL DEFAULT 0.0,
+                    safety_precautions TEXT DEFAULT '',
+                    root_cause_analysis TEXT DEFAULT '',
+                    technician_notes TEXT DEFAULT '',
+                    completion_notes TEXT DEFAULT '',
+                    completion_photo_url TEXT DEFAULT '',
+                    inspection_status TEXT NOT NULL DEFAULT 'Pending' CHECK(inspection_status IN ('Pending', 'Passed', 'Failed', 'Waived')),
+                    inspection_notes TEXT DEFAULT '',
+                    verified_by_user_id INTEGER NULL REFERENCES users(id),
+                    verified_at TIMESTAMP NULL,
+                    closed_by_user_id INTEGER NULL REFERENCES users(id),
+                    closed_at TIMESTAMP NULL,
+                    is_emergency INTEGER NOT NULL DEFAULT 0,
+                    sla_target_response_date TEXT NULL,
+                    sla_target_resolution_date TEXT NULL,
+                    is_sla_breached INTEGER NOT NULL DEFAULT 0,
+                    created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 7. maintenance_checklists
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS maintenance_checklists (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    code TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    checklist_type TEXT NOT NULL DEFAULT 'Preventive' CHECK(checklist_type IN ('Preventive', 'Corrective_Verification', 'Emergency_Repair', 'Post_Maintenance_Quality', 'Asset_Condition')),
+                    category_id INTEGER NULL REFERENCES maintenance_categories(id),
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 8. maintenance_checklist_items
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS maintenance_checklist_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    checklist_id INTEGER NOT NULL REFERENCES maintenance_checklists(id) ON DELETE CASCADE,
+                    sequence_order INTEGER NOT NULL DEFAULT 1,
+                    item_description TEXT NOT NULL,
+                    expected_condition TEXT NOT NULL DEFAULT 'Normal / Functional',
+                    is_mandatory INTEGER NOT NULL DEFAULT 1,
+                    failure_severity TEXT NOT NULL DEFAULT 'Minor' CHECK(failure_severity IN ('Minor', 'Major', 'Critical')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 9. work_order_inspection_items
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS work_order_inspection_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    work_order_id INTEGER NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
+                    checklist_item_id INTEGER NULL REFERENCES maintenance_checklist_items(id),
+                    item_description TEXT NOT NULL,
+                    actual_condition TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'Pass' CHECK(status IN ('Pass', 'Fail', 'Not_Applicable')),
+                    remarks TEXT DEFAULT '',
+                    photo_url TEXT DEFAULT '',
+                    inspected_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    inspected_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 10. work_order_parts
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS work_order_parts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    work_order_id INTEGER NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
+                    inventory_item_id INTEGER NOT NULL REFERENCES inventory_items(id),
+                    quantity_planned REAL NOT NULL DEFAULT 1.0,
+                    quantity_issued REAL NOT NULL DEFAULT 0.0,
+                    quantity_consumed REAL NOT NULL DEFAULT 0.0,
+                    quantity_returned REAL NOT NULL DEFAULT 0.0,
+                    unit_cost_paise INTEGER NOT NULL DEFAULT 0,
+                    total_cost_paise INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'Reserved' CHECK(status IN ('Reserved', 'Issued', 'Consumed', 'Returned')),
+                    issued_by_user_id INTEGER NULL REFERENCES users(id),
+                    issued_at TIMESTAMP NULL,
+                    consumed_at TIMESTAMP NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. maintenance_sla_policies
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS maintenance_sla_policies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    policy_name TEXT NOT NULL UNIQUE,
+                    priority TEXT NOT NULL CHECK(priority IN ('Low', 'Medium', 'High', 'Critical')),
+                    severity TEXT NOT NULL CHECK(severity IN ('Life_Safety_Risk', 'Major_Infrastructure_Failure', 'Hostel_Service_Disruption', 'Equipment_Breakdown', 'Minor_Repair', 'Routine_Maintenance')),
+                    target_response_hours INTEGER NOT NULL DEFAULT 4,
+                    target_resolution_hours INTEGER NOT NULL DEFAULT 24,
+                    escalation_threshold_hours INTEGER NOT NULL DEFAULT 18,
+                    business_hours_only INTEGER NOT NULL DEFAULT 0,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 12. maintenance_escalation_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS maintenance_escalation_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    work_order_id INTEGER NULL REFERENCES work_orders(id) ON DELETE CASCADE,
+                    maintenance_request_id INTEGER NULL REFERENCES maintenance_requests(id) ON DELETE CASCADE,
+                    escalation_level TEXT NOT NULL CHECK(escalation_level IN ('Level_1_Supervisor', 'Level_2_Warden', 'Level_3_Estate_Manager', 'Level_4_Executive')),
+                    escalated_from_user_id INTEGER NULL REFERENCES users(id),
+                    escalated_to_user_id INTEGER NOT NULL REFERENCES users(id),
+                    escalation_reason TEXT NOT NULL,
+                    trigger_type TEXT NOT NULL DEFAULT 'Manual' CHECK(trigger_type IN ('Manual', 'SLA_Breach', 'Emergency')),
+                    action_taken TEXT DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 13. maintenance_audit_logs
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS maintenance_audit_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    entity_type TEXT NOT NULL CHECK(entity_type IN ('Request', 'Work_Order', 'Plan', 'Inspection', 'Part', 'SLA', 'Emergency')),
+                    entity_id INTEGER NOT NULL,
+                    action TEXT NOT NULL,
+                    previous_state TEXT DEFAULT '',
+                    new_state TEXT DEFAULT '',
+                    performed_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    remarks TEXT DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # Indexes
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_maint_req_status ON maintenance_requests(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_maint_req_priority ON maintenance_requests(priority);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_maint_req_hostel ON maintenance_requests(hostel_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_maint_req_asset ON maintenance_requests(asset_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_maint_pmp_due ON preventive_maintenance_plans(next_due_date, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_maint_wo_status ON work_orders(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_maint_wo_tech ON work_orders(assigned_technician_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_maint_wo_asset ON work_orders(asset_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_maint_wo_hostel ON work_orders(hostel_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_maint_audit_entity ON maintenance_audit_logs(entity_type, entity_id);")
+
+            # Seed Default Maintenance Categories
+            categories = [
+                ('CAT-ELEC', 'Electrical & Wiring', 'Lighting, switches, circuit breakers, backup generators', 'High', 2, 8),
+                ('CAT-PLUMB', 'Plumbing & Sanitation', 'Water pipes, taps, drainage, overhead tanks, water heaters', 'High', 2, 12),
+                ('CAT-HVAC', 'HVAC & Ventilation', 'Air conditioners, exhaust systems, desert coolers', 'Medium', 4, 24),
+                ('CAT-CARP', 'Carpentry & Joinery', 'Doors, window frames, study tables, beds, locks', 'Medium', 6, 48),
+                ('CAT-CIVIL', 'Civil & Masonry', 'Floor tiles, plaster, dampness, wall cracks, painting', 'Low', 12, 72),
+                ('CAT-APPL', 'Appliances & Machinery', 'Water coolers, washing machines, kitchen mixers, refrigerators', 'Medium', 4, 24),
+                ('CAT-FIRE', 'Fire Safety & Alarms', 'Extinguishers, smoke detectors, fire hydrants, hose reels', 'Critical', 1, 4),
+                ('CAT-IT', 'IT & Telecom Cabling', 'Wi-Fi APs, LAN switches, CCTV cameras, biometric turnstiles', 'Medium', 4, 24),
+                ('CAT-GEN', 'General Maintenance', 'Miscellaneous repairs, minor fixtures, cleaning repairs', 'Low', 8, 48)
+            ]
+            for cat in categories:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO maintenance_categories (
+                        code, name, description, default_priority, sla_response_hours, sla_resolution_hours, is_active
+                    ) VALUES (?, ?, ?, ?, ?, ?, 1);
+                """, cat)
+
+            # Seed SLA Policies
+            sla_policies = [
+                ('Life Safety Emergency SLA', 'Critical', 'Life_Safety_Risk', 1, 4, 2, 0),
+                ('Major Infrastructure Failure SLA', 'High', 'Major_Infrastructure_Failure', 2, 12, 6, 0),
+                ('Hostel Service Disruption SLA', 'High', 'Hostel_Service_Disruption', 2, 12, 6, 0),
+                ('Equipment Breakdown SLA', 'Medium', 'Equipment_Breakdown', 4, 24, 16, 0),
+                ('Minor Repair SLA', 'Low', 'Minor_Repair', 8, 48, 36, 1),
+                ('Routine Maintenance SLA', 'Low', 'Routine_Maintenance', 24, 72, 48, 1)
+            ]
+            for sp in sla_policies:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO maintenance_sla_policies (
+                        policy_name, priority, severity, target_response_hours, target_resolution_hours,
+                        escalation_threshold_hours, business_hours_only, is_active
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 1);
+                """, sp)
+
+            # Seed Default Checklists
+            cursor.execute("""
+                INSERT OR IGNORE INTO maintenance_checklists (code, title, checklist_type, category_id, is_active)
+                VALUES ('CHK-ELEC-PREV', 'Quarterly Electrical Safety & Distribution Checklist', 'Preventive', 1, 1);
+            """)
+            elec_chk_row = cursor.execute("SELECT id FROM maintenance_checklists WHERE code = 'CHK-ELEC-PREV'").fetchone()
+            if elec_chk_row:
+                elec_chk_id = elec_chk_row[0]
+                elec_items = [
+                    (elec_chk_id, 1, 'Check main MCB/ELCB tripping mechanism', 'ELCB trips within 30ms on test', 1, 'Critical'),
+                    (elec_chk_id, 2, 'Inspect cable terminals and loose connections in DB', 'Tightened and free of burn marks', 1, 'Major'),
+                    (elec_chk_id, 3, 'Measure earth resistance / grounding pit voltage', 'Resistance < 5 Ohms', 1, 'Critical'),
+                    (elec_chk_id, 4, 'Test corridor and exit emergency lighting units', 'All units turn on and hold charge > 60 mins', 1, 'Major'),
+                    (elec_chk_id, 5, 'Inspect wall sockets and earth pin continuity', 'No cracked covers, 230V +/- 10% measured', 0, 'Minor')
+                ]
+                for item in elec_items:
+                    cursor.execute("""
+                        INSERT OR IGNORE INTO maintenance_checklist_items (
+                            checklist_id, sequence_order, item_description, expected_condition, is_mandatory, failure_severity
+                        ) VALUES (?, ?, ?, ?, ?, ?);
+                    """, item)
+
+            # Seed Granular Permissions
+            permissions = [
+                ('maintenance.request:submit', 'maintenance', 'Submit new maintenance or fault requests', 'maintenance.request:submit', 'Maintenance Request Submit', 'create'),
+                ('maintenance.request:read', 'maintenance', 'View maintenance requests and history', 'maintenance.request:read', 'Maintenance Request Read', 'read'),
+                ('maintenance.request:triage', 'maintenance', 'Triage, prioritize, and review maintenance requests', 'maintenance.request:triage', 'Maintenance Request Triage', 'update'),
+                ('maintenance.request:approve', 'maintenance', 'Approve/reject requests and convert to work orders', 'maintenance.request:approve', 'Maintenance Request Approve', 'update'),
+                ('maintenance.work_order:create', 'maintenance', 'Generate maintenance work orders directly or from plans', 'maintenance.work_order:create', 'Work Order Create', 'create'),
+                ('maintenance.work_order:assign', 'maintenance', 'Assign work orders to internal technicians or vendors', 'maintenance.work_order:assign', 'Work Order Assign', 'update'),
+                ('maintenance.work_order:update', 'maintenance', 'Update work order status, progress, and technician logs', 'maintenance.work_order:update', 'Work Order Update', 'update'),
+                ('maintenance.work_order:close', 'maintenance', 'Verify inspections and formally close work orders', 'maintenance.work_order:close', 'Work Order Close', 'manage'),
+                ('maintenance.preventive:manage', 'maintenance', 'Create and maintain preventive maintenance plans', 'maintenance.preventive:manage', 'Preventive Plan Manage', 'manage'),
+                ('maintenance.emergency:manage', 'maintenance', 'Handle emergency maintenance incidents and escalations', 'maintenance.emergency:manage', 'Emergency Maintenance Manage', 'manage'),
+                ('maintenance.parts:issue', 'maintenance', 'Issue and consume spare parts from inventory', 'maintenance.parts:issue', 'Parts Issue & Consume', 'update'),
+                ('maintenance.inspection:conduct', 'maintenance', 'Conduct maintenance checklists and quality inspections', 'maintenance.inspection:conduct', 'Inspection Conduct', 'create'),
+                ('maintenance.sla:manage', 'maintenance', 'Configure maintenance SLA targets and escalation rules', 'maintenance.sla:manage', 'SLA Policy Manage', 'manage'),
+                ('maintenance.reports:read', 'maintenance', 'Access maintenance downtime, cost, and KPI reports', 'maintenance.reports:read', 'Maintenance Reports Read', 'read')
+            ]
+            for p in permissions:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, module, description, code, display_name, action)
+                    VALUES (?, ?, ?, ?, ?, ?);
+                """, p)
+
+            # Seed Role-Permission Bindings
+            role_perms = [
+                ('super_admin', 'maintenance.request:submit'), ('super_admin', 'maintenance.request:read'),
+                ('super_admin', 'maintenance.request:triage'), ('super_admin', 'maintenance.request:approve'),
+                ('super_admin', 'maintenance.work_order:create'), ('super_admin', 'maintenance.work_order:assign'),
+                ('super_admin', 'maintenance.work_order:update'), ('super_admin', 'maintenance.work_order:close'),
+                ('super_admin', 'maintenance.preventive:manage'), ('super_admin', 'maintenance.emergency:manage'),
+                ('super_admin', 'maintenance.parts:issue'), ('super_admin', 'maintenance.inspection:conduct'),
+                ('super_admin', 'maintenance.sla:manage'), ('super_admin', 'maintenance.reports:read'),
+                
+                ('hostel_admin', 'maintenance.request:submit'), ('hostel_admin', 'maintenance.request:read'),
+                ('hostel_admin', 'maintenance.request:triage'), ('hostel_admin', 'maintenance.request:approve'),
+                ('hostel_admin', 'maintenance.work_order:create'), ('hostel_admin', 'maintenance.work_order:assign'),
+                ('hostel_admin', 'maintenance.work_order:update'), ('hostel_admin', 'maintenance.work_order:close'),
+                ('hostel_admin', 'maintenance.preventive:manage'), ('hostel_admin', 'maintenance.emergency:manage'),
+                ('hostel_admin', 'maintenance.parts:issue'), ('hostel_admin', 'maintenance.inspection:conduct'),
+                ('hostel_admin', 'maintenance.reports:read'),
+
+                ('warden', 'maintenance.request:submit'), ('warden', 'maintenance.request:read'),
+                ('warden', 'maintenance.request:triage'), ('warden', 'maintenance.request:approve'),
+                ('warden', 'maintenance.work_order:create'), ('warden', 'maintenance.work_order:assign'),
+                ('warden', 'maintenance.work_order:update'), ('warden', 'maintenance.work_order:close'),
+                ('warden', 'maintenance.preventive:manage'), ('warden', 'maintenance.emergency:manage'),
+                ('warden', 'maintenance.inspection:conduct'), ('warden', 'maintenance.reports:read'),
+
+                ('maintenance_staff', 'maintenance.request:read'),
+                ('maintenance_staff', 'maintenance.work_order:update'),
+                ('maintenance_staff', 'maintenance.parts:issue'),
+                ('maintenance_staff', 'maintenance.inspection:conduct'),
+
+                ('student', 'maintenance.request:submit'),
+                ('student', 'maintenance.request:read')
+            ]
+            for role_name, perm_name in role_perms:
+                role_row = cursor.execute("SELECT id FROM roles WHERE name = ?", (role_name,)).fetchone()
+                perm_row = cursor.execute("SELECT id FROM permissions WHERE name = ?", (perm_name,)).fetchone()
+                if role_row and perm_row:
+                    cursor.execute("""
+                        INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
+                        VALUES (?, ?);
+                    """, (role_row[0], perm_row[0]))
+
+            # Foreign key validation
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = [f"Table '{v[0]}' row {v[1]} references missing key in '{v[2]}'" for v in fk_violations[:5]]
+                err_msg = f"Migration 051 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "051_m46_maintenance_preventive_corrective_emergency", "M4.6 Preventive, Corrective & Emergency Maintenance Management", commit=False)
+            applied_now.append("051_m46_maintenance_preventive_corrective_emergency")
+            logger.info("Migration 051_m46_maintenance_preventive_corrective_emergency applied successfully.")
+
+        # =====================================================================
+        # Migration 052: M4.7 Housekeeping, Cleaning & Hygiene Management
+        # =====================================================================
+        if "052_m47_housekeeping_cleaning_hygiene" not in applied:
+            logger.info("Applying Migration 052: M4.7 Housekeeping, Cleaning & Hygiene Management...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. Housekeeping Locations
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS housekeeping_locations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                location_code TEXT NOT NULL UNIQUE,
+                location_name TEXT NOT NULL,
+                location_type TEXT NOT NULL CHECK(location_type IN ('Student_Accommodation', 'Washroom', 'Kitchen', 'Dining_Hall', 'Corridor', 'Staircase', 'Common_Room', 'Office', 'Outdoor_Area', 'Special_Facility')),
+                cleaning_category TEXT NOT NULL CHECK(cleaning_category IN ('Standard', 'Sanitary', 'Food_Contact', 'High_Traffic', 'Biohazard', 'Outdoor')),
+                cleaning_frequency TEXT NOT NULL DEFAULT 'Daily' CHECK(cleaning_frequency IN ('Daily', 'Twice_Daily', 'Weekly', 'Bi_Weekly', 'Monthly', 'On_Demand')),
+                institution_id INTEGER REFERENCES institutions(id) ON DELETE SET NULL,
+                campus_id INTEGER REFERENCES campuses(id) ON DELETE SET NULL,
+                hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                building_id INTEGER REFERENCES buildings(id) ON DELETE SET NULL,
+                floor_id INTEGER REFERENCES floors(id) ON DELETE SET NULL,
+                room_id INTEGER REFERENCES rooms(id) ON DELETE SET NULL,
+                parent_location_id INTEGER REFERENCES housekeeping_locations(id) ON DELETE SET NULL,
+                assigned_team_id INTEGER,
+                current_cleanliness_status TEXT NOT NULL DEFAULT 'Clean' CHECK(current_cleanliness_status IN ('Clean', 'Needs_Cleaning', 'In_Progress', 'Inspected_Clean', 'Requires_Rework')),
+                inspection_required INTEGER NOT NULL DEFAULT 1 CHECK(inspection_required IN (0, 1)),
+                special_instructions TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 2. Housekeeping Teams
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS housekeeping_teams (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                team_code TEXT NOT NULL UNIQUE,
+                team_name TEXT NOT NULL,
+                hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                supervisor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                shift TEXT NOT NULL DEFAULT 'Morning' CHECK(shift IN ('Morning', 'Afternoon', 'Evening', 'Night', 'Rotational')),
+                status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Inactive', 'On_Leave')),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 3. Housekeeping Team Members
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS housekeeping_team_members (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                team_id INTEGER NOT NULL REFERENCES housekeeping_teams(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                role_in_team TEXT NOT NULL DEFAULT 'Cleaner' CHECK(role_in_team IN ('Cleaner', 'Lead_Cleaner', 'Sanitation_Specialist', 'Supervisor_Assistant')),
+                is_primary INTEGER NOT NULL DEFAULT 1 CHECK(is_primary IN (0, 1)),
+                status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Inactive', 'Transferred')),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(team_id, user_id)
+            );
+            ''')
+
+            # 4. Cleaning Checklists
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS cleaning_checklists (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                checklist_code TEXT NOT NULL UNIQUE,
+                title TEXT NOT NULL,
+                location_type TEXT NOT NULL CHECK(location_type IN ('Student_Accommodation', 'Washroom', 'Kitchen', 'Dining_Hall', 'Corridor', 'Staircase', 'Common_Room', 'Office', 'Outdoor_Area', 'Special_Facility', 'General')),
+                cleaning_category TEXT NOT NULL DEFAULT 'Standard',
+                description TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 5. Cleaning Checklist Items
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS cleaning_checklist_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                checklist_id INTEGER NOT NULL REFERENCES cleaning_checklists(id) ON DELETE CASCADE,
+                item_order INTEGER NOT NULL DEFAULT 1,
+                checkpoint_name TEXT NOT NULL,
+                checkpoint_description TEXT,
+                item_type TEXT NOT NULL DEFAULT 'Check' CHECK(item_type IN ('Check', 'Visual', 'Measurement', 'Rating')),
+                expected_value TEXT,
+                is_critical INTEGER NOT NULL DEFAULT 0 CHECK(is_critical IN (0, 1)),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 6. Cleaning Schedules
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS cleaning_schedules (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                schedule_code TEXT NOT NULL UNIQUE,
+                title TEXT NOT NULL,
+                location_id INTEGER REFERENCES housekeeping_locations(id) ON DELETE SET NULL,
+                cleaning_category TEXT NOT NULL DEFAULT 'Standard',
+                task_type TEXT NOT NULL DEFAULT 'Routine' CHECK(task_type IN ('Routine', 'Deep_Cleaning', 'Sanitation', 'Complaint_Response', 'Event_Based', 'Special')),
+                frequency TEXT NOT NULL DEFAULT 'Daily' CHECK(frequency IN ('Daily', 'Twice_Daily', 'Weekly', 'Bi_Weekly', 'Monthly', 'Quarterly', 'Custom')),
+                shift TEXT NOT NULL DEFAULT 'Morning' CHECK(shift IN ('Morning', 'Afternoon', 'Evening', 'Night', 'Full_Day')),
+                start_time TEXT NOT NULL DEFAULT '08:00',
+                duration_minutes INTEGER NOT NULL DEFAULT 60,
+                required_staff_count INTEGER NOT NULL DEFAULT 1,
+                assigned_team_id INTEGER REFERENCES housekeeping_teams(id) ON DELETE SET NULL,
+                assigned_staff_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                checklist_id INTEGER REFERENCES cleaning_checklists(id) ON DELETE SET NULL,
+                priority TEXT NOT NULL DEFAULT 'Medium' CHECK(priority IN ('Critical', 'High', 'Medium', 'Low')),
+                inspection_frequency TEXT NOT NULL DEFAULT 'Daily_Random' CHECK(inspection_frequency IN ('Every_Task', 'Daily_Random', 'Weekly_Audit', 'Monthly', 'On_Demand')),
+                start_date TEXT NOT NULL,
+                end_date TEXT,
+                next_run_date TEXT NOT NULL,
+                last_run_date TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 7. Hygiene Complaints
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS hygiene_complaints (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                complaint_code TEXT NOT NULL UNIQUE,
+                reporter_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                location_id INTEGER REFERENCES housekeeping_locations(id) ON DELETE SET NULL,
+                hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                room_id INTEGER REFERENCES rooms(id) ON DELETE SET NULL,
+                category TEXT NOT NULL CHECK(category IN ('Dirty_Washroom', 'Unclean_Room', 'Overflowing_Bin', 'Unclean_Dining', 'Bad_Odor', 'Pest_Observation', 'Spillage_Contamination', 'Missed_Cleaning', 'Other')),
+                description TEXT NOT NULL,
+                priority TEXT NOT NULL DEFAULT 'Medium' CHECK(priority IN ('Critical', 'High', 'Medium', 'Low')),
+                evidence_url TEXT,
+                assigned_supervisor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                status TEXT NOT NULL DEFAULT 'Open' CHECK(status IN ('Open', 'Assigned', 'In_Progress', 'Resolved', 'Closed', 'Rejected')),
+                cleaning_task_id INTEGER,
+                resolution_notes TEXT,
+                escalation_level INTEGER NOT NULL DEFAULT 0 CHECK(escalation_level IN (0, 1, 2)),
+                sla_deadline TEXT,
+                reported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                resolved_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 8. Cleaning Tasks
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS cleaning_tasks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_code TEXT NOT NULL UNIQUE,
+                title TEXT NOT NULL,
+                description TEXT,
+                location_id INTEGER NOT NULL REFERENCES housekeeping_locations(id) ON DELETE RESTRICT,
+                cleaning_category TEXT NOT NULL DEFAULT 'Standard',
+                task_type TEXT NOT NULL DEFAULT 'Routine' CHECK(task_type IN ('Routine', 'Deep_Cleaning', 'Sanitation', 'Complaint_Response', 'Event_Based', 'Special')),
+                priority TEXT NOT NULL DEFAULT 'Medium' CHECK(priority IN ('Critical', 'High', 'Medium', 'Low')),
+                schedule_id INTEGER REFERENCES cleaning_schedules(id) ON DELETE SET NULL,
+                complaint_id INTEGER REFERENCES hygiene_complaints(id) ON DELETE SET NULL,
+                scheduled_date TEXT NOT NULL,
+                shift TEXT NOT NULL DEFAULT 'Morning' CHECK(shift IN ('Morning', 'Afternoon', 'Evening', 'Night', 'Full_Day')),
+                scheduled_start_time TEXT,
+                expected_duration_minutes INTEGER NOT NULL DEFAULT 60,
+                assigned_team_id INTEGER REFERENCES housekeeping_teams(id) ON DELETE SET NULL,
+                assigned_staff_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                checklist_id INTEGER REFERENCES cleaning_checklists(id) ON DELETE SET NULL,
+                status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(status IN ('Scheduled', 'Assigned', 'Accepted', 'In_Progress', 'Completed', 'Awaiting_Inspection', 'Rework_Required', 'Verified', 'Cancelled')),
+                actual_start_at TEXT,
+                completed_at TEXT,
+                verified_at TEXT,
+                staff_remarks TEXT,
+                supervisor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                supervisor_remarks TEXT,
+                evidence_url TEXT,
+                sla_deadline TEXT,
+                is_overdue INTEGER NOT NULL DEFAULT 0 CHECK(is_overdue IN (0, 1)),
+                rework_count INTEGER NOT NULL DEFAULT 0,
+                created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 9. Cleaning Task Checklist Items
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS cleaning_task_checklist_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id INTEGER NOT NULL REFERENCES cleaning_tasks(id) ON DELETE CASCADE,
+                checklist_item_id INTEGER NOT NULL REFERENCES cleaning_checklist_items(id) ON DELETE CASCADE,
+                status TEXT NOT NULL DEFAULT 'Pass' CHECK(status IN ('Pass', 'Fail', 'Not_Applicable')),
+                measured_value TEXT,
+                remarks TEXT,
+                evidence_url TEXT,
+                checked_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                checked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(task_id, checklist_item_id)
+            );
+            ''')
+
+            # 10. Housekeeping Inspections
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS housekeeping_inspections (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                inspection_code TEXT NOT NULL UNIQUE,
+                task_id INTEGER REFERENCES cleaning_tasks(id) ON DELETE SET NULL,
+                location_id INTEGER NOT NULL REFERENCES housekeeping_locations(id) ON DELETE RESTRICT,
+                inspector_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                inspection_date TEXT NOT NULL,
+                inspection_type TEXT NOT NULL DEFAULT 'Task_Verification' CHECK(inspection_type IN ('Task_Verification', 'Random_Audit', 'Scheduled_Quality_Check', 'Complaint_Verification', 'Deep_Clean_Signoff')),
+                cleanliness_score REAL NOT NULL CHECK(cleanliness_score >= 0.0 AND cleanliness_score <= 100.0),
+                result TEXT NOT NULL CHECK(result IN ('Pass', 'Fail', 'Rework_Required', 'Conditional_Pass')),
+                defects_identified TEXT,
+                corrective_instructions TEXT,
+                rework_deadline TEXT,
+                rework_task_id INTEGER REFERENCES cleaning_tasks(id) ON DELETE SET NULL,
+                is_verified INTEGER NOT NULL DEFAULT 1 CHECK(is_verified IN (0, 1)),
+                evidence_url TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 11. Deep Cleaning Plans
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS deep_cleaning_plans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                plan_code TEXT NOT NULL UNIQUE,
+                title TEXT NOT NULL,
+                location_id INTEGER NOT NULL REFERENCES housekeeping_locations(id) ON DELETE RESTRICT,
+                frequency TEXT NOT NULL DEFAULT 'Monthly' CHECK(frequency IN ('Monthly', 'Quarterly', 'Half_Yearly', 'Annual', 'Special')),
+                target_date TEXT NOT NULL,
+                required_materials TEXT,
+                required_equipment TEXT,
+                assigned_team_id INTEGER REFERENCES housekeeping_teams(id) ON DELETE SET NULL,
+                supervisor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                task_id INTEGER REFERENCES cleaning_tasks(id) ON DELETE SET NULL,
+                inspection_id INTEGER REFERENCES housekeeping_inspections(id) ON DELETE SET NULL,
+                status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(status IN ('Draft', 'Scheduled', 'In_Progress', 'Completed', 'Inspected', 'Overdue', 'Cancelled')),
+                completion_evidence TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 12. Cleaning Task Materials
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS cleaning_task_materials (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id INTEGER NOT NULL REFERENCES cleaning_tasks(id) ON DELETE CASCADE,
+                inventory_item_id INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+                quantity_requested REAL NOT NULL DEFAULT 1.0,
+                quantity_issued REAL NOT NULL DEFAULT 0.0,
+                quantity_used REAL NOT NULL DEFAULT 0.0,
+                quantity_returned REAL NOT NULL DEFAULT 0.0,
+                unit_cost_paise INTEGER NOT NULL DEFAULT 0,
+                total_cost_paise INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'Requested' CHECK(status IN ('Requested', 'Issued', 'Consumed', 'Returned')),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 13. Cleaning Equipment Assignments
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS cleaning_equipment_assignments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                assignment_code TEXT NOT NULL UNIQUE,
+                asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE RESTRICT,
+                task_id INTEGER REFERENCES cleaning_tasks(id) ON DELETE SET NULL,
+                assigned_team_id INTEGER REFERENCES housekeeping_teams(id) ON DELETE SET NULL,
+                assigned_staff_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                checkout_time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                checkin_time TEXT,
+                condition_at_checkout TEXT NOT NULL DEFAULT 'Good',
+                condition_at_checkin TEXT,
+                status TEXT NOT NULL DEFAULT 'Assigned' CHECK(status IN ('Assigned', 'Returned', 'Fault_Reported')),
+                maintenance_work_order_id INTEGER REFERENCES work_orders(id) ON DELETE SET NULL,
+                notes TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 14. Pest Control Records
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS pest_control_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                record_code TEXT NOT NULL UNIQUE,
+                location_id INTEGER NOT NULL REFERENCES housekeeping_locations(id) ON DELETE RESTRICT,
+                observation_date TEXT NOT NULL,
+                pest_type TEXT NOT NULL CHECK(pest_type IN ('Cockroaches', 'Rodents', 'Bedbugs', 'Termites', 'Mosquitoes', 'Ants', 'Flies', 'Other')),
+                severity TEXT NOT NULL DEFAULT 'Medium' CHECK(severity IN ('Low', 'Medium', 'High', 'Severe')),
+                description TEXT NOT NULL,
+                evidence_url TEXT,
+                priority TEXT NOT NULL DEFAULT 'Medium' CHECK(priority IN ('Critical', 'High', 'Medium', 'Low')),
+                supervisor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                vendor_id INTEGER REFERENCES suppliers(id) ON DELETE SET NULL,
+                purchase_order_id INTEGER REFERENCES purchase_orders(id) ON DELETE SET NULL,
+                treatment_date TEXT,
+                treatment_details TEXT,
+                follow_up_inspection_date TEXT,
+                status TEXT NOT NULL DEFAULT 'Observed' CHECK(status IN ('Observed', 'Scheduled', 'Treated', 'Inspected_Cleared', 'Recurrence_Reported', 'Closed')),
+                cost_paise INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 15. Housekeeping SLA Policies
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS housekeeping_sla_policies (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                priority TEXT NOT NULL UNIQUE CHECK(priority IN ('Critical', 'High', 'Medium', 'Low')),
+                category TEXT NOT NULL DEFAULT 'General',
+                response_target_hours REAL NOT NULL,
+                resolution_target_hours REAL NOT NULL,
+                inspection_target_hours REAL NOT NULL,
+                escalation_level_1_hours REAL NOT NULL,
+                escalation_level_2_hours REAL NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 16. Housekeeping Escalation History
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS housekeeping_escalation_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                entity_type TEXT NOT NULL CHECK(entity_type IN ('Complaint', 'Task', 'Deep_Clean', 'Pest_Control')),
+                entity_id INTEGER NOT NULL,
+                from_level INTEGER NOT NULL,
+                to_level INTEGER NOT NULL,
+                reason TEXT NOT NULL,
+                escalated_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                escalated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 17. Housekeeping Audit Logs
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS housekeeping_audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL,
+                entity_type TEXT NOT NULL,
+                entity_id INTEGER NOT NULL,
+                action TEXT NOT NULL,
+                performed_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                old_values TEXT,
+                new_values TEXT,
+                justification TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # Indexes for performance
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hk_loc_type ON housekeeping_locations(location_type);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hk_loc_hostel ON housekeeping_locations(hostel_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hk_tasks_loc ON cleaning_tasks(location_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hk_tasks_status ON cleaning_tasks(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hk_tasks_date ON cleaning_tasks(scheduled_date);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hk_tasks_staff ON cleaning_tasks(assigned_staff_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hk_sched_next ON cleaning_schedules(next_run_date);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hk_comp_status ON hygiene_complaints(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hk_insp_task ON housekeeping_inspections(task_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hk_mat_task ON cleaning_task_materials(task_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hk_eq_asset ON cleaning_equipment_assignments(asset_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_hk_pc_loc ON pest_control_records(location_id);")
+
+            # Seed default checklists
+            cursor.execute('''
+            INSERT OR IGNORE INTO cleaning_checklists (id, checklist_code, title, location_type, cleaning_category, description)
+            VALUES 
+                (1, 'CHK-ROOM', 'Standard Student Room Cleaning Checklist', 'Student_Accommodation', 'Standard', 'Routine inspection checklist for student living quarters'),
+                (2, 'CHK-WASH', 'Sanitary Washroom Disinfection Checklist', 'Washroom', 'Sanitary', 'High-grade hygiene and disinfection checklist for hostel restrooms'),
+                (3, 'CHK-DINE', 'Dining Hall & Mess Cleaning Checklist', 'Dining_Hall', 'Food_Contact', 'Food safety, sanitization and floor maintenance for mess hall'),
+                (4, 'CHK-KITCH', 'Commercial Kitchen Sanitation Checklist', 'Kitchen', 'Food_Contact', 'Degreasing, food prep counter disinfection, waste management'),
+                (5, 'CHK-CORR', 'Corridor & Common Area Cleaning Checklist', 'Corridor', 'High_Traffic', 'Staircases, hallways, dustbins, and touchpoint disinfection');
+            ''')
+
+            # Seed checklist items
+            checklist_items = [
+                (1, 1, 'Floor Swept & Wet Mopped', 'Floor thoroughly swept and damp mopped with neutral cleaner', 'Check', 'Clean', 1),
+                (1, 2, 'Dust Removed from Surfaces', 'Study table, wardrobe top, and windowsills dusted', 'Visual', 'Dust Free', 0),
+                (1, 3, 'Waste Bin Emptied & Relined', 'Trash can emptied and fitted with fresh bin liner', 'Check', 'Emptied', 1),
+                (1, 4, 'Door Handles & Switches Disinfected', 'High touch point sanitation with disinfectant wipe', 'Check', 'Disinfected', 0),
+                (1, 5, 'Room Condition & Cobwebs Checked', 'Ceiling corners checked for cobwebs, fixture check', 'Visual', 'Clear', 0),
+                (2, 1, 'Toilet Bowls & Urinals Scrubbed', 'Acid/detergent descaling and disinfection of commodes', 'Check', 'Descaled & Sanitized', 1),
+                (2, 2, 'Washbasins & Taps Polished', 'Soap scum removal and tap spout disinfection', 'Check', 'Clean', 0),
+                (2, 3, 'Restroom Floor Disinfected & Dried', 'Floor mopped with 5% pine disinfectant, no standing water', 'Check', 'Dry & Sanitized', 1),
+                (2, 4, 'Drainage Traps Clear & Deodorized', 'Floor drain trap cleared of hair/debris, deodorizer applied', 'Check', 'Free Flowing', 1),
+                (2, 5, 'Soap & Paper Hygiene Supplies Stocked', 'Hand wash liquid, tissue dispensers refilled', 'Visual', 'Stocked', 0),
+                (3, 1, 'Dining Tables Sanitized', 'Food contact sanitizer applied across all dining surfaces', 'Check', 'Sanitized', 1),
+                (3, 2, 'Chairs & Benches Cleaned', 'Food spills and crumbs wiped from seats and frames', 'Visual', 'Clean', 0),
+                (3, 3, 'Dining Hall Floor Scrubbed', 'Grease removal and machine/mop floor scrubbing', 'Check', 'Grease Free', 1),
+                (3, 4, 'Food Waste Bins Cleared', 'Organic waste bins sealed, washed, and relocated', 'Check', 'Cleared', 1),
+                (4, 1, 'Preparation Counter Disinfection', 'Food-safe quaternary ammonium sanitizer wipe-down', 'Check', 'Sanitized', 1),
+                (4, 2, 'Kitchen Floor Degreasing', 'Heavy-duty alkaline floor degreaser applied and rinsed', 'Check', 'Non-Slip', 1),
+                (4, 3, 'Grease Trap & Exhaust Hood Clean', 'Visible grease deposits removed from hood filters', 'Visual', 'Clean', 1),
+                (4, 4, 'Kitchen Waste Disposed', 'All day waste evacuated to outdoor waste collection bins', 'Check', 'Evacuated', 1),
+                (5, 1, 'Corridors Swept & Mopped', 'High-traffic passage cleaning with fragrance floor cleaner', 'Check', 'Clean', 1),
+                (5, 2, 'Staircase Railings Disinfected', 'Handrails wiped with disinfectant', 'Check', 'Disinfected', 0),
+                (5, 3, 'Hallway Dustbins Cleared', 'Common area waste receptacles emptied', 'Check', 'Emptied', 1)
+            ]
+            for chk_id, item_order, name, desc, itype, exp, crit in checklist_items:
+                cursor.execute('''
+                    INSERT OR IGNORE INTO cleaning_checklist_items (checklist_id, item_order, checkpoint_name, checkpoint_description, item_type, expected_value, is_critical)
+                    VALUES (?, ?, ?, ?, ?, ?, ?);
+                ''', (chk_id, item_order, name, desc, itype, exp, crit))
+
+            # Seed SLA policies
+            sla_data = [
+                ('Critical', 'Hygiene_Emergency', 1.0, 4.0, 2.0, 2.0, 4.0),
+                ('High', 'Sanitary_Spillage', 2.0, 12.0, 4.0, 6.0, 12.0),
+                ('Medium', 'Standard_Routine', 4.0, 24.0, 8.0, 12.0, 24.0),
+                ('Low', 'Cosmetic_DeepClean', 8.0, 48.0, 24.0, 24.0, 48.0)
+            ]
+            for prio, cat, resp, reso, insp, esc1, esc2 in sla_data:
+                cursor.execute('''
+                    INSERT OR IGNORE INTO housekeeping_sla_policies (priority, category, response_target_hours, resolution_target_hours, inspection_target_hours, escalation_level_1_hours, escalation_level_2_hours, is_active)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 1);
+                ''', (prio, cat, resp, reso, insp, esc1, esc2))
+
+            # Seed default teams
+            cursor.execute('''
+            INSERT OR IGNORE INTO housekeeping_teams (id, team_code, team_name, hostel_id, supervisor_id, shift, status)
+            VALUES 
+                (1, 'HK-TEAM-A', 'Morning Sanitation Squad A', 1, 100641, 'Morning', 'Active'),
+                (2, 'HK-TEAM-B', 'Evening Restroom & Mess Team', 1, 100641, 'Evening', 'Active'),
+                (3, 'HK-TEAM-DEEP', 'Specialized Deep Cleaning Unit', 1, 100818, 'Rotational', 'Active');
+            ''')
+
+            # Seed team members
+            cursor.execute('''
+            INSERT OR IGNORE INTO housekeeping_team_members (team_id, user_id, role_in_team, is_primary, status)
+            VALUES 
+                (1, 100641, 'Lead_Cleaner', 1, 'Active'),
+                (2, 100818, 'Sanitation_Specialist', 1, 'Active'),
+                (3, 100818, 'Lead_Cleaner', 1, 'Active');
+            ''')
+
+            # Seed default locations
+            loc_data = [
+                ('LOC-ROOM-101', 'Room 101 - Resident Quarters', 'Student_Accommodation', 'Standard', 'Daily', 1, 1, 1, 1, 'Daily student bedroom servicing'),
+                ('LOC-ROOM-102', 'Room 102 - Resident Quarters', 'Student_Accommodation', 'Standard', 'Daily', 1, 1, 1, 2, 'Daily student bedroom servicing'),
+                ('LOC-WASH-GFA', 'Ground Floor Restroom Block A', 'Washroom', 'Sanitary', 'Twice_Daily', 1, 1, 1, None, 'High traffic restroom disinfection'),
+                ('LOC-WASH-1FA', 'First Floor Restroom Block A', 'Washroom', 'Sanitary', 'Twice_Daily', 1, 1, 1, None, 'High traffic restroom disinfection'),
+                ('LOC-MESS-01', 'Main Dining Hall & Seating', 'Dining_Hall', 'Food_Contact', 'Twice_Daily', 1, 1, 1, None, 'Post-meal sanitation & floor scrubbing'),
+                ('LOC-KITCH-01', 'Central Mess Kitchen', 'Kitchen', 'Food_Contact', 'Daily', 1, 1, 1, None, 'Food safe degreasing & prep hygiene'),
+                ('LOC-CORR-GFA', 'Ground Floor Main Corridor', 'Corridor', 'High_Traffic', 'Daily', 1, 1, 1, None, 'Passage mopping & trash can servicing'),
+                ('LOC-STAIR-A', 'Main Staircase Block A', 'Staircase', 'High_Traffic', 'Daily', 1, 1, 1, None, 'Step sweeping and banister sanitation'),
+                ('LOC-COMM-01', 'Student Common Study Lounge', 'Common_Room', 'Standard', 'Daily', 1, 1, 1, None, 'Study table dust removal and mopping'),
+                ('LOC-OUT-QUAD', 'Central Hostel Quadrangle', 'Outdoor_Area', 'Outdoor', 'Daily', 1, 1, 1, None, 'Litter pickup and perimeter sweeping')
+            ]
+            for code, name, ltype, cat, freq, inst_id, camp_id, host_id, r_id, inst in loc_data:
+                cursor.execute('''
+                    INSERT OR IGNORE INTO housekeeping_locations (location_code, location_name, location_type, cleaning_category, cleaning_frequency, institution_id, campus_id, hostel_id, room_id, special_instructions, assigned_team_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1);
+                ''', (code, name, ltype, cat, freq, inst_id, camp_id, host_id, r_id, inst))
+
+            # Seed permissions
+            permissions = [
+                ("housekeeping.view", "housekeeping", "View housekeeping locations, schedules, tasks, and dashboards"),
+                ("housekeeping.complaint_create", "housekeeping", "Submit hygiene and cleanliness complaints"),
+                ("housekeeping.task_create", "housekeeping", "Create routine or ad-hoc cleaning tasks"),
+                ("housekeeping.task_assign", "housekeeping", "Assign cleaning tasks to teams or housekeeping staff"),
+                ("housekeeping.task_update", "housekeeping", "Update cleaning task status, checklist execution, and remarks"),
+                ("housekeeping.schedule_manage", "housekeeping", "Create, edit, postpone, and run recurring cleaning schedules"),
+                ("housekeeping.checklist_manage", "housekeeping", "Create and configure SOP checklists and checkpoints"),
+                ("housekeeping.inspect", "housekeeping", "Conduct quality inspections and record cleanliness scores"),
+                ("housekeeping.approve_completion", "housekeeping", "Verify completed cleaning tasks and sign off closure"),
+                ("housekeeping.request_rework", "housekeeping", "Flag defective cleaning tasks and mandate rework"),
+                ("housekeeping.deep_clean_manage", "housekeeping", "Plan, schedule, and execute deep cleaning and periodic sanitation"),
+                ("housekeeping.materials_issue", "housekeeping", "Issue, consume, and return cleaning consumables from store inventory"),
+                ("housekeeping.equipment_manage", "housekeeping", "Assign, track, and report faults on cleaning machinery and assets"),
+                ("housekeeping.pest_control_manage", "housekeeping", "Log pest observations, schedule extermination, and track treatments"),
+                ("housekeeping.reports_export", "housekeeping", "Export housekeeping compliance, rework, and SLA analytics")
+            ]
+            for perm_name, module_name, desc in permissions:
+                cursor.execute('''
+                    INSERT OR IGNORE INTO permissions (name, module, description)
+                    VALUES (?, ?, ?);
+                ''', (perm_name, module_name, desc))
+
+            # Role permissions
+            role_perms = [
+                ('super_admin', 'housekeeping.view'), ('super_admin', 'housekeeping.complaint_create'),
+                ('super_admin', 'housekeeping.task_create'), ('super_admin', 'housekeeping.task_assign'),
+                ('super_admin', 'housekeeping.task_update'), ('super_admin', 'housekeeping.schedule_manage'),
+                ('super_admin', 'housekeeping.checklist_manage'), ('super_admin', 'housekeeping.inspect'),
+                ('super_admin', 'housekeeping.approve_completion'), ('super_admin', 'housekeeping.request_rework'),
+                ('super_admin', 'housekeeping.deep_clean_manage'), ('super_admin', 'housekeeping.materials_issue'),
+                ('super_admin', 'housekeeping.equipment_manage'), ('super_admin', 'housekeeping.pest_control_manage'),
+                ('super_admin', 'housekeeping.reports_export'),
+
+                ('hostel_admin', 'housekeeping.view'), ('hostel_admin', 'housekeeping.complaint_create'),
+                ('hostel_admin', 'housekeeping.task_create'), ('hostel_admin', 'housekeeping.task_assign'),
+                ('hostel_admin', 'housekeeping.task_update'), ('hostel_admin', 'housekeeping.schedule_manage'),
+                ('hostel_admin', 'housekeeping.checklist_manage'), ('hostel_admin', 'housekeeping.inspect'),
+                ('hostel_admin', 'housekeeping.approve_completion'), ('hostel_admin', 'housekeeping.request_rework'),
+                ('hostel_admin', 'housekeeping.deep_clean_manage'), ('hostel_admin', 'housekeeping.materials_issue'),
+                ('hostel_admin', 'housekeeping.equipment_manage'), ('hostel_admin', 'housekeeping.pest_control_manage'),
+                ('hostel_admin', 'housekeeping.reports_export'),
+
+                ('warden', 'housekeeping.view'), ('warden', 'housekeeping.complaint_create'),
+                ('warden', 'housekeeping.task_create'), ('warden', 'housekeeping.task_assign'),
+                ('warden', 'housekeeping.task_update'), ('warden', 'housekeeping.schedule_manage'),
+                ('warden', 'housekeeping.inspect'), ('warden', 'housekeeping.approve_completion'),
+                ('warden', 'housekeeping.request_rework'), ('warden', 'housekeeping.deep_clean_manage'),
+                ('warden', 'housekeeping.materials_issue'), ('warden', 'housekeeping.equipment_manage'),
+                ('warden', 'housekeeping.pest_control_manage'), ('warden', 'housekeeping.reports_export'),
+
+                ('assistant_warden', 'housekeeping.view'), ('assistant_warden', 'housekeeping.complaint_create'),
+                ('assistant_warden', 'housekeeping.inspect'), ('assistant_warden', 'housekeeping.approve_completion'),
+                ('assistant_warden', 'housekeeping.request_rework'), ('assistant_warden', 'housekeeping.reports_export'),
+
+                ('housekeeping_staff', 'housekeeping.view'),
+                ('housekeeping_staff', 'housekeeping.task_update'),
+                ('housekeeping_staff', 'housekeeping.materials_issue'),
+                ('housekeeping_staff', 'housekeeping.equipment_manage'),
+
+                ('student', 'housekeeping.view'),
+                ('student', 'housekeeping.complaint_create')
+            ]
+            for role_name, perm_name in role_perms:
+                role_row = cursor.execute("SELECT id FROM roles WHERE name = ?", (role_name,)).fetchone()
+                perm_row = cursor.execute("SELECT id FROM permissions WHERE name = ?", (perm_name,)).fetchone()
+                if role_row and perm_row:
+                    cursor.execute('''
+                        INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
+                        VALUES (?, ?);
+                    ''', (role_row[0], perm_row[0]))
+
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = [f"Table '{v[0]}' row {v[1]} references missing key in '{v[2]}'" for v in fk_violations[:5]]
+                err_msg = f"Migration 052 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise RuntimeError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "052_m47_housekeeping_cleaning_hygiene", "M4.7 Housekeeping, Cleaning & Hygiene Management", commit=False)
+            applied_now.append("052_m47_housekeeping_cleaning_hygiene")
+            logger.info("Migration 052_m47_housekeeping_cleaning_hygiene applied successfully.")
+
+        # =====================================================================
+        # Migration 053: M4.8 Laundry Management and QR-Based Tracking Module
+        # =====================================================================
+        if "053_m48_laundry_qr_tracking" not in applied:
+            logger.info("Applying Migration 053: M4.8 Laundry Management and QR-Based Tracking Module...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. Laundry Services
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_services (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                service_code TEXT NOT NULL UNIQUE,
+                service_name TEXT NOT NULL,
+                service_category TEXT NOT NULL CHECK(service_category IN ('Regular_Wash', 'Wash_And_Iron', 'Iron_Only', 'Dry_Clean', 'Delicate', 'Heavy_Linen', 'Special_Treatment')),
+                pricing_method TEXT NOT NULL DEFAULT 'Per_Item' CHECK(pricing_method IN ('Per_Item', 'Per_Kg', 'Per_Order', 'Fixed_Charge', 'Complimentary')),
+                unit_price_paise INTEGER NOT NULL DEFAULT 0,
+                estimated_hours REAL NOT NULL DEFAULT 24.0,
+                description TEXT,
+                applicable_item_types TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 2. Laundry Orders
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_number TEXT NOT NULL UNIQUE,
+                student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+                hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                room_id INTEGER REFERENCES rooms(id) ON DELETE SET NULL,
+                status TEXT NOT NULL DEFAULT 'Created' CHECK(status IN ('Created', 'Received', 'Verified', 'Sorting', 'Washing', 'Drying', 'Ironing', 'Folding', 'Quality_Check', 'Ready_For_Delivery', 'Delivered', 'Partial_Delivered', 'Cancelled')),
+                priority TEXT NOT NULL DEFAULT 'Standard' CHECK(priority IN ('Express', 'Standard', 'Economy')),
+                total_items_count INTEGER NOT NULL DEFAULT 0,
+                total_weight_kg REAL NOT NULL DEFAULT 0.0,
+                estimated_cost_paise INTEGER NOT NULL DEFAULT 0,
+                final_cost_paise INTEGER NOT NULL DEFAULT 0,
+                payment_status TEXT NOT NULL DEFAULT 'Pending' CHECK(payment_status IN ('Pending', 'Paid', 'Included_In_Fee', 'Waived')),
+                submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                received_at TEXT,
+                expected_completion_date TEXT,
+                completed_at TEXT,
+                delivered_at TEXT,
+                special_instructions TEXT,
+                intake_notes TEXT,
+                received_by_staff_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                delivered_by_staff_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                qr_identifier TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 3. Laundry Order Items
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_order_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_code TEXT NOT NULL UNIQUE,
+                order_id INTEGER NOT NULL REFERENCES laundry_orders(id) ON DELETE CASCADE,
+                item_category TEXT NOT NULL CHECK(item_category IN ('Shirt', 'T_Shirt', 'Trousers', 'Jeans', 'Jacket', 'Uniform', 'Bedsheet', 'Blanket', 'Towel', 'Undergarment', 'Ethnic_Wear', 'Other')),
+                description TEXT NOT NULL,
+                quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity >= 1),
+                color TEXT,
+                brand TEXT,
+                condition_at_intake TEXT NOT NULL DEFAULT 'Good' CHECK(condition_at_intake IN ('Good', 'Worn', 'Torn', 'Stained', 'Missing_Button', 'Faded', 'Damaged')),
+                damage_notes TEXT,
+                service_id INTEGER NOT NULL REFERENCES laundry_services(id) ON DELETE RESTRICT,
+                unit_price_paise INTEGER NOT NULL DEFAULT 0,
+                total_price_paise INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'Received' CHECK(status IN ('Received', 'Sorting', 'Washing', 'Drying', 'Ironing', 'Folding', 'Quality_Check', 'Ready_For_Delivery', 'Delivered', 'Rework_Required', 'Damaged', 'Lost')),
+                qr_identifier TEXT,
+                evidence_photo_url TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 4. Laundry QR Identifiers
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_qr_identifiers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                qr_token TEXT NOT NULL UNIQUE,
+                entity_type TEXT NOT NULL CHECK(entity_type IN ('Order', 'Item', 'Batch')),
+                entity_id INTEGER NOT NULL,
+                label_text TEXT NOT NULL,
+                print_url TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                generated_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                generated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 5. Laundry Scan Events
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_scan_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                qr_token TEXT NOT NULL REFERENCES laundry_qr_identifiers(qr_token) ON DELETE RESTRICT,
+                entity_type TEXT NOT NULL,
+                entity_id INTEGER NOT NULL,
+                scanned_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                station TEXT NOT NULL CHECK(station IN ('Intake', 'Sorting', 'Washing', 'Drying', 'Ironing', 'Folding', 'Quality_Check', 'Dispatch', 'Delivery')),
+                action_taken TEXT NOT NULL,
+                previous_status TEXT,
+                new_status TEXT,
+                device_info TEXT,
+                scan_timestamp TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 6. Laundry Processing Batches
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_processing_batches (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                batch_code TEXT NOT NULL UNIQUE,
+                batch_name TEXT NOT NULL,
+                service_category TEXT NOT NULL,
+                current_station TEXT NOT NULL DEFAULT 'Sorting' CHECK(current_station IN ('Sorting', 'Washing', 'Drying', 'Ironing', 'Folding', 'Quality_Control', 'Dispatch')),
+                status TEXT NOT NULL DEFAULT 'Formed' CHECK(status IN ('Formed', 'In_Processing', 'Completed', 'Cancelled')),
+                total_items_count INTEGER NOT NULL DEFAULT 0,
+                total_weight_kg REAL NOT NULL DEFAULT 0.0,
+                assigned_staff_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                machine_asset_id INTEGER REFERENCES fixed_assets(id) ON DELETE SET NULL,
+                started_at TEXT,
+                completed_at TEXT,
+                remarks TEXT,
+                created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 7. Laundry Batch Items
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_batch_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                batch_id INTEGER NOT NULL REFERENCES laundry_processing_batches(id) ON DELETE CASCADE,
+                item_id INTEGER NOT NULL REFERENCES laundry_order_items(id) ON DELETE CASCADE,
+                order_id INTEGER NOT NULL REFERENCES laundry_orders(id) ON DELETE CASCADE,
+                added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(batch_id, item_id)
+            );
+            ''')
+
+            # 8. Laundry Quality Inspections
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_quality_inspections (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                inspection_code TEXT NOT NULL UNIQUE,
+                order_id INTEGER NOT NULL REFERENCES laundry_orders(id) ON DELETE CASCADE,
+                item_id INTEGER REFERENCES laundry_order_items(id) ON DELETE SET NULL,
+                inspector_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                cleanliness_check TEXT NOT NULL DEFAULT 'Pass' CHECK(cleanliness_check IN ('Pass', 'Fail')),
+                dryness_check TEXT NOT NULL DEFAULT 'Pass' CHECK(dryness_check IN ('Pass', 'Fail')),
+                ironing_check TEXT NOT NULL DEFAULT 'Pass' CHECK(ironing_check IN ('Pass', 'Fail')),
+                folding_check TEXT NOT NULL DEFAULT 'Pass' CHECK(folding_check IN ('Pass', 'Fail')),
+                packaging_check TEXT NOT NULL DEFAULT 'Pass' CHECK(packaging_check IN ('Pass', 'Fail')),
+                overall_result TEXT NOT NULL CHECK(overall_result IN ('Pass', 'Fail', 'Rework_Required')),
+                rework_stage TEXT CHECK(rework_stage IN ('Sorting', 'Washing', 'Drying', 'Ironing', 'Folding', 'None')),
+                remarks TEXT,
+                inspected_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 9. Laundry Deliveries
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_deliveries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                delivery_code TEXT NOT NULL UNIQUE,
+                order_id INTEGER NOT NULL REFERENCES laundry_orders(id) ON DELETE CASCADE,
+                student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+                delivered_by_staff_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                delivery_type TEXT NOT NULL DEFAULT 'Full' CHECK(delivery_type IN ('Full', 'Partial')),
+                items_delivered_count INTEGER NOT NULL,
+                items_pending_count INTEGER NOT NULL DEFAULT 0,
+                student_acknowledgement TEXT,
+                student_signature_pin TEXT,
+                delivery_notes TEXT,
+                delivered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 10. Laundry Delivery Items
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_delivery_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                delivery_id INTEGER NOT NULL REFERENCES laundry_deliveries(id) ON DELETE CASCADE,
+                item_id INTEGER NOT NULL REFERENCES laundry_order_items(id) ON DELETE CASCADE,
+                delivered_status TEXT NOT NULL DEFAULT 'Delivered' CHECK(delivered_status IN ('Delivered', 'Retained_For_Rework', 'Missing')),
+                notes TEXT,
+                UNIQUE(delivery_id, item_id)
+            );
+            ''')
+
+            # 11. Laundry Exception Cases
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_exception_cases (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                case_number TEXT NOT NULL UNIQUE,
+                order_id INTEGER NOT NULL REFERENCES laundry_orders(id) ON DELETE CASCADE,
+                item_id INTEGER REFERENCES laundry_order_items(id) ON DELETE SET NULL,
+                student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+                incident_category TEXT NOT NULL CHECK(incident_category IN ('Missing_Item', 'Damaged_Garment', 'Color_Bleed', 'Wrong_Delivery', 'Count_Discrepancy', 'Unclaimed')),
+                severity TEXT NOT NULL DEFAULT 'Medium' CHECK(severity IN ('Low', 'Medium', 'High', 'Critical')),
+                description TEXT NOT NULL,
+                evidence_photo_url TEXT,
+                assigned_staff_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                investigation_notes TEXT,
+                resolution_status TEXT NOT NULL DEFAULT 'Open' CHECK(resolution_status IN ('Open', 'Investigating', 'Resolved_Found', 'Resolved_Repaired', 'Compensation_Approved', 'Rejected', 'Closed')),
+                compensation_paise INTEGER NOT NULL DEFAULT 0,
+                resolution_notes TEXT,
+                reported_date TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                resolved_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 12. Laundry Invoices
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_invoices (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                invoice_number TEXT NOT NULL UNIQUE,
+                order_id INTEGER NOT NULL REFERENCES laundry_orders(id) ON DELETE CASCADE,
+                student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
+                fee_invoice_id INTEGER REFERENCES invoices(id) ON DELETE SET NULL,
+                subtotal_paise INTEGER NOT NULL DEFAULT 0,
+                discount_paise INTEGER NOT NULL DEFAULT 0,
+                tax_paise INTEGER NOT NULL DEFAULT 0,
+                total_paise INTEGER NOT NULL DEFAULT 0,
+                payment_status TEXT NOT NULL DEFAULT 'Pending' CHECK(payment_status IN ('Pending', 'Paid', 'Included_In_Fee', 'Refunded')),
+                payment_reference TEXT,
+                payment_date TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 13. Laundry Equipment Assignments
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_equipment_assignments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                assignment_code TEXT NOT NULL UNIQUE,
+                asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE RESTRICT,
+                batch_id INTEGER REFERENCES laundry_processing_batches(id) ON DELETE SET NULL,
+                assigned_staff_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                checkout_time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                checkin_time TEXT,
+                condition_at_checkout TEXT NOT NULL DEFAULT 'Good',
+                condition_at_checkin TEXT,
+                status TEXT NOT NULL DEFAULT 'In_Use' CHECK(status IN ('In_Use', 'Returned', 'Fault_Reported')),
+                maintenance_work_order_id INTEGER REFERENCES work_orders(id) ON DELETE SET NULL,
+                notes TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 14. Laundry Task Materials
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_task_materials (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                batch_id INTEGER REFERENCES laundry_processing_batches(id) ON DELETE SET NULL,
+                order_id INTEGER REFERENCES laundry_orders(id) ON DELETE SET NULL,
+                inventory_item_id INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+                quantity_requested REAL NOT NULL DEFAULT 1.0,
+                quantity_issued REAL NOT NULL DEFAULT 0.0,
+                quantity_used REAL NOT NULL DEFAULT 0.0,
+                quantity_returned REAL NOT NULL DEFAULT 0.0,
+                unit_cost_paise INTEGER NOT NULL DEFAULT 0,
+                total_cost_paise INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'Requested' CHECK(status IN ('Requested', 'Issued', 'Consumed', 'Returned')),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 15. Laundry SLA Policies
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_sla_policies (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                service_category TEXT NOT NULL UNIQUE,
+                priority TEXT NOT NULL DEFAULT 'Standard',
+                standard_turnaround_hours REAL NOT NULL,
+                express_turnaround_hours REAL NOT NULL,
+                escalation_threshold_hours REAL NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 16. Laundry Audit Logs
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS laundry_audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL,
+                entity_type TEXT NOT NULL,
+                entity_id INTEGER NOT NULL,
+                action TEXT NOT NULL,
+                performed_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                old_values TEXT,
+                new_values TEXT,
+                justification TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # Indexes
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_lnd_ord_student ON laundry_orders(student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_lnd_ord_status ON laundry_orders(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_lnd_ord_qr ON laundry_orders(qr_identifier);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_lnd_item_ord ON laundry_order_items(order_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_lnd_item_status ON laundry_order_items(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_lnd_item_qr ON laundry_order_items(qr_identifier);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_lnd_qr_tok ON laundry_qr_identifiers(qr_token);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_lnd_scan_tok ON laundry_scan_events(qr_token);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_lnd_batch_stat ON laundry_processing_batches(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_lnd_exc_ord ON laundry_exception_cases(order_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_lnd_inv_ord ON laundry_invoices(order_id);")
+
+            # Seed Services
+            services_data = [
+                ('SRV-WASH-REG', 'Standard Machine Wash & Tumble Dry', 'Regular_Wash', 'Per_Item', 2000, 24.0, 'Routine washing and drying for student daily garments'),
+                ('SRV-WASH-IRON', 'Complete Wash, Steam Press & Fold', 'Wash_And_Iron', 'Per_Item', 3500, 36.0, 'Washing followed by professional steam pressing and folding'),
+                ('SRV-IRON-ONLY', 'Professional Steam Ironing & Hanger', 'Iron_Only', 'Per_Item', 1500, 12.0, 'Wrinkle-free pressing on commercial steam press station'),
+                ('SRV-DRY-CLEAN', 'Chemical Dry Cleaning & Stain Treatment', 'Dry_Clean', 'Per_Item', 12000, 48.0, 'Organic solvent dry cleaning for blazers, suits, delicate woolens'),
+                ('SRV-DELICATE', 'Hand Wash & Gentle Fabric Care', 'Delicate', 'Per_Item', 4500, 36.0, 'Low-temp gentle cycle and mild organic detergents for delicates'),
+                ('SRV-BED-LINEN', 'Bedsheet & Pillow Cover Sanitization', 'Heavy_Linen', 'Per_Item', 3000, 24.0, 'High-temp thermal disinfection and pressing of bedding'),
+                ('SRV-BLANKET', 'Heavy Winter Blanket & Quilt Wash', 'Heavy_Linen', 'Per_Item', 15000, 72.0, 'Deep chemical immersion and prolonged tumble drying for quilts'),
+                ('SRV-TOWEL', 'Bath Towel & Napkin Disinfection', 'Heavy_Linen', 'Per_Item', 2500, 24.0, 'Softener rinse and high heat sanitized drying')
+            ]
+            for code, name, cat, pmethod, price, hours, desc in services_data:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO laundry_services (service_code, service_name, service_category, pricing_method, unit_price_paise, estimated_hours, description)
+                    VALUES (?, ?, ?, ?, ?, ?, ?);
+                """, (code, name, cat, pmethod, price, hours, desc))
+
+            # Seed SLA policies
+            sla_data = [
+                ('Regular_Wash', 'Standard', 24.0, 12.0, 30.0),
+                ('Wash_And_Iron', 'Standard', 36.0, 18.0, 42.0),
+                ('Iron_Only', 'Standard', 12.0, 6.0, 16.0),
+                ('Dry_Clean', 'Standard', 48.0, 24.0, 60.0),
+                ('Delicate', 'Standard', 36.0, 18.0, 44.0),
+                ('Heavy_Linen', 'Standard', 48.0, 24.0, 60.0),
+                ('Special_Treatment', 'Standard', 72.0, 36.0, 84.0)
+            ]
+            for cat, prio, std_h, exp_h, esc_h in sla_data:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO laundry_sla_policies (service_category, priority, standard_turnaround_hours, express_turnaround_hours, escalation_threshold_hours)
+                    VALUES (?, ?, ?, ?, ?);
+                """, (cat, prio, std_h, exp_h, esc_h))
+
+            # Seed Permissions
+            permissions = [
+                ("laundry.view", "laundry", "View laundry orders, tracking status, and dashboards"),
+                ("laundry.order_create", "laundry", "Create new laundry orders for self or students"),
+                ("laundry.item_register", "laundry", "Register individual garments and tag intake defects"),
+                ("laundry.qr_generate", "laundry", "Generate and print QR identification labels"),
+                ("laundry.scan_update", "laundry", "Scan QR codes and advance processing workstation stages"),
+                ("laundry.batch_manage", "laundry", "Form, assign, and process laundry batches"),
+                ("laundry.inspect", "laundry", "Perform quality control audits and sign off / request rework"),
+                ("laundry.deliver", "laundry", "Process full or partial laundry delivery to students"),
+                ("laundry.exception_manage", "laundry", "Log, investigate, and resolve lost or damaged garment cases"),
+                ("laundry.pricing_manage", "laundry", "Configure laundry services, categories, and paise pricing"),
+                ("laundry.invoice_manage", "laundry", "Generate and manage laundry service invoices and payments"),
+                ("laundry.materials_issue", "laundry", "Issue and return laundry detergents and chemicals from store"),
+                ("laundry.equipment_manage", "laundry", "Assign machinery and report equipment faults to maintenance"),
+                ("laundry.reports_export", "laundry", "Export laundry turnaround, loss, and revenue reports"),
+                ("laundry.workflow_configure", "laundry", "Configure workstation stages and SLA policies")
+            ]
+            for perm_name, module_name, desc in permissions:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, module, description)
+                    VALUES (?, ?, ?);
+                """, (perm_name, module_name, desc))
+
+            role_perms = [
+                ('super_admin', 'laundry.view'), ('super_admin', 'laundry.order_create'),
+                ('super_admin', 'laundry.item_register'), ('super_admin', 'laundry.qr_generate'),
+                ('super_admin', 'laundry.scan_update'), ('super_admin', 'laundry.batch_manage'),
+                ('super_admin', 'laundry.inspect'), ('super_admin', 'laundry.deliver'),
+                ('super_admin', 'laundry.exception_manage'), ('super_admin', 'laundry.pricing_manage'),
+                ('super_admin', 'laundry.invoice_manage'), ('super_admin', 'laundry.materials_issue'),
+                ('super_admin', 'laundry.equipment_manage'), ('super_admin', 'laundry.reports_export'),
+                ('super_admin', 'laundry.workflow_configure'),
+                ('hostel_admin', 'laundry.view'), ('hostel_admin', 'laundry.order_create'),
+                ('hostel_admin', 'laundry.item_register'), ('hostel_admin', 'laundry.qr_generate'),
+                ('hostel_admin', 'laundry.scan_update'), ('hostel_admin', 'laundry.batch_manage'),
+                ('hostel_admin', 'laundry.inspect'), ('hostel_admin', 'laundry.deliver'),
+                ('hostel_admin', 'laundry.exception_manage'), ('hostel_admin', 'laundry.pricing_manage'),
+                ('hostel_admin', 'laundry.invoice_manage'), ('hostel_admin', 'laundry.materials_issue'),
+                ('hostel_admin', 'laundry.equipment_manage'), ('hostel_admin', 'laundry.reports_export'),
+                ('warden', 'laundry.view'), ('warden', 'laundry.order_create'),
+                ('warden', 'laundry.inspect'), ('warden', 'laundry.deliver'),
+                ('warden', 'laundry.exception_manage'), ('warden', 'laundry.reports_export'),
+                ('laundry_staff', 'laundry.view'), ('laundry_staff', 'laundry.order_create'),
+                ('laundry_staff', 'laundry.item_register'), ('laundry_staff', 'laundry.qr_generate'),
+                ('laundry_staff', 'laundry.scan_update'), ('laundry_staff', 'laundry.batch_manage'),
+                ('laundry_staff', 'laundry.inspect'), ('laundry_staff', 'laundry.deliver'),
+                ('laundry_staff', 'laundry.exception_manage'), ('laundry_staff', 'laundry.materials_issue'),
+                ('laundry_staff', 'laundry.equipment_manage'),
+                ('student', 'laundry.view'),
+                ('student', 'laundry.order_create')
+            ]
+            for role_name, perm_name in role_perms:
+                role_row = cursor.execute("SELECT id FROM roles WHERE name = ?", (role_name,)).fetchone()
+                perm_row = cursor.execute("SELECT id FROM permissions WHERE name = ?", (perm_name,)).fetchone()
+                if role_row and perm_row:
+                    cursor.execute("""
+                        INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
+                        VALUES (?, ?);
+                    """, (role_row[0], perm_row[0]))
+
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 053 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "053_m48_laundry_qr_tracking", "M4.8 Laundry Management and QR-Based Tracking Module", commit=False)
+            applied_now.append("053_m48_laundry_qr_tracking")
+            logger.info("Migration 053_m48_laundry_qr_tracking applied successfully.")
+
+        # =====================================================================
+        # Migration 054: M4.9 Utilities, Electricity, Water & Facility Consumption
+        # =====================================================================
+        if "054_m49_utilities_consumption_management" not in applied:
+            logger.info("Applying Migration 054: M4.9 Utilities, Electricity, Water & Facility Consumption...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. Utility Types Master
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS utility_types (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                utility_code TEXT NOT NULL UNIQUE,
+                utility_name TEXT NOT NULL,
+                category TEXT NOT NULL CHECK(category IN ('Electricity', 'Water', 'LPG', 'Diesel', 'Petrol', 'Solar_Energy', 'Generator_Fuel', 'Other')),
+                default_unit TEXT NOT NULL CHECK(default_unit IN ('kWh', 'Litres', 'Kilolitres', 'Kg', 'Cylinders', 'Units')),
+                billing_method TEXT NOT NULL DEFAULT 'Per_Unit' CHECK(billing_method IN ('Per_Unit', 'Fixed_Charge', 'Slab_Based', 'Time_Of_Use', 'Free_Allowance')),
+                default_rate_paise INTEGER NOT NULL DEFAULT 0,
+                description TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 2. Utility Tariffs
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS utility_tariffs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tariff_code TEXT NOT NULL UNIQUE,
+                utility_type_id INTEGER NOT NULL REFERENCES utility_types(id) ON DELETE RESTRICT,
+                tariff_name TEXT NOT NULL,
+                rate_type TEXT NOT NULL DEFAULT 'Flat_Rate' CHECK(rate_type IN ('Flat_Rate', 'Slab_Based', 'Time_Of_Use')),
+                fixed_charge_paise INTEGER NOT NULL DEFAULT 0,
+                unit_rate_paise INTEGER NOT NULL DEFAULT 0,
+                slab_config TEXT,
+                tax_percent REAL NOT NULL DEFAULT 0.0,
+                effective_from TEXT NOT NULL,
+                effective_to TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 3. Utility Meters Master
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS utility_meters (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                meter_code TEXT NOT NULL UNIQUE,
+                meter_serial TEXT NOT NULL,
+                utility_type_id INTEGER NOT NULL REFERENCES utility_types(id) ON DELETE RESTRICT,
+                meter_category TEXT NOT NULL DEFAULT 'Main_Incoming' CHECK(meter_category IN ('Main_Incoming', 'Submeter', 'Check_Meter', 'Virtual_Meter')),
+                institution_id INTEGER REFERENCES institutions(id) ON DELETE SET NULL,
+                campus_id INTEGER REFERENCES campuses(id) ON DELETE SET NULL,
+                hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                building_id INTEGER REFERENCES buildings(id) ON DELETE SET NULL,
+                floor_id INTEGER REFERENCES floors(id) ON DELETE SET NULL,
+                room_id INTEGER REFERENCES rooms(id) ON DELETE SET NULL,
+                facility_name TEXT,
+                asset_id INTEGER REFERENCES fixed_assets(id) ON DELETE SET NULL,
+                parent_meter_id INTEGER REFERENCES utility_meters(id) ON DELETE SET NULL,
+                meter_multiplier REAL NOT NULL DEFAULT 1.0 CHECK(meter_multiplier > 0),
+                initial_reading REAL NOT NULL DEFAULT 0.0,
+                current_reading REAL NOT NULL DEFAULT 0.0,
+                last_reading_date TEXT,
+                next_reading_date TEXT,
+                status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Inactive', 'Under_Maintenance', 'Faulty', 'Replaced', 'Decommissioned')),
+                responsible_department TEXT,
+                notes TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 4. Utility Meter Replacements
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS utility_meter_replacements (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                old_meter_id INTEGER NOT NULL REFERENCES utility_meters(id) ON DELETE RESTRICT,
+                new_meter_id INTEGER NOT NULL REFERENCES utility_meters(id) ON DELETE RESTRICT,
+                replacement_date TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                old_meter_final_reading REAL NOT NULL,
+                new_meter_initial_reading REAL NOT NULL DEFAULT 0.0,
+                reason TEXT NOT NULL,
+                replaced_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                notes TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 5. Utility Meter Readings
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS utility_meter_readings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                reading_code TEXT NOT NULL UNIQUE,
+                meter_id INTEGER NOT NULL REFERENCES utility_meters(id) ON DELETE RESTRICT,
+                reading_value REAL NOT NULL CHECK(reading_value >= 0),
+                reading_date TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                previous_reading_id INTEGER REFERENCES utility_meter_readings(id) ON DELETE SET NULL,
+                previous_reading_value REAL NOT NULL DEFAULT 0.0,
+                consumption_units REAL NOT NULL DEFAULT 0.0,
+                reading_unit TEXT NOT NULL,
+                reading_method TEXT NOT NULL DEFAULT 'Manual_Entry' CHECK(reading_method IN ('Manual_Entry', 'Bulk_Import', 'API_Integration', 'Smart_Meter_IoT')),
+                is_rollover INTEGER NOT NULL DEFAULT 0 CHECK(is_rollover IN (0, 1)),
+                recorded_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                verification_status TEXT NOT NULL DEFAULT 'Verified' CHECK(verification_status IN ('Pending', 'Verified', 'Rejected', 'Corrected')),
+                verified_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                verified_at TEXT,
+                remarks TEXT,
+                photo_url TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 6. Utility Anomalies & Leakage Detection
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS utility_anomalies (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                anomaly_code TEXT NOT NULL UNIQUE,
+                meter_id INTEGER NOT NULL REFERENCES utility_meters(id) ON DELETE RESTRICT,
+                reading_id INTEGER REFERENCES utility_meter_readings(id) ON DELETE SET NULL,
+                anomaly_type TEXT NOT NULL CHECK(anomaly_type IN ('Sudden_Spike', 'Water_Leak_Suspected', 'Overnight_Excess', 'Unexpected_Drop', 'Negative_Consumption', 'Historical_Deviation')),
+                severity TEXT NOT NULL DEFAULT 'Medium' CHECK(severity IN ('Low', 'Medium', 'High', 'Critical')),
+                expected_units REAL NOT NULL DEFAULT 0.0,
+                actual_units REAL NOT NULL DEFAULT 0.0,
+                deviation_percent REAL NOT NULL DEFAULT 0.0,
+                detection_date TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                status TEXT NOT NULL DEFAULT 'Detected' CHECK(status IN ('Detected', 'Investigating', 'Confirmed_Leak', 'Confirmed_Fault', 'False_Alarm', 'Resolved', 'Closed')),
+                assigned_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                maintenance_work_order_id INTEGER REFERENCES work_orders(id) ON DELETE SET NULL,
+                investigation_notes TEXT,
+                resolved_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 7. Utility Water Deliveries
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS utility_water_deliveries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                delivery_code TEXT NOT NULL UNIQUE,
+                hostel_id INTEGER NOT NULL REFERENCES hostels(id) ON DELETE RESTRICT,
+                supplier_id INTEGER REFERENCES suppliers(id) ON DELETE SET NULL,
+                source_type TEXT NOT NULL DEFAULT 'Tanker_Supply' CHECK(source_type IN ('Municipal_Supply', 'Borewell', 'Tanker_Supply', 'Rainwater_Harvesting', 'Bottled_Water')),
+                quantity_kilolitres REAL NOT NULL CHECK(quantity_kilolitres > 0),
+                cost_paise INTEGER NOT NULL DEFAULT 0,
+                delivery_date TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                vehicle_number TEXT,
+                delivery_challan_no TEXT,
+                bill_reference TEXT,
+                received_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                remarks TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 8. Utility Generator Logs
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS utility_generator_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                log_code TEXT NOT NULL UNIQUE,
+                generator_asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE RESTRICT,
+                hostel_id INTEGER NOT NULL REFERENCES hostels(id) ON DELETE RESTRICT,
+                log_date TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                start_time TEXT,
+                end_time TEXT,
+                running_hours REAL NOT NULL CHECK(running_hours >= 0),
+                fuel_consumed_litres REAL NOT NULL DEFAULT 0.0 CHECK(fuel_consumed_litres >= 0),
+                energy_generated_kwh REAL NOT NULL DEFAULT 0.0 CHECK(energy_generated_kwh >= 0),
+                fuel_cost_paise INTEGER NOT NULL DEFAULT 0,
+                operator_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                maintenance_reference TEXT,
+                remarks TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 9. Utility Solar Generation Logs
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS utility_solar_generation_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                log_code TEXT NOT NULL UNIQUE,
+                solar_asset_id INTEGER NOT NULL REFERENCES fixed_assets(id) ON DELETE RESTRICT,
+                hostel_id INTEGER NOT NULL REFERENCES hostels(id) ON DELETE RESTRICT,
+                generation_date TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                gross_generation_kwh REAL NOT NULL CHECK(gross_generation_kwh >= 0),
+                self_consumption_kwh REAL NOT NULL DEFAULT 0.0 CHECK(self_consumption_kwh >= 0),
+                grid_export_kwh REAL NOT NULL DEFAULT 0.0 CHECK(grid_export_kwh >= 0),
+                grid_import_kwh REAL NOT NULL DEFAULT 0.0 CHECK(grid_import_kwh >= 0),
+                irradiance_peak_hours REAL DEFAULT 0.0,
+                remarks TEXT,
+                recorded_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 10. Utility Bills
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS utility_bills (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                bill_number TEXT NOT NULL UNIQUE,
+                utility_type_id INTEGER NOT NULL REFERENCES utility_types(id) ON DELETE RESTRICT,
+                supplier_id INTEGER REFERENCES suppliers(id) ON DELETE SET NULL,
+                meter_id INTEGER REFERENCES utility_meters(id) ON DELETE SET NULL,
+                hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                billing_period_start TEXT NOT NULL,
+                billing_period_end TEXT NOT NULL,
+                billed_consumption REAL NOT NULL DEFAULT 0.0,
+                tariff_id INTEGER REFERENCES utility_tariffs(id) ON DELETE SET NULL,
+                fixed_charges_paise INTEGER NOT NULL DEFAULT 0,
+                consumption_charges_paise INTEGER NOT NULL DEFAULT 0,
+                additional_charges_paise INTEGER NOT NULL DEFAULT 0,
+                taxes_paise INTEGER NOT NULL DEFAULT 0,
+                total_amount_paise INTEGER NOT NULL DEFAULT 0,
+                due_date TEXT NOT NULL,
+                payment_status TEXT NOT NULL DEFAULT 'Pending' CHECK(payment_status IN ('Pending', 'Paid', 'Disputed', 'Overdue', 'Cancelled')),
+                payment_reference TEXT,
+                payment_date TEXT,
+                invoice_id INTEGER REFERENCES invoices(id) ON DELETE SET NULL,
+                verification_status TEXT NOT NULL DEFAULT 'Pending' CHECK(verification_status IN ('Pending', 'Verified', 'Approved', 'Rejected')),
+                approved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 11. Utility Cost & Consumption Allocations
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS utility_cost_allocations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                allocation_code TEXT NOT NULL UNIQUE,
+                bill_id INTEGER NOT NULL REFERENCES utility_bills(id) ON DELETE CASCADE,
+                utility_type_id INTEGER NOT NULL REFERENCES utility_types(id) ON DELETE RESTRICT,
+                target_entity_type TEXT NOT NULL CHECK(target_entity_type IN ('Hostel', 'Building', 'Floor', 'Department', 'Mess', 'Common_Area')),
+                target_entity_id INTEGER NOT NULL,
+                allocation_method TEXT NOT NULL DEFAULT 'Submeter_Reading' CHECK(allocation_method IN ('Submeter_Reading', 'Fixed_Percentage', 'Floor_Area', 'Occupancy_Beds', 'Custom_Ratio')),
+                allocation_basis_value REAL NOT NULL DEFAULT 1.0,
+                allocated_percentage REAL NOT NULL DEFAULT 0.0,
+                allocated_units REAL NOT NULL DEFAULT 0.0,
+                allocated_cost_paise INTEGER NOT NULL DEFAULT 0,
+                allocation_period TEXT NOT NULL,
+                created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 12. Utility Conservation Targets
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS utility_conservation_targets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                target_code TEXT NOT NULL UNIQUE,
+                utility_type_id INTEGER NOT NULL REFERENCES utility_types(id) ON DELETE RESTRICT,
+                hostel_id INTEGER NOT NULL REFERENCES hostels(id) ON DELETE RESTRICT,
+                target_period TEXT NOT NULL,
+                target_units REAL NOT NULL DEFAULT 0.0,
+                actual_units REAL NOT NULL DEFAULT 0.0,
+                budget_limit_paise INTEGER NOT NULL DEFAULT 0,
+                actual_cost_paise INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Achieved', 'Exceeded', 'Revised')),
+                remarks TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # 13. Utility Audit Logs
+            cursor.execute('''
+            CREATE TABLE IF NOT EXISTS utility_audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL,
+                entity_type TEXT NOT NULL,
+                entity_id INTEGER NOT NULL,
+                action TEXT NOT NULL,
+                performed_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                old_values TEXT,
+                new_values TEXT,
+                justification TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            ''')
+
+            # Indexes
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_util_meter_code ON utility_meters(meter_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_util_meter_hostel ON utility_meters(hostel_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_util_meter_status ON utility_meters(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_util_reading_meter ON utility_meter_readings(meter_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_util_reading_date ON utility_meter_readings(reading_date);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_util_anom_meter ON utility_anomalies(meter_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_util_anom_status ON utility_anomalies(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_util_bill_meter ON utility_bills(meter_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_util_bill_status ON utility_bills(payment_status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_util_alloc_bill ON utility_cost_allocations(bill_id);")
+
+            # Seed Standard Utility Types
+            utility_types_data = [
+                ('UTL-ELEC-GRID', 'Grid Electricity', 'Electricity', 'kWh', 'Per_Unit', 800, 'Commercial high-tension grid electricity'),
+                ('UTL-WATER-MUN', 'Municipal Tap Water', 'Water', 'Kilolitres', 'Per_Unit', 4500, 'Piped municipal water supply for domestic use'),
+                ('UTL-WATER-TANK', 'Private Tanker Water', 'Water', 'Kilolitres', 'Per_Unit', 8500, 'Emergency and peak-season water tanker deliveries'),
+                ('UTL-WATER-BORE', 'Campus Borewell Water', 'Water', 'Kilolitres', 'Free_Allowance', 1500, 'Groundwater extraction and pump filtration'),
+                ('UTL-LPG-CYL', 'Commercial LPG Cylinders', 'LPG', 'Cylinders', 'Per_Unit', 185000, '19kg commercial LPG cylinders for kitchen and mess cooking'),
+                ('UTL-DIESEL-GEN', 'Diesel Generator Fuel', 'Diesel', 'Litres', 'Per_Unit', 9200, 'High-speed diesel for emergency power generators'),
+                ('UTL-SOLAR-ROOF', 'Rooftop Solar PV Generation', 'Solar_Energy', 'kWh', 'Free_Allowance', 350, 'Grid-tied rooftop solar photovoltaic generation'),
+                ('UTL-PETROL-VEH', 'Facility Petrol / Gasoline', 'Petrol', 'Litres', 'Per_Unit', 10400, 'Fuel for lawnmowers, maintenance carts, and facility generators')
+            ]
+            for code, name, cat, unit, method, rate, desc in utility_types_data:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO utility_types (utility_code, utility_name, category, default_unit, billing_method, default_rate_paise, description)
+                    VALUES (?, ?, ?, ?, ?, ?, ?);
+                """, (code, name, cat, unit, method, rate, desc))
+
+            # Seed Default Tariffs
+            tariffs_data = [
+                ('TRF-ELEC-STD', 1, 'Standard Campus Electricity Tariff', 'Slab_Based', 50000, 800, '{"slabs":[{"up_to":500,"rate_paise":700},{"up_to":2000,"rate_paise":850},{"up_to":null,"rate_paise":1050}]}', 5.0, '2026-01-01', None),
+                ('TRF-WATER-MUN', 2, 'Municipal Domestic Water Tariff', 'Flat_Rate', 25000, 4500, None, 0.0, '2026-01-01', None),
+                ('TRF-WATER-TANK', 3, 'Commercial Tanker Bulk Water', 'Flat_Rate', 0, 8500, None, 18.0, '2026-01-01', None),
+                ('TRF-LPG-COMM', 5, 'Commercial Mess LPG Contract', 'Flat_Rate', 0, 185000, None, 5.0, '2026-01-01', None)
+            ]
+            for tcode, utid, tname, rtype, fchg, urate, sconfig, tax, efrom, eto in tariffs_data:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO utility_tariffs (tariff_code, utility_type_id, tariff_name, rate_type, fixed_charge_paise, unit_rate_paise, slab_config, tax_percent, effective_from, effective_to)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """, (tcode, utid, tname, rtype, fchg, urate, sconfig, tax, efrom, eto))
+
+            # Seed Permissions
+            permissions = [
+                ("utilities.view", "utilities", "View utility records, meters, consumption trends, and dashboards"),
+                ("utilities.config_manage", "utilities", "Configure utility types, measurement units, and tariff rate structures"),
+                ("utilities.meter_register", "utilities", "Register, update, and manage electricity, water, and fuel meters"),
+                ("utilities.reading_record", "utilities", "Record and submit manual or bulk utility meter readings"),
+                ("utilities.reading_verify", "utilities", "Verify and sign off on submitted utility meter readings"),
+                ("utilities.reading_correct", "utilities", "Perform authorized audit corrections on historical meter readings"),
+                ("utilities.bill_register", "utilities", "Register supplier utility bills and enter billed consumption"),
+                ("utilities.bill_approve", "utilities", "Verify and approve utility bills for financial settlement"),
+                ("utilities.cost_allocate", "utilities", "Execute and manage utility cost and consumption allocation across hostels"),
+                ("utilities.anomaly_investigate", "utilities", "Investigate abnormal consumption, water leaks, and meter faults"),
+                ("utilities.maintenance_request", "utilities", "Create maintenance and repair requests for faulty meters and infrastructure"),
+                ("utilities.generator_log", "utilities", "Log diesel generator running hours, fuel issues, and generation output"),
+                ("utilities.solar_log", "utilities", "Record rooftop solar photovoltaic energy generation and grid export"),
+                ("utilities.target_manage", "utilities", "Set and track energy conservation goals, budgets, and reduction targets"),
+                ("utilities.reports_export", "utilities", "Generate and export utility consumption, cost, and efficiency audit reports")
+            ]
+            for perm_name, module_name, desc in permissions:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, module, description)
+                    VALUES (?, ?, ?);
+                """, (perm_name, module_name, desc))
+
+            role_perms = [
+                ('super_admin', 'utilities.view'), ('super_admin', 'utilities.config_manage'),
+                ('super_admin', 'utilities.meter_register'), ('super_admin', 'utilities.reading_record'),
+                ('super_admin', 'utilities.reading_verify'), ('super_admin', 'utilities.reading_correct'),
+                ('super_admin', 'utilities.bill_register'), ('super_admin', 'utilities.bill_approve'),
+                ('super_admin', 'utilities.cost_allocate'), ('super_admin', 'utilities.anomaly_investigate'),
+                ('super_admin', 'utilities.maintenance_request'), ('super_admin', 'utilities.generator_log'),
+                ('super_admin', 'utilities.solar_log'), ('super_admin', 'utilities.target_manage'),
+                ('super_admin', 'utilities.reports_export'),
+                ('hostel_admin', 'utilities.view'), ('hostel_admin', 'utilities.meter_register'),
+                ('hostel_admin', 'utilities.reading_record'), ('hostel_admin', 'utilities.reading_verify'),
+                ('hostel_admin', 'utilities.bill_register'), ('hostel_admin', 'utilities.bill_approve'),
+                ('hostel_admin', 'utilities.cost_allocate'), ('hostel_admin', 'utilities.anomaly_investigate'),
+                ('hostel_admin', 'utilities.maintenance_request'), ('hostel_admin', 'utilities.generator_log'),
+                ('hostel_admin', 'utilities.solar_log'), ('hostel_admin', 'utilities.target_manage'),
+                ('hostel_admin', 'utilities.reports_export'),
+                ('warden', 'utilities.view'), ('warden', 'utilities.reading_record'),
+                ('warden', 'utilities.anomaly_investigate'), ('warden', 'utilities.maintenance_request'),
+                ('warden', 'utilities.reports_export'),
+                ('maintenance_manager', 'utilities.view'), ('maintenance_manager', 'utilities.meter_register'),
+                ('maintenance_manager', 'utilities.reading_record'), ('maintenance_manager', 'utilities.reading_verify'),
+                ('maintenance_manager', 'utilities.anomaly_investigate'), ('maintenance_manager', 'utilities.maintenance_request'),
+                ('maintenance_manager', 'utilities.generator_log'), ('maintenance_manager', 'utilities.solar_log'),
+                ('electrician', 'utilities.view'), ('electrician', 'utilities.reading_record'),
+                ('electrician', 'utilities.generator_log'), ('electrician', 'utilities.solar_log'),
+                ('electrician', 'utilities.maintenance_request'),
+                ('plumber', 'utilities.view'), ('plumber', 'utilities.reading_record'),
+                ('plumber', 'utilities.maintenance_request'),
+                ('accountant', 'utilities.view'), ('accountant', 'utilities.bill_register'),
+                ('accountant', 'utilities.bill_approve'), ('accountant', 'utilities.cost_allocate'),
+                ('accountant', 'utilities.reports_export')
+            ]
+            for role_name, perm_name in role_perms:
+                role_row = cursor.execute("SELECT id FROM roles WHERE name = ?", (role_name,)).fetchone()
+                perm_row = cursor.execute("SELECT id FROM permissions WHERE name = ?", (perm_name,)).fetchone()
+                if role_row and perm_row:
+                    cursor.execute("""
+                        INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
+                        VALUES (?, ?);
+                    """, (role_row[0], perm_row[0]))
+
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 054 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "054_m49_utilities_consumption_management", "M4.9 Utilities, Electricity, Water & Facility Consumption Management", commit=False)
+            applied_now.append("054_m49_utilities_consumption_management")
+            logger.info("Migration 054_m49_utilities_consumption_management applied successfully.")
+
+        # Migration 055: Module 4.10 Transport, Vehicle, Driver, Route & GPS Management (Phase 25)
+        if "055_m410_transport_fleet_gps_management" not in applied:
+            logger.info("Applying Migration 055_m410_transport_fleet_gps_management...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. transport_services
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_services (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    service_code TEXT UNIQUE NOT NULL,
+                    service_name TEXT NOT NULL,
+                    category TEXT NOT NULL CHECK (category IN ('Student_Transport', 'Staff_Transport', 'Hostel_Shuttle', 'Campus_Shuttle', 'Emergency_Transport', 'Administrative_Transport', 'Institutional_Logistics', 'Other')),
+                    institution_id INTEGER REFERENCES institutions(id),
+                    campus_id INTEGER REFERENCES campuses(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    operating_days TEXT DEFAULT 'Mon,Tue,Wed,Thu,Fri,Sat',
+                    operating_hours TEXT DEFAULT '06:00-22:00',
+                    capacity_policy TEXT DEFAULT 'Fixed_Seating',
+                    approval_required INTEGER DEFAULT 1,
+                    is_active INTEGER DEFAULT 1,
+                    description TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. transport_vehicles
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_vehicles (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    vehicle_code TEXT UNIQUE NOT NULL,
+                    registration_number TEXT UNIQUE NOT NULL,
+                    vehicle_category TEXT NOT NULL CHECK (vehicle_category IN ('Bus', 'Mini_Bus', 'Van', 'Car', 'SUV', 'Ambulance', 'Electric_Cart', 'Truck', 'Other')),
+                    make TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    manufacturing_year INTEGER,
+                    seating_capacity INTEGER NOT NULL CHECK (seating_capacity > 0),
+                    fuel_type TEXT NOT NULL CHECK (fuel_type IN ('Diesel', 'Petrol', 'CNG', 'Electric', 'Hybrid', 'LPG')),
+                    ownership_type TEXT DEFAULT 'Owned' CHECK (ownership_type IN ('Owned', 'Leased', 'Contracted', 'Hired')),
+                    institution_id INTEGER REFERENCES institutions(id),
+                    campus_id INTEGER REFERENCES campuses(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    asset_id INTEGER REFERENCES fixed_assets(id),
+                    current_odometer_km REAL DEFAULT 0.0,
+                    operational_status TEXT DEFAULT 'Available' CHECK (operational_status IN ('Available', 'Assigned', 'On_Trip', 'Under_Maintenance', 'Out_Of_Service', 'Restricted', 'Retired')),
+                    assigned_driver_id INTEGER REFERENCES users(id),
+                    assigned_route_id INTEGER REFERENCES transport_routes(id),
+                    gps_enabled INTEGER DEFAULT 0,
+                    gps_device_id TEXT,
+                    last_known_latitude REAL,
+                    last_known_longitude REAL,
+                    last_known_location_time TIMESTAMP,
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. transport_drivers
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_drivers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    driver_code TEXT UNIQUE NOT NULL,
+                    user_id INTEGER NOT NULL REFERENCES users(id),
+                    employee_id INTEGER REFERENCES employee_profiles(id),
+                    licence_number TEXT NOT NULL,
+                    licence_category TEXT NOT NULL CHECK (licence_category IN ('LMV', 'HMV', 'HGMV', 'Commercial_Passenger', 'Special_Hazardous', 'Other')),
+                    licence_issue_date DATE,
+                    licence_expiry_date DATE NOT NULL,
+                    licence_verification_status TEXT DEFAULT 'Pending' CHECK (licence_verification_status IN ('Pending', 'Verified', 'Rejected', 'Expired')),
+                    verified_by_user_id INTEGER REFERENCES users(id),
+                    verified_at TIMESTAMP,
+                    assigned_vehicle_id INTEGER REFERENCES transport_vehicles(id),
+                    duty_status TEXT DEFAULT 'Available' CHECK (duty_status IN ('Available', 'On_Duty', 'On_Trip', 'Off_Duty', 'On_Leave', 'Suspended')),
+                    badge_number TEXT,
+                    emergency_contact_name TEXT,
+                    emergency_contact_phone TEXT,
+                    medical_fitness_expiry DATE,
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. transport_attendants
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_attendants (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    attendant_code TEXT UNIQUE NOT NULL,
+                    user_id INTEGER NOT NULL REFERENCES users(id),
+                    employee_id INTEGER REFERENCES employee_profiles(id),
+                    assigned_vehicle_id INTEGER REFERENCES transport_vehicles(id),
+                    duty_status TEXT DEFAULT 'Available' CHECK (duty_status IN ('Available', 'On_Duty', 'On_Trip', 'Off_Duty', 'On_Leave')),
+                    first_aid_certified INTEGER DEFAULT 0,
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. transport_fleet_routes
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_fleet_routes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    route_code TEXT UNIQUE NOT NULL,
+                    route_name TEXT NOT NULL,
+                    route_category TEXT DEFAULT 'Regular' CHECK (route_category IN ('Regular', 'Shuttle', 'Emergency', 'Special_Event', 'Logistics')),
+                    service_id INTEGER REFERENCES transport_services(id),
+                    origin TEXT NOT NULL,
+                    destination TEXT NOT NULL,
+                    planned_distance_km REAL DEFAULT 0.0,
+                    estimated_duration_minutes INTEGER DEFAULT 0,
+                    assigned_vehicle_id INTEGER REFERENCES transport_vehicles(id),
+                    operating_days TEXT DEFAULT 'Mon,Tue,Wed,Thu,Fri',
+                    scheduled_departure_time TEXT,
+                    scheduled_return_time TEXT,
+                    total_stops_count INTEGER DEFAULT 2,
+                    max_capacity INTEGER DEFAULT 40,
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. transport_route_stops
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_route_stops (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    route_id INTEGER NOT NULL REFERENCES transport_fleet_routes(id),
+                    stop_order INTEGER NOT NULL CHECK (stop_order >= 1),
+                    stop_name TEXT NOT NULL,
+                    landmark TEXT,
+                    latitude REAL,
+                    longitude REAL,
+                    scheduled_arrival_offset_mins INTEGER DEFAULT 0,
+                    is_pickup_point INTEGER DEFAULT 1,
+                    is_dropoff_point INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 7. transport_student_allocations
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_student_allocations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    allocation_code TEXT UNIQUE NOT NULL,
+                    student_id INTEGER NOT NULL REFERENCES students(id),
+                    service_id INTEGER REFERENCES transport_services(id),
+                    route_id INTEGER NOT NULL REFERENCES transport_fleet_routes(id),
+                    pickup_stop_id INTEGER REFERENCES transport_route_stops(id),
+                    dropoff_stop_id INTEGER REFERENCES transport_route_stops(id),
+                    effective_start_date DATE NOT NULL,
+                    effective_end_date DATE NOT NULL,
+                    allocation_status TEXT DEFAULT 'Approved' CHECK (allocation_status IN ('Applied', 'Under_Review', 'Approved', 'Waitlisted', 'Active', 'Cancelled', 'Expired')),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    pass_number TEXT UNIQUE,
+                    fee_period TEXT DEFAULT 'Monthly',
+                    fee_amount_paise INTEGER DEFAULT 0,
+                    special_instructions TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 8. transport_booking_requests
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_booking_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    request_code TEXT UNIQUE NOT NULL,
+                    requested_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    request_category TEXT NOT NULL CHECK (request_category IN ('Regular_Student', 'Staff_Transport', 'Special_Trip', 'Campus_Event', 'Emergency_Medical', 'Administrative', 'Logistics')),
+                    origin TEXT NOT NULL,
+                    destination TEXT NOT NULL,
+                    travel_date DATE NOT NULL,
+                    departure_time TEXT NOT NULL,
+                    estimated_return_time TEXT,
+                    passenger_count INTEGER NOT NULL CHECK (passenger_count > 0),
+                    required_vehicle_category TEXT,
+                    purpose TEXT NOT NULL,
+                    approval_status TEXT DEFAULT 'Submitted' CHECK (approval_status IN ('Submitted', 'Under_Review', 'Approved', 'Rejected', 'Scheduled', 'Assigned', 'Completed', 'Cancelled')),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    assigned_vehicle_id INTEGER REFERENCES transport_vehicles(id),
+                    assigned_driver_id INTEGER REFERENCES transport_drivers(id),
+                    trip_id INTEGER,
+                    remarks TEXT,
+                    legacy_requisition_id INTEGER REFERENCES transport_requisitions(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 9. transport_trips
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_trips (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    trip_code TEXT UNIQUE NOT NULL,
+                    trip_category TEXT NOT NULL CHECK (trip_category IN ('Scheduled_Route', 'Special_Requisition', 'Shuttle', 'Emergency', 'Maintenance_Run')),
+                    route_id INTEGER REFERENCES transport_fleet_routes(id),
+                    vehicle_id INTEGER NOT NULL REFERENCES transport_vehicles(id),
+                    driver_id INTEGER NOT NULL REFERENCES transport_drivers(id),
+                    attendant_id INTEGER REFERENCES transport_attendants(id),
+                    booking_request_id INTEGER REFERENCES transport_booking_requests(id),
+                    scheduled_departure TIMESTAMP NOT NULL,
+                    scheduled_arrival TIMESTAMP,
+                    actual_departure TIMESTAMP,
+                    actual_arrival TIMESTAMP,
+                    start_odometer_km REAL DEFAULT 0.0,
+                    end_odometer_km REAL DEFAULT 0.0,
+                    total_distance_km REAL DEFAULT 0.0,
+                    passenger_count INTEGER DEFAULT 0,
+                    trip_status TEXT DEFAULT 'Scheduled' CHECK (trip_status IN ('Scheduled', 'Vehicle_Assigned', 'Driver_Assigned', 'Ready_For_Departure', 'In_Progress', 'Delayed', 'Completed', 'Cancelled', 'Interrupted')),
+                    delay_minutes INTEGER DEFAULT 0,
+                    delay_reason TEXT,
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 10. transport_trip_passengers
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_trip_passengers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    trip_id INTEGER NOT NULL REFERENCES transport_trips(id),
+                    student_id INTEGER REFERENCES students(id),
+                    user_id INTEGER REFERENCES users(id),
+                    allocation_id INTEGER REFERENCES transport_student_allocations(id),
+                    pickup_stop_id INTEGER REFERENCES transport_route_stops(id),
+                    dropoff_stop_id INTEGER REFERENCES transport_route_stops(id),
+                    boarding_status TEXT DEFAULT 'Scheduled' CHECK (boarding_status IN ('Scheduled', 'Boarded', 'Completed', 'Absent', 'Cancelled')),
+                    boarding_time TIMESTAMP,
+                    dropoff_time TIMESTAMP,
+                    verified_by_user_id INTEGER REFERENCES users(id),
+                    qr_verified INTEGER DEFAULT 0,
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. transport_vehicle_inspections
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_vehicle_inspections (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    inspection_code TEXT UNIQUE NOT NULL,
+                    vehicle_id INTEGER NOT NULL REFERENCES transport_vehicles(id),
+                    trip_id INTEGER REFERENCES transport_trips(id),
+                    inspector_user_id INTEGER NOT NULL REFERENCES users(id),
+                    inspection_date TIMESTAMP NOT NULL,
+                    odometer_reading_km REAL NOT NULL,
+                    fuel_level_percent REAL DEFAULT 100.0,
+                    tyres_condition TEXT DEFAULT 'Good' CHECK (tyres_condition IN ('Good', 'Fair', 'Worn', 'Critical')),
+                    brakes_condition TEXT DEFAULT 'Good' CHECK (brakes_condition IN ('Good', 'Fair', 'Defective', 'Critical')),
+                    lights_indicators TEXT DEFAULT 'Good' CHECK (lights_indicators IN ('Good', 'Partial_Fault', 'Failed')),
+                    mirrors_seatbelts TEXT DEFAULT 'Good' CHECK (mirrors_seatbelts IN ('Good', 'Faulty')),
+                    emergency_equipment TEXT DEFAULT 'Present' CHECK (emergency_equipment IN ('Present', 'Missing_FirstAid', 'Missing_Extinguisher', 'Missing_All')),
+                    visible_damage_notes TEXT,
+                    overall_result TEXT NOT NULL CHECK (overall_result IN ('Passed', 'Passed_With_Defects', 'Failed')),
+                    is_safe_to_operate INTEGER DEFAULT 1,
+                    override_authorized_by INTEGER REFERENCES users(id),
+                    override_reason TEXT,
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 12. transport_gps_devices
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_gps_devices (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    device_imei TEXT UNIQUE NOT NULL,
+                    device_model TEXT,
+                    tracking_provider TEXT DEFAULT 'Generic_HTTP' CHECK (tracking_provider IN ('Generic_HTTP', 'Traccar', 'Teltonika', 'Queclink', 'AIS140', 'Simulated_Test')),
+                    vehicle_id INTEGER REFERENCES transport_vehicles(id),
+                    sim_card_number TEXT,
+                    is_active INTEGER DEFAULT 1,
+                    last_heartbeat TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 13. transport_gps_locations
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_gps_locations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    device_id INTEGER REFERENCES transport_gps_devices(id),
+                    vehicle_id INTEGER NOT NULL REFERENCES transport_vehicles(id),
+                    trip_id INTEGER REFERENCES transport_trips(id),
+                    latitude REAL NOT NULL,
+                    longitude REAL NOT NULL,
+                    speed_kmh REAL DEFAULT 0.0,
+                    heading_degrees REAL DEFAULT 0.0,
+                    altitude_m REAL DEFAULT 0.0,
+                    gps_timestamp TIMESTAMP NOT NULL,
+                    data_freshness_status TEXT DEFAULT 'Live' CHECK (data_freshness_status IN ('Live', 'Delayed', 'Stale')),
+                    is_valid_fix INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 14. transport_geofences
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_geofences (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    geofence_code TEXT UNIQUE NOT NULL,
+                    geofence_name TEXT NOT NULL,
+                    geofence_type TEXT NOT NULL CHECK (geofence_type IN ('Campus', 'Hostel', 'Stop', 'Depot', 'Restricted_Zone', 'Custom')),
+                    center_latitude REAL NOT NULL,
+                    center_longitude REAL NOT NULL,
+                    radius_meters REAL NOT NULL CHECK (radius_meters > 0),
+                    polygon_coordinates_json TEXT,
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 15. transport_geofence_events
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_geofence_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    geofence_id INTEGER NOT NULL REFERENCES transport_geofences(id),
+                    vehicle_id INTEGER NOT NULL REFERENCES transport_vehicles(id),
+                    trip_id INTEGER REFERENCES transport_trips(id),
+                    event_type TEXT NOT NULL CHECK (event_type IN ('Entry', 'Exit', 'Dwell_Excess', 'Route_Deviation', 'Unauthorized_Stop')),
+                    event_timestamp TIMESTAMP NOT NULL,
+                    latitude REAL NOT NULL,
+                    longitude REAL NOT NULL,
+                    speed_kmh REAL DEFAULT 0.0,
+                    acknowledged INTEGER DEFAULT 0
+                );
+            """)
+
+            # 16. transport_vehicle_documents
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_vehicle_documents (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    vehicle_id INTEGER NOT NULL REFERENCES transport_vehicles(id),
+                    document_type TEXT NOT NULL CHECK (document_type IN ('Registration_Certificate', 'Insurance', 'Fitness_Certificate', 'Pollution_PUC', 'National_Permit', 'State_Permit', 'Road_Tax', 'Speed_Governor_Cert', 'Other')),
+                    document_number TEXT NOT NULL,
+                    issuing_authority TEXT,
+                    issue_date DATE NOT NULL,
+                    expiry_date DATE NOT NULL,
+                    verification_status TEXT DEFAULT 'Pending' CHECK (verification_status IN ('Pending', 'Verified', 'Rejected', 'Expired')),
+                    verified_by_user_id INTEGER REFERENCES users(id),
+                    document_attachment_url TEXT,
+                    renewal_reminder_days INTEGER DEFAULT 30,
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 17. transport_fuel_logs
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_fuel_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    fuel_log_code TEXT UNIQUE NOT NULL,
+                    vehicle_id INTEGER NOT NULL REFERENCES transport_vehicles(id),
+                    trip_id INTEGER REFERENCES transport_trips(id),
+                    driver_id INTEGER REFERENCES transport_drivers(id),
+                    fuel_type TEXT NOT NULL,
+                    fuel_quantity_litres REAL NOT NULL CHECK (fuel_quantity_litres > 0),
+                    rate_per_litre_paise INTEGER NOT NULL,
+                    total_cost_paise INTEGER NOT NULL,
+                    odometer_at_fueling_km REAL NOT NULL,
+                    fuel_station_name TEXT,
+                    fuel_receipt_no TEXT,
+                    fuel_card_txn_ref TEXT,
+                    fuel_date TIMESTAMP NOT NULL,
+                    recorded_by_user_id INTEGER REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 18. transport_expenses
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_expenses (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    expense_code TEXT UNIQUE NOT NULL,
+                    vehicle_id INTEGER NOT NULL REFERENCES transport_vehicles(id),
+                    trip_id INTEGER REFERENCES transport_trips(id),
+                    expense_category TEXT NOT NULL CHECK (expense_category IN ('Toll_Charges', 'Parking_Fee', 'Routine_Maintenance', 'Emergency_Repairs', 'Driver_Allowance', 'Cleaning_Washing', 'Permit_Fees', 'Other')),
+                    amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+                    expense_date DATE NOT NULL,
+                    invoice_reference TEXT,
+                    vendor_name TEXT,
+                    approval_status TEXT DEFAULT 'Approved' CHECK (approval_status IN ('Submitted', 'Approved', 'Rejected', 'Reimbursed')),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 19. transport_incidents
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_incidents (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    incident_code TEXT UNIQUE NOT NULL,
+                    trip_id INTEGER REFERENCES transport_trips(id),
+                    vehicle_id INTEGER NOT NULL REFERENCES transport_vehicles(id),
+                    driver_id INTEGER REFERENCES transport_drivers(id),
+                    incident_category TEXT NOT NULL CHECK (incident_category IN ('Vehicle_Breakdown', 'Road_Accident', 'Passenger_Injury', 'Route_Deviation', 'Unauthorized_Stop', 'Vehicle_Damage', 'Passenger_Mismatch', 'Transport_Delay', 'Other')),
+                    severity TEXT NOT NULL CHECK (severity IN ('Minor', 'Moderate', 'Severe', 'Critical')),
+                    incident_timestamp TIMESTAMP NOT NULL,
+                    incident_location TEXT,
+                    description TEXT NOT NULL,
+                    affected_passenger_count INTEGER DEFAULT 0,
+                    immediate_action_taken TEXT,
+                    corrective_work_order_id INTEGER REFERENCES work_orders(id),
+                    investigation_status TEXT DEFAULT 'Reported' CHECK (investigation_status IN ('Reported', 'Investigating', 'Action_Taken', 'Resolved', 'Closed')),
+                    resolution_notes TEXT,
+                    reported_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    investigated_by_user_id INTEGER REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 20. transport_audit_logs
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS transport_audit_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    action_type TEXT NOT NULL,
+                    entity_type TEXT NOT NULL,
+                    entity_id INTEGER NOT NULL,
+                    details TEXT,
+                    user_id INTEGER REFERENCES users(id),
+                    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # Indexes
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_trv_reg ON transport_vehicles(registration_number);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_trv_status ON transport_vehicles(operational_status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_trd_user ON transport_drivers(user_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_trd_lic ON transport_drivers(licence_number);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_trr_cat ON transport_fleet_routes(route_category);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_trrs_route ON transport_route_stops(route_id, stop_order);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_trsa_student ON transport_student_allocations(student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_trt_vehicle ON transport_trips(vehicle_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_trt_driver ON transport_trips(driver_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_trt_status ON transport_trips(trip_status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tloc_veh_time ON transport_gps_locations(vehicle_id, gps_timestamp);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tdoc_veh_exp ON transport_vehicle_documents(vehicle_id, expiry_date);")
+
+            # Seed Default Transport Services
+            cursor.execute("""
+                INSERT OR IGNORE INTO transport_services (id, service_code, service_name, category, operating_days, operating_hours, description)
+                VALUES
+                (1, 'SRV-STU-DAY', 'Daily Student College Transit', 'Student_Transport', 'Mon,Tue,Wed,Thu,Fri,Sat', '07:30-18:30', 'Scheduled student transport between hostel campus and academic colleges'),
+                (2, 'SRV-HSH-CIR', 'Inter-Hostel Circular Shuttle', 'Hostel_Shuttle', 'Mon,Tue,Wed,Thu,Fri,Sat,Sun', '06:00-23:00', 'Continuous circular shuttle between residential hostels, library, and dining complexes'),
+                (3, 'SRV-EMG-MED', '24/7 Campus Medical Transit', 'Emergency_Transport', 'Mon,Tue,Wed,Thu,Fri,Sat,Sun', '00:00-23:59', 'Emergency ambulance and medical transit to civil hospital and health centres'),
+                (4, 'SRV-STF-TRN', 'Faculty & Staff Commuter Transit', 'Staff_Transport', 'Mon,Tue,Wed,Thu,Fri', '08:00-19:00', 'Dedicated transit for faculty and non-teaching residential staff'),
+                (5, 'SRV-ADM-LOG', 'Institutional Logistics & Supply Dispatch', 'Institutional_Logistics', 'Mon,Tue,Wed,Thu,Fri,Sat', '09:00-18:00', 'Logistical transport for mess rations, linen, inventory, and examination materials');
+            """)
+
+            # Seed Permissions under 'transport' namespace
+            transport_permissions = [
+                ("transport.dashboard.view", "View transport dashboard, KPIs and fleet telemetry", "transport"),
+                ("transport.vehicles.view", "View fleet vehicle register and documents", "transport"),
+                ("transport.vehicles.manage", "Register, update, and manage fleet vehicles", "transport"),
+                ("transport.drivers.view", "View driver profiles, duty status, and licences", "transport"),
+                ("transport.drivers.manage", "Manage driver onboarding, licensing, and assignments", "transport"),
+                ("transport.routes.view", "View transport routes and stop sequences", "transport"),
+                ("transport.routes.manage", "Create, edit, and organize routes and stops", "transport"),
+                ("transport.allocations.manage", "Allocate and manage student transport passes", "transport"),
+                ("transport.requests.submit", "Submit transport booking requisitions", "transport"),
+                ("transport.requests.approve", "Approve or reject transport booking requests", "transport"),
+                ("transport.trips.schedule", "Schedule, assign, and dispatch fleet trips", "transport"),
+                ("transport.trips.execute", "Start, record progress, and complete fleet trips", "transport"),
+                ("transport.passengers.board", "Record passenger boarding and trip attendance", "transport"),
+                ("transport.inspections.manage", "Conduct and record pre-trip vehicle safety checklists", "transport"),
+                ("transport.gps.view", "View GPS vehicle tracking and telemetry locations", "transport"),
+                ("transport.geofences.manage", "Configure and monitor geofences and alerts", "transport"),
+                ("transport.documents.manage", "Manage vehicle legal compliance documents and renewals", "transport"),
+                ("transport.fuel.manage", "Log fuel consumption, expenses, and invoices", "transport"),
+                ("transport.incidents.manage", "Report, investigate, and resolve transport safety incidents", "transport"),
+                ("transport.reports.view", "Access and export transport operational and SLA reports", "transport")
+            ]
+
+            for p_code, p_desc, p_mod in transport_permissions:
+                cursor.execute("INSERT OR IGNORE INTO permissions (code, description, module) VALUES (?, ?, ?);", (p_code, p_desc, p_mod))
+
+            # Grant permissions to roles
+            cursor.execute("SELECT id, code FROM permissions WHERE module = 'transport'")
+            perm_map = {row[1]: row[0] for row in cursor.fetchall()}
+
+            all_perm_ids = list(perm_map.values())
+            for role_id in [1, 2, 58]:  # super_admin, hostel_admin, transport_supervisor
+                for pid in all_perm_ids:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, pid))
+
+            warden_perms = [
+                "transport.dashboard.view", "transport.vehicles.view", "transport.drivers.view",
+                "transport.routes.view", "transport.allocations.manage", "transport.requests.submit",
+                "transport.requests.approve", "transport.trips.execute", "transport.passengers.board",
+                "transport.gps.view", "transport.incidents.manage", "transport.reports.view"
+            ]
+            for pcode in warden_perms:
+                if pcode in perm_map:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (3, perm_map[pcode]))
+
+            accountant_perms = [
+                "transport.dashboard.view", "transport.vehicles.view", "transport.fuel.manage",
+                "transport.documents.manage", "transport.reports.view"
+            ]
+            for pcode in accountant_perms:
+                if pcode in perm_map:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (6, perm_map[pcode]))
+
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 055 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "055_m410_transport_fleet_gps_management", "M4.10 Transport, Vehicle, Driver, Route & GPS Management", commit=False)
+            applied_now.append("055_m410_transport_fleet_gps_management")
+            logger.info("Migration 055_m410_transport_fleet_gps_management applied successfully.")
+
+        # Migration 056: Module 4.11 Student & Parent/Guardian Self-Service Portals (Phase 26)
+        if "056_m411_student_parent_self_service_portals" not in applied:
+            logger.info("Applying Migration 056_m411_student_parent_self_service_portals...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. portal_student_preferences
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS portal_student_preferences (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    student_id INTEGER NOT NULL UNIQUE REFERENCES students(id) ON DELETE CASCADE,
+                    theme TEXT NOT NULL DEFAULT 'system' CHECK (theme IN ('light', 'dark', 'system')),
+                    dashboard_layout TEXT DEFAULT 'standard',
+                    preferred_language TEXT DEFAULT 'en',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. portal_student_profile_update_requests
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS portal_student_profile_update_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    request_code TEXT NOT NULL UNIQUE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    field_name TEXT NOT NULL CHECK (field_name IN ('phone', 'current_address', 'permanent_address', 'city', 'state', 'postal_code', 'blood_group', 'emergency_contact_name', 'emergency_contact_phone', 'guardian_phone', 'guardian_email')),
+                    old_value TEXT,
+                    new_value TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    supporting_document_url TEXT,
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Approved', 'Rejected', 'Cancelled')),
+                    reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    reviewed_at TIMESTAMP,
+                    review_notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. portal_student_attendance_disputes
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS portal_student_attendance_disputes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    dispute_code TEXT NOT NULL UNIQUE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    attendance_id INTEGER REFERENCES attendance(id) ON DELETE SET NULL,
+                    attendance_date DATE NOT NULL,
+                    recorded_status TEXT NOT NULL,
+                    claimed_status TEXT NOT NULL CHECK (claimed_status IN ('Present', 'On_Leave', 'Official_Duty', 'Medical_Leave')),
+                    reason TEXT NOT NULL,
+                    supporting_document_url TEXT,
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Approved', 'Rejected', 'Under_Review')),
+                    reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    reviewed_at TIMESTAMP,
+                    resolution_remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. portal_student_service_requests
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS portal_student_service_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    request_code TEXT NOT NULL UNIQUE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    request_type TEXT NOT NULL CHECK (request_type IN ('Room_Change', 'Mess_Feedback', 'Bonafide_Certificate', 'Fee_Receipt_Copy', 'Hostel_ID_Card', 'Medical_Appointment_Request', 'General_Support')),
+                    category TEXT NOT NULL DEFAULT 'General',
+                    subject TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    priority TEXT NOT NULL DEFAULT 'Normal' CHECK (priority IN ('Low', 'Normal', 'High', 'Urgent')),
+                    status TEXT NOT NULL DEFAULT 'Submitted' CHECK (status IN ('Submitted', 'In_Progress', 'Resolved', 'Rejected', 'Cancelled')),
+                    assigned_department TEXT DEFAULT 'Hostel_Administration',
+                    assigned_to INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    resolution_notes TEXT,
+                    resolved_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. guardian_accounts
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS guardian_accounts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+                    full_name TEXT NOT NULL,
+                    relationship_to_ward TEXT NOT NULL CHECK (relationship_to_ward IN ('Father', 'Mother', 'Guardian', 'Local_Guardian', 'Parent', 'Other')),
+                    phone TEXT NOT NULL,
+                    email TEXT NOT NULL,
+                    occupation TEXT,
+                    residential_address TEXT,
+                    account_status TEXT NOT NULL DEFAULT 'Active' CHECK (account_status IN ('Pending_Verification', 'Active', 'Suspended', 'Deactivated')),
+                    verified_at TIMESTAMP,
+                    verified_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. guardian_verifications
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS guardian_verifications (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    verification_code TEXT NOT NULL UNIQUE,
+                    guardian_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    government_id_type TEXT NOT NULL CHECK (government_id_type IN ('Aadhaar', 'Passport', 'Voter_ID', 'Driving_License', 'PAN', 'National_ID')),
+                    id_document_masked TEXT NOT NULL,
+                    document_proof_url TEXT,
+                    verification_status TEXT NOT NULL DEFAULT 'Pending' CHECK (verification_status IN ('Pending', 'Verified', 'Rejected', 'Expired')),
+                    verified_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    verified_at TIMESTAMP,
+                    rejection_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 7. student_guardian_relationships
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS student_guardian_relationships (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    relationship_code TEXT NOT NULL UNIQUE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    guardian_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    relationship_type TEXT NOT NULL CHECK (relationship_type IN ('Father', 'Mother', 'Legal_Guardian', 'Local_Guardian', 'Parent', 'Other')),
+                    is_primary INTEGER NOT NULL DEFAULT 1 CHECK (is_primary IN (0, 1)),
+                    is_emergency_contact INTEGER NOT NULL DEFAULT 1 CHECK (is_emergency_contact IN (0, 1)),
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Pending_Consent', 'Pending_Verification', 'Active', 'Suspended', 'Revoked')),
+                    student_consent_granted INTEGER NOT NULL DEFAULT 1 CHECK (student_consent_granted IN (0, 1)),
+                    student_consent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    approved_at TIMESTAMP,
+                    revoked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    revocation_reason TEXT,
+                    revoked_at TIMESTAMP,
+                    valid_from DATE NOT NULL DEFAULT (CURRENT_DATE),
+                    valid_until DATE,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE (student_id, guardian_user_id)
+                );
+            """)
+
+            # 8. guardian_access_scopes
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS guardian_access_scopes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    relationship_id INTEGER NOT NULL UNIQUE REFERENCES student_guardian_relationships(id) ON DELETE CASCADE,
+                    scope_basic_profile INTEGER NOT NULL DEFAULT 1 CHECK (scope_basic_profile IN (0, 1)),
+                    scope_hostel_room INTEGER NOT NULL DEFAULT 1 CHECK (scope_hostel_room IN (0, 1)),
+                    scope_attendance INTEGER NOT NULL DEFAULT 1 CHECK (scope_attendance IN (0, 1)),
+                    scope_fee_finances INTEGER NOT NULL DEFAULT 1 CHECK (scope_fee_finances IN (0, 1)),
+                    scope_leave_outpass INTEGER NOT NULL DEFAULT 1 CHECK (scope_leave_outpass IN (0, 1)),
+                    scope_transport INTEGER NOT NULL DEFAULT 1 CHECK (scope_transport IN (0, 1)),
+                    scope_announcements INTEGER NOT NULL DEFAULT 1 CHECK (scope_announcements IN (0, 1)),
+                    scope_documents INTEGER NOT NULL DEFAULT 1 CHECK (scope_documents IN (0, 1)),
+                    scope_medical_summary INTEGER NOT NULL DEFAULT 0 CHECK (scope_medical_summary IN (0, 1)),
+                    last_updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 9. guardian_requests
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS guardian_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    request_code TEXT NOT NULL UNIQUE,
+                    guardian_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    category TEXT NOT NULL CHECK (category IN ('Contact_Update', 'Information_Clarification', 'Appointment_Request', 'Hostel_Inquiry', 'Fee_Inquiry', 'Leave_Communication', 'Transport_Inquiry', 'General_Query')),
+                    department TEXT NOT NULL CHECK (department IN ('Warden', 'Accounts', 'Administration', 'Transport', 'Chief_Warden')),
+                    subject TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    priority TEXT NOT NULL DEFAULT 'Normal' CHECK (priority IN ('Low', 'Normal', 'High', 'Urgent')),
+                    status TEXT NOT NULL DEFAULT 'Submitted' CHECK (status IN ('Submitted', 'Under_Review', 'Responded', 'Resolved', 'Closed')),
+                    response_text TEXT,
+                    responded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    responded_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 10. portal_notification_preferences
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS portal_notification_preferences (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+                    user_type TEXT NOT NULL CHECK (user_type IN ('Student', 'Guardian')),
+                    email_enabled INTEGER NOT NULL DEFAULT 1 CHECK (email_enabled IN (0, 1)),
+                    sms_enabled INTEGER NOT NULL DEFAULT 1 CHECK (sms_enabled IN (0, 1)),
+                    in_app_enabled INTEGER NOT NULL DEFAULT 1 CHECK (in_app_enabled IN (0, 1)),
+                    push_enabled INTEGER NOT NULL DEFAULT 0 CHECK (push_enabled IN (0, 1)),
+                    leave_alerts INTEGER NOT NULL DEFAULT 1 CHECK (leave_alerts IN (0, 1)),
+                    attendance_alerts INTEGER NOT NULL DEFAULT 1 CHECK (attendance_alerts IN (0, 1)),
+                    fee_reminders INTEGER NOT NULL DEFAULT 1 CHECK (fee_reminders IN (0, 1)),
+                    transport_updates INTEGER NOT NULL DEFAULT 1 CHECK (transport_updates IN (0, 1)),
+                    announcements INTEGER NOT NULL DEFAULT 1 CHECK (announcements IN (0, 1)),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. portal_access_logs
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS portal_access_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    log_code TEXT NOT NULL UNIQUE,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    role TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    resource_type TEXT NOT NULL,
+                    resource_id TEXT,
+                    student_id INTEGER REFERENCES students(id) ON DELETE SET NULL,
+                    status TEXT NOT NULL DEFAULT 'Success' CHECK (status IN ('Success', 'Denied', 'Error')),
+                    ip_address TEXT DEFAULT '127.0.0.1',
+                    user_agent TEXT,
+                    details TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # Indices
+            portal_indices = [
+                "CREATE INDEX IF NOT EXISTS idx_portal_stu_pref_sid ON portal_student_preferences(student_id);",
+                "CREATE INDEX IF NOT EXISTS idx_portal_prof_req_sid ON portal_student_profile_update_requests(student_id);",
+                "CREATE INDEX IF NOT EXISTS idx_portal_prof_req_status ON portal_student_profile_update_requests(status);",
+                "CREATE INDEX IF NOT EXISTS idx_portal_att_disp_sid ON portal_student_attendance_disputes(student_id);",
+                "CREATE INDEX IF NOT EXISTS idx_portal_att_disp_status ON portal_student_attendance_disputes(status);",
+                "CREATE INDEX IF NOT EXISTS idx_portal_svc_req_sid ON portal_student_service_requests(student_id);",
+                "CREATE INDEX IF NOT EXISTS idx_portal_svc_req_status ON portal_student_service_requests(status);",
+                "CREATE INDEX IF NOT EXISTS idx_guardian_acc_user ON guardian_accounts(user_id);",
+                "CREATE INDEX IF NOT EXISTS idx_guardian_verif_user ON guardian_verifications(guardian_user_id);",
+                "CREATE INDEX IF NOT EXISTS idx_stu_guard_rel_sid ON student_guardian_relationships(student_id);",
+                "CREATE INDEX IF NOT EXISTS idx_stu_guard_rel_guid ON student_guardian_relationships(guardian_user_id);",
+                "CREATE INDEX IF NOT EXISTS idx_stu_guard_rel_status ON student_guardian_relationships(status);",
+                "CREATE INDEX IF NOT EXISTS idx_guard_scopes_relid ON guardian_access_scopes(relationship_id);",
+                "CREATE INDEX IF NOT EXISTS idx_guard_req_guid ON guardian_requests(guardian_user_id);",
+                "CREATE INDEX IF NOT EXISTS idx_guard_req_sid ON guardian_requests(student_id);",
+                "CREATE INDEX IF NOT EXISTS idx_guard_req_status ON guardian_requests(status);",
+                "CREATE INDEX IF NOT EXISTS idx_portal_notif_pref_user ON portal_notification_preferences(user_id);",
+                "CREATE INDEX IF NOT EXISTS idx_portal_access_logs_user ON portal_access_logs(user_id);",
+                "CREATE INDEX IF NOT EXISTS idx_portal_access_logs_sid ON portal_access_logs(student_id);"
+            ]
+            for idx_sql in portal_indices:
+                cursor.execute(idx_sql)
+
+            # Backfill existing guardian links from parent_student_links and users
+            cursor.execute("""
+                INSERT OR IGNORE INTO guardian_accounts (user_id, full_name, relationship_to_ward, phone, email, account_status, verified_at)
+                SELECT u.id, u.first_name || ' ' || u.last_name, 'Parent', COALESCE(u.phone, '9810301000'), u.email, 'Active', CURRENT_TIMESTAMP
+                FROM users u
+                JOIN user_roles ur ON u.id = ur.user_id
+                JOIN roles r ON ur.role_id = r.id
+                WHERE r.name = 'parent_guardian';
+            """)
+
+            cursor.execute("""
+                INSERT OR IGNORE INTO student_guardian_relationships (
+                    relationship_code, student_id, guardian_user_id, relationship_type, is_primary, is_emergency_contact, status, student_consent_granted
+                )
+                SELECT 'SGR-' || psl.id || '-' || psl.student_id, psl.student_id, psl.parent_user_id, 'Father', 1, 1, 'Active', 1
+                FROM parent_student_links psl
+                JOIN users u ON psl.parent_user_id = u.id
+                JOIN students s ON psl.student_id = s.id
+                WHERE psl.status = 'Active';
+            """)
+
+            cursor.execute("""
+                INSERT OR IGNORE INTO guardian_access_scopes (
+                    relationship_id, scope_basic_profile, scope_hostel_room, scope_attendance, scope_fee_finances,
+                    scope_leave_outpass, scope_transport, scope_announcements, scope_documents, scope_medical_summary
+                )
+                SELECT sgr.id, 1, 1, 1, 1, 1, 1, 1, 1, 0
+                FROM student_guardian_relationships sgr;
+            """)
+
+            # Seed permissions
+            portal_permissions = [
+                ("portal.student.dashboard.view", "View student self-service dashboard", "Student Portal"),
+                ("portal.student.profile.view", "View student profile details", "Student Portal"),
+                ("portal.student.profile.update_request", "Submit profile update requests", "Student Portal"),
+                ("portal.student.attendance.view", "View personal attendance records", "Student Portal"),
+                ("portal.student.attendance.dispute", "Submit attendance dispute requests", "Student Portal"),
+                ("portal.student.room.view", "View room and bed allocation details", "Student Portal"),
+                ("portal.student.room.transfer_request", "Submit room change requests", "Student Portal"),
+                ("portal.student.leave.view", "View personal leave and outpasses", "Student Portal"),
+                ("portal.student.leave.request", "Submit leave and outpass requests", "Student Portal"),
+                ("portal.student.finance.view", "View invoices and payment receipts", "Student Portal"),
+                ("portal.student.mess.view", "View mess menus and schedules", "Student Portal"),
+                ("portal.student.mess.feedback", "Submit mess feedback", "Student Portal"),
+                ("portal.student.laundry.view", "View laundry orders and status", "Student Portal"),
+                ("portal.student.laundry.order", "Create laundry orders", "Student Portal"),
+                ("portal.student.transport.view", "View transport route and passes", "Student Portal"),
+                ("portal.student.maintenance.view", "View submitted maintenance requests", "Student Portal"),
+                ("portal.student.maintenance.create", "Submit maintenance or housekeeping requests", "Student Portal"),
+                ("portal.student.grievance.view", "View personal grievance status", "Student Portal"),
+                ("portal.student.grievance.create", "Submit grievances", "Student Portal"),
+                ("portal.student.medical.view", "View personal medical appointments", "Student Portal"),
+                ("portal.student.medical.request", "Request medical appointment", "Student Portal"),
+                ("portal.student.documents.view", "View personal documents", "Student Portal"),
+                ("portal.student.documents.request", "Request certificates and letters", "Student Portal"),
+                ("portal.student.preferences.manage", "Manage student portal preferences", "Student Portal"),
+                ("portal.guardian.dashboard.view", "View parent/guardian ward dashboard", "Guardian Portal"),
+                ("portal.guardian.profile.view", "View guardian profile and settings", "Guardian Portal"),
+                ("portal.guardian.ward.view", "View authorized linked ward profile", "Guardian Portal"),
+                ("portal.guardian.attendance.view", "View authorized ward attendance", "Guardian Portal"),
+                ("portal.guardian.finance.view", "View authorized ward invoices and dues", "Guardian Portal"),
+                ("portal.guardian.leave.view", "View authorized ward leave and outpasses", "Guardian Portal"),
+                ("portal.guardian.transport.view", "View authorized ward transport info", "Guardian Portal"),
+                ("portal.guardian.documents.view", "View authorized ward documents", "Guardian Portal"),
+                ("portal.guardian.requests.create", "Submit guardian inquiries and requests", "Guardian Portal"),
+                ("portal.guardian.requests.view", "View guardian inquiries and responses", "Guardian Portal"),
+                ("portal.guardian.preferences.manage", "Manage guardian notification preferences", "Guardian Portal"),
+                ("portal.admin.guardian_verification.manage", "Verify guardian KYC and identity", "Portal Administration"),
+                ("portal.admin.linking.manage", "Manage student-guardian relationships", "Portal Administration"),
+                ("portal.admin.scopes.manage", "Manage guardian access consent scopes", "Portal Administration"),
+                ("portal.admin.profile_requests.manage", "Review student profile update requests", "Portal Administration"),
+                ("portal.admin.attendance_disputes.manage", "Review student attendance disputes", "Portal Administration"),
+                ("portal.admin.guardian_requests.manage", "Respond to guardian inquiries", "Portal Administration"),
+                ("portal.admin.audit.view", "View portal access audit logs", "Portal Administration")
+            ]
+
+            for code, desc, mod in portal_permissions:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, code, description, module)
+                    VALUES (?, ?, ?, ?);
+                """, (code, code, desc, mod))
+
+            # Fetch permission IDs
+            perm_map = {}
+            for row in cursor.execute("SELECT id, code FROM permissions WHERE code LIKE 'portal.%';").fetchall():
+                perm_map[row[1]] = row[0]
+
+            # Role mappings
+            # Super Admin (1) gets all portal permissions
+            for pcode, pid in perm_map.items():
+                cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (1, pid))
+
+            # Hostel Admin / Director (2) gets all portal.admin.* and view permissions
+            for pcode, pid in perm_map.items():
+                if pcode.startswith("portal.admin.") or pcode.endswith(".view"):
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (2, pid))
+
+            # Student (5) gets all portal.student.* permissions
+            for pcode, pid in perm_map.items():
+                if pcode.startswith("portal.student."):
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (5, pid))
+
+            # Parent / Guardian (11) gets all portal.guardian.* permissions
+            for pcode, pid in perm_map.items():
+                if pcode.startswith("portal.guardian."):
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (11, pid))
+
+            # Warden (3) and Assistant Warden (4)
+            warden_portal_perms = [
+                "portal.admin.profile_requests.manage", "portal.admin.attendance_disputes.manage",
+                "portal.admin.guardian_requests.manage", "portal.admin.linking.manage",
+                "portal.student.dashboard.view", "portal.guardian.dashboard.view"
+            ]
+            for pcode in warden_portal_perms:
+                if pcode in perm_map:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (3, perm_map[pcode]))
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (4, perm_map[pcode]))
+
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 056 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "056_m411_student_parent_self_service_portals", "M4.11 Student & Parent/Guardian Self-Service Portals", commit=False)
+            applied_now.append("056_m411_student_parent_self_service_portals")
+            logger.info("Migration 056_m411_student_parent_self_service_portals applied successfully.")
+
+
+
+
+
+
+
+
+
+
+        # Migration 057: Module 4.12 Medical, Healthcare, Pharmacy & Emergency Management (Phase 27)
+        if "057_m412_medical_healthcare_pharmacy_emergency" not in applied:
+            logger.info("Applying Migration 057_m412_medical_healthcare_pharmacy_emergency...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. clinics
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS clinics (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    clinic_code TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                    location_description TEXT,
+                    operating_hours TEXT DEFAULT '08:00 - 20:00',
+                    emergency_contact_phone TEXT,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. healthcare_staff
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS healthcare_staff (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    staff_code TEXT NOT NULL UNIQUE,
+                    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    employee_id INTEGER REFERENCES employee_profiles(id) ON DELETE SET NULL,
+                    full_name TEXT NOT NULL,
+                    designation TEXT NOT NULL CHECK (designation IN ('Doctor', 'Nurse', 'Pharmacist', 'Medical_Assistant', 'Clinic_Administrator')),
+                    specialization TEXT DEFAULT 'General Medicine',
+                    license_number TEXT,
+                    phone TEXT NOT NULL,
+                    email TEXT,
+                    clinic_id INTEGER REFERENCES clinics(id) ON DELETE SET NULL,
+                    duty_shift TEXT DEFAULT 'Day' CHECK (duty_shift IN ('Morning', 'Day', 'Evening', 'Night', 'Rotational')),
+                    is_available INTEGER NOT NULL DEFAULT 1,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. patient_healthcare_profiles
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS patient_healthcare_profiles (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    patient_type TEXT NOT NULL DEFAULT 'Student' CHECK (patient_type IN ('Student', 'Employee', 'Visitor')),
+                    patient_id INTEGER NOT NULL,
+                    unique_health_id TEXT NOT NULL UNIQUE,
+                    full_name TEXT NOT NULL,
+                    blood_group TEXT NOT NULL CHECK (blood_group IN ('A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown')),
+                    date_of_birth DATE,
+                    gender TEXT CHECK (gender IN ('Male', 'Female', 'Other')),
+                    emergency_contact_name TEXT NOT NULL,
+                    emergency_contact_phone TEXT NOT NULL,
+                    emergency_contact_relation TEXT DEFAULT 'Guardian',
+                    chronic_conditions TEXT DEFAULT '',
+                    ongoing_medications TEXT DEFAULT '',
+                    vaccination_summary TEXT DEFAULT '',
+                    insurance_provider TEXT DEFAULT '',
+                    insurance_policy_number TEXT DEFAULT '',
+                    dietary_restrictions TEXT DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(patient_type, patient_id)
+                );
+            """)
+
+            # 4. patient_allergies
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS patient_allergies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    patient_profile_id INTEGER NOT NULL REFERENCES patient_healthcare_profiles(id) ON DELETE CASCADE,
+                    allergen TEXT NOT NULL,
+                    allergy_type TEXT DEFAULT 'Drug' CHECK (allergy_type IN ('Drug', 'Food', 'Environmental', 'Insect', 'Other')),
+                    severity TEXT NOT NULL DEFAULT 'Moderate' CHECK (severity IN ('Mild', 'Moderate', 'Severe', 'Life_Threatening')),
+                    reaction_description TEXT,
+                    provenance TEXT NOT NULL DEFAULT 'Patient_Reported' CHECK (provenance IN ('Patient_Reported', 'Clinician_Recorded', 'Verified')),
+                    verified_by_doctor_id INTEGER REFERENCES healthcare_staff(id) ON DELETE SET NULL,
+                    recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. clinic_appointments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS clinic_appointments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    appointment_number TEXT NOT NULL UNIQUE,
+                    clinic_id INTEGER NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
+                    patient_profile_id INTEGER NOT NULL REFERENCES patient_healthcare_profiles(id) ON DELETE CASCADE,
+                    doctor_id INTEGER REFERENCES healthcare_staff(id) ON DELETE SET NULL,
+                    appointment_date DATE NOT NULL,
+                    time_slot TEXT NOT NULL,
+                    token_number INTEGER NOT NULL,
+                    appointment_reason TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Scheduled' CHECK (status IN ('Scheduled', 'Checked_In', 'In_Consultation', 'Completed', 'Cancelled', 'No_Show')),
+                    cancelled_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. clinic_consultations
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS clinic_consultations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    consultation_number TEXT NOT NULL UNIQUE,
+                    opd_visit_id INTEGER REFERENCES clinic_opd_visits(id) ON DELETE SET NULL,
+                    appointment_id INTEGER REFERENCES clinic_appointments(id) ON DELETE SET NULL,
+                    clinic_id INTEGER NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
+                    patient_profile_id INTEGER NOT NULL REFERENCES patient_healthcare_profiles(id) ON DELETE CASCADE,
+                    doctor_id INTEGER NOT NULL REFERENCES healthcare_staff(id) ON DELETE RESTRICT,
+                    chief_complaints TEXT NOT NULL,
+                    symptom_duration_days INTEGER DEFAULT 1,
+                    examination_findings TEXT,
+                    provisional_diagnosis TEXT NOT NULL,
+                    final_diagnosis TEXT,
+                    clinical_notes TEXT,
+                    bed_rest_recommended INTEGER DEFAULT 0,
+                    bed_rest_days INTEGER DEFAULT 0,
+                    sick_bay_admit_advised INTEGER DEFAULT 0,
+                    referral_advised INTEGER DEFAULT 0,
+                    follow_up_date DATE,
+                    status TEXT NOT NULL DEFAULT 'Completed' CHECK (status IN ('In_Progress', 'Completed', 'Draft')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 7. patient_vitals
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS patient_vitals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    patient_profile_id INTEGER NOT NULL REFERENCES patient_healthcare_profiles(id) ON DELETE CASCADE,
+                    consultation_id INTEGER REFERENCES clinic_consultations(id) ON DELETE SET NULL,
+                    opd_visit_id INTEGER REFERENCES clinic_opd_visits(id) ON DELETE SET NULL,
+                    recorded_by_staff_id INTEGER REFERENCES healthcare_staff(id) ON DELETE SET NULL,
+                    systolic_bp INTEGER,
+                    diastolic_bp INTEGER,
+                    pulse_rate INTEGER,
+                    temperature_f REAL,
+                    respiratory_rate INTEGER,
+                    spo2_pct INTEGER,
+                    height_cm REAL,
+                    weight_kg REAL,
+                    bmi REAL,
+                    is_abnormal INTEGER NOT NULL DEFAULT 0,
+                    abnormal_findings_summary TEXT,
+                    remarks TEXT,
+                    recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 8. pharmacy_medicines
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS pharmacy_medicines (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    medicine_code TEXT NOT NULL UNIQUE,
+                    generic_name TEXT NOT NULL,
+                    brand_name TEXT NOT NULL,
+                    category TEXT NOT NULL DEFAULT 'General' CHECK (category IN ('Antibiotic', 'Analgesic', 'Antipyretic', 'Antihistamine', 'Antacid', 'First_Aid', 'Chronic', 'General', 'Emergency', 'Other')),
+                    dosage_form TEXT NOT NULL CHECK (dosage_form IN ('Tablet', 'Capsule', 'Syrup', 'Injection', 'Ointment', 'Drops', 'Inhaler', 'Powder', 'Bandage', 'Other')),
+                    strength TEXT NOT NULL,
+                    manufacturer TEXT,
+                    unit_of_measure TEXT NOT NULL DEFAULT 'Piece',
+                    unit_price_paise INTEGER NOT NULL DEFAULT 0 CHECK (unit_price_paise >= 0),
+                    reorder_threshold INTEGER NOT NULL DEFAULT 50 CHECK (reorder_threshold >= 0),
+                    storage_instructions TEXT DEFAULT 'Room Temperature',
+                    requires_prescription INTEGER NOT NULL DEFAULT 1,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 9. pharmacy_batches
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS pharmacy_batches (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    medicine_id INTEGER NOT NULL REFERENCES pharmacy_medicines(id) ON DELETE CASCADE,
+                    batch_number TEXT NOT NULL,
+                    mfg_date DATE NOT NULL,
+                    expiry_date DATE NOT NULL,
+                    initial_quantity INTEGER NOT NULL CHECK (initial_quantity > 0),
+                    current_stock INTEGER NOT NULL CHECK (current_stock >= 0),
+                    purchase_cost_paise INTEGER NOT NULL DEFAULT 0 CHECK (purchase_cost_paise >= 0),
+                    mrp_paise INTEGER NOT NULL DEFAULT 0 CHECK (mrp_paise >= 0),
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Quarantined', 'Expired', 'Depleted', 'Recalled')),
+                    supplier_name TEXT,
+                    received_date DATE NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(medicine_id, batch_number)
+                );
+            """)
+
+            # 10. medical_prescriptions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS medical_prescriptions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    prescription_number TEXT NOT NULL UNIQUE,
+                    consultation_id INTEGER REFERENCES clinic_consultations(id) ON DELETE SET NULL,
+                    patient_profile_id INTEGER NOT NULL REFERENCES patient_healthcare_profiles(id) ON DELETE CASCADE,
+                    doctor_id INTEGER NOT NULL REFERENCES healthcare_staff(id) ON DELETE RESTRICT,
+                    prescribed_date DATE NOT NULL,
+                    diagnosis_summary TEXT NOT NULL,
+                    special_instructions TEXT,
+                    valid_until DATE NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Partially_Dispensed', 'Dispensed', 'Cancelled', 'Expired')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. prescription_items
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS prescription_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    prescription_id INTEGER NOT NULL REFERENCES medical_prescriptions(id) ON DELETE CASCADE,
+                    medicine_id INTEGER NOT NULL REFERENCES pharmacy_medicines(id) ON DELETE RESTRICT,
+                    dosage TEXT NOT NULL,
+                    frequency TEXT NOT NULL CHECK (frequency IN ('OD', 'BD', 'TDS', 'QID', 'SOS', 'PRN', 'Stat')),
+                    duration_days INTEGER NOT NULL CHECK (duration_days > 0),
+                    quantity_prescribed INTEGER NOT NULL CHECK (quantity_prescribed > 0),
+                    quantity_dispensed INTEGER NOT NULL DEFAULT 0 CHECK (quantity_dispensed >= 0),
+                    instructions TEXT,
+                    dispensation_status TEXT NOT NULL DEFAULT 'Pending' CHECK (dispensation_status IN ('Pending', 'Partially_Dispensed', 'Dispensed', 'Cancelled'))
+                );
+            """)
+
+            # 12. medicine_dispensations
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS medicine_dispensations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    dispensation_code TEXT NOT NULL UNIQUE,
+                    prescription_id INTEGER REFERENCES medical_prescriptions(id) ON DELETE SET NULL,
+                    prescription_item_id INTEGER REFERENCES prescription_items(id) ON DELETE SET NULL,
+                    opd_visit_id INTEGER REFERENCES clinic_opd_visits(id) ON DELETE SET NULL,
+                    patient_profile_id INTEGER NOT NULL REFERENCES patient_healthcare_profiles(id) ON DELETE CASCADE,
+                    medicine_id INTEGER NOT NULL REFERENCES pharmacy_medicines(id) ON DELETE RESTRICT,
+                    batch_id INTEGER NOT NULL REFERENCES pharmacy_batches(id) ON DELETE RESTRICT,
+                    quantity INTEGER NOT NULL CHECK (quantity > 0),
+                    unit_price_paise INTEGER NOT NULL DEFAULT 0 CHECK (unit_price_paise >= 0),
+                    total_price_paise INTEGER NOT NULL DEFAULT 0 CHECK (total_price_paise >= 0),
+                    dispensed_by_staff_id INTEGER REFERENCES healthcare_staff(id) ON DELETE SET NULL,
+                    dispensed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    notes TEXT
+                );
+            """)
+
+            # 13. sick_bay_beds
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sick_bay_beds (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    bed_code TEXT NOT NULL UNIQUE,
+                    clinic_id INTEGER NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
+                    ward_name TEXT NOT NULL DEFAULT 'General Observation',
+                    room_number TEXT NOT NULL,
+                    bed_number TEXT NOT NULL,
+                    bed_type TEXT NOT NULL DEFAULT 'General' CHECK (bed_type IN ('General', 'Isolation', 'Emergency', 'ICU_Holding')),
+                    status TEXT NOT NULL DEFAULT 'Available' CHECK (status IN ('Available', 'Occupied', 'Cleaning', 'Maintenance')),
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(clinic_id, room_number, bed_number)
+                );
+            """)
+
+            # 14. sick_bay_admissions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sick_bay_admissions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    admission_number TEXT NOT NULL UNIQUE,
+                    patient_profile_id INTEGER NOT NULL REFERENCES patient_healthcare_profiles(id) ON DELETE CASCADE,
+                    bed_id INTEGER NOT NULL REFERENCES sick_bay_beds(id) ON DELETE RESTRICT,
+                    admitted_by_doctor_id INTEGER NOT NULL REFERENCES healthcare_staff(id) ON DELETE RESTRICT,
+                    admitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    discharged_at TIMESTAMP,
+                    expected_discharge_date DATE,
+                    reason_for_admission TEXT NOT NULL,
+                    admission_diagnosis TEXT NOT NULL,
+                    discharge_summary TEXT,
+                    discharged_by_doctor_id INTEGER REFERENCES healthcare_staff(id) ON DELETE SET NULL,
+                    vitals_interval_hours INTEGER DEFAULT 4 CHECK (vitals_interval_hours > 0),
+                    status TEXT NOT NULL DEFAULT 'Admitted' CHECK (status IN ('Admitted', 'Under_Observation', 'Discharged', 'Transferred_Hospital')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 15. medical_emergencies
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS medical_emergencies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    emergency_code TEXT NOT NULL UNIQUE,
+                    patient_profile_id INTEGER REFERENCES patient_healthcare_profiles(id) ON DELETE SET NULL,
+                    patient_name TEXT NOT NULL,
+                    patient_type TEXT NOT NULL DEFAULT 'Student' CHECK (patient_type IN ('Student', 'Employee', 'Visitor', 'Unknown')),
+                    emergency_type TEXT NOT NULL CHECK (emergency_type IN ('Cardiac', 'Respiratory', 'Allergic_Reaction', 'Trauma_Fracture', 'Bleeding', 'Unconscious', 'Burn', 'Poisoning', 'Seizure', 'Acute_Pain', 'Other')),
+                    severity TEXT NOT NULL DEFAULT 'High' CHECK (severity IN ('Low', 'Moderate', 'High', 'Critical')),
+                    incident_location TEXT NOT NULL,
+                    hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                    reported_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    reported_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    chief_complaint TEXT NOT NULL,
+                    on_scene_treatment TEXT,
+                    triage_status TEXT NOT NULL DEFAULT 'Reported' CHECK (triage_status IN ('Reported', 'Responder_Dispatched', 'First_Aid_Administered', 'Ambulance_Dispatched', 'Transported_To_Hospital', 'Stabilized', 'Resolved', 'False_Alarm')),
+                    doctor_in_charge_id INTEGER REFERENCES healthcare_staff(id) ON DELETE SET NULL,
+                    resolved_at TIMESTAMP,
+                    resolution_notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 16. emergency_transports
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS emergency_transports (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    transport_code TEXT NOT NULL UNIQUE,
+                    emergency_id INTEGER REFERENCES medical_emergencies(id) ON DELETE CASCADE,
+                    patient_profile_id INTEGER REFERENCES patient_healthcare_profiles(id) ON DELETE SET NULL,
+                    vehicle_id INTEGER REFERENCES transport_vehicles(id) ON DELETE SET NULL,
+                    driver_id INTEGER REFERENCES transport_drivers(id) ON DELETE SET NULL,
+                    destination_hospital_name TEXT NOT NULL,
+                    destination_address TEXT,
+                    dispatch_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    hospital_arrival_time TIMESTAMP,
+                    return_time TIMESTAMP,
+                    paramedic_staff_name TEXT,
+                    handover_notes TEXT,
+                    status TEXT NOT NULL DEFAULT 'Dispatched' CHECK (status IN ('Dispatched', 'En_Route', 'Arrived_At_Hospital', 'Handover_Completed', 'Returned', 'Cancelled')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 17. medical_referrals
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS medical_referrals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    referral_code TEXT NOT NULL UNIQUE,
+                    patient_profile_id INTEGER NOT NULL REFERENCES patient_healthcare_profiles(id) ON DELETE CASCADE,
+                    consultation_id INTEGER REFERENCES clinic_consultations(id) ON DELETE SET NULL,
+                    emergency_id INTEGER REFERENCES medical_emergencies(id) ON DELETE SET NULL,
+                    referring_doctor_id INTEGER NOT NULL REFERENCES healthcare_staff(id) ON DELETE RESTRICT,
+                    destination_hospital_name TEXT NOT NULL,
+                    specialist_department TEXT NOT NULL,
+                    referral_reason TEXT NOT NULL,
+                    clinical_summary TEXT NOT NULL,
+                    urgency TEXT NOT NULL DEFAULT 'Routine' CHECK (urgency IN ('Routine', 'Priority', 'Immediate_Emergency')),
+                    transport_needed INTEGER DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'Referred' CHECK (status IN ('Referred', 'Appointment_Fixed', 'Consulted_External', 'Discharged_Back', 'Follow_Up_Received')),
+                    feedback_notes TEXT,
+                    referred_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 18. medical_expenses
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS medical_expenses (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    expense_code TEXT NOT NULL UNIQUE,
+                    patient_profile_id INTEGER NOT NULL REFERENCES patient_healthcare_profiles(id) ON DELETE CASCADE,
+                    service_type TEXT NOT NULL CHECK (service_type IN ('Consultation', 'Pharmacy', 'Sick_Bay', 'Ambulance_Transport', 'Diagnostic_Test', 'Consumables', 'Emergency_Care')),
+                    reference_table TEXT,
+                    reference_id INTEGER,
+                    gross_amount_paise INTEGER NOT NULL DEFAULT 0 CHECK (gross_amount_paise >= 0),
+                    subsidy_amount_paise INTEGER NOT NULL DEFAULT 0 CHECK (subsidy_amount_paise >= 0),
+                    discount_amount_paise INTEGER NOT NULL DEFAULT 0 CHECK (discount_amount_paise >= 0),
+                    net_amount_paise INTEGER NOT NULL DEFAULT 0 CHECK (net_amount_paise >= 0),
+                    billing_category TEXT NOT NULL DEFAULT 'Institutional_Free' CHECK (billing_category IN ('Institutional_Free', 'Subsidized', 'Chargeable', 'Covered_By_Insurance')),
+                    payment_status TEXT NOT NULL DEFAULT 'Paid' CHECK (payment_status IN ('Paid', 'Pending', 'Waived', 'Student_Account_Debited')),
+                    paid_at TIMESTAMP,
+                    billed_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 19. medical_audit_logs
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS medical_audit_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    action_type TEXT NOT NULL,
+                    entity_type TEXT NOT NULL,
+                    entity_id INTEGER NOT NULL,
+                    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    details TEXT,
+                    ip_address TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # Indexes
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_clinics_code ON clinics(clinic_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_healthcare_staff_code ON healthcare_staff(staff_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_healthcare_staff_user ON healthcare_staff(user_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_patient_profiles_uhid ON patient_healthcare_profiles(unique_health_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_patient_profiles_patient ON patient_healthcare_profiles(patient_type, patient_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_patient_allergies_profile ON patient_allergies(patient_profile_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_clinic_appointments_date ON clinic_appointments(appointment_date, clinic_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_clinic_appointments_patient ON clinic_appointments(patient_profile_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_clinic_consultations_patient ON clinic_consultations(patient_profile_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_patient_vitals_patient ON patient_vitals(patient_profile_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_pharmacy_medicines_code ON pharmacy_medicines(medicine_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_pharmacy_batches_med ON pharmacy_batches(medicine_id, expiry_date);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_prescriptions_patient ON medical_prescriptions(patient_profile_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_prescription_items_presc ON prescription_items(prescription_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dispensations_patient ON medicine_dispensations(patient_profile_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sick_bay_beds_clinic ON sick_bay_beds(clinic_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sick_bay_admissions_patient ON sick_bay_admissions(patient_profile_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_emergencies_severity ON medical_emergencies(severity, triage_status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_emergency_transports_emerg ON emergency_transports(emergency_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_referrals_patient ON medical_referrals(patient_profile_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_medical_expenses_patient ON medical_expenses(patient_profile_id);")
+
+            # Seed initial baseline data:
+            # 1. Main Campus Health Center
+            cursor.execute("""
+                INSERT OR IGNORE INTO clinics (id, clinic_code, name, hostel_id, location_description, operating_hours, emergency_contact_phone)
+                VALUES (1, 'CLN-MAIN-01', 'Central Campus Health & Medical Centre', 1, 'Ground Floor, Administrative Block B', '24x7 Emergency / OPD: 08:00 - 20:00', '+91 98765 00108');
+            """)
+
+            # 2. Staff: Doctor, Nurse, Pharmacist
+            med_user = cursor.execute("SELECT u.id FROM users u JOIN user_roles ur ON u.id = ur.user_id JOIN roles r ON ur.role_id = r.id WHERE r.name = 'medical_officer' LIMIT 1;").fetchone()
+            med_user_id = med_user[0] if med_user else 1
+
+            cursor.execute("""
+                INSERT OR IGNORE INTO healthcare_staff (id, staff_code, user_id, full_name, designation, specialization, license_number, phone, clinic_id)
+                VALUES 
+                (1, 'DOC-001', ?, 'Dr. Ananya Sharma, MBBS, MD', 'Doctor', 'General Medicine & Critical Care', 'MCI-2015-84920', '+91 98765 43210', 1),
+                (2, 'NUR-001', NULL, 'Nurse Rajesh Kumar, B.Sc Nursing', 'Nurse', 'Emergency Care & Triage', 'NUR-DEL-10492', '+91 98765 43211', 1),
+                (3, 'PHR-001', NULL, 'Sunita Verma, B.Pharm', 'Pharmacist', 'Clinical Pharmacy & Dispensing', 'PHARM-DL-88219', '+91 98765 43212', 1);
+            """, (med_user_id,))
+
+            # 3. Seed initial essential medicines catalog
+            medicines_data = [
+                ('MED-PCM-500', 'Paracetamol', 'Calpol / Crocin 500', 'Antipyretic', 'Tablet', '500mg', 'GSK Healthcare', 'Strip', 2000, 100, 0),
+                ('MED-IBU-400', 'Ibuprofen', 'Brufen 400', 'Analgesic', 'Tablet', '400mg', 'Abbott India', 'Strip', 2500, 80, 0),
+                ('MED-AMX-500', 'Amoxicillin', 'Novamox 500', 'Antibiotic', 'Capsule', '500mg', 'Cipla Ltd', 'Strip', 6500, 50, 1),
+                ('MED-AZI-500', 'Azithromycin', 'Azee 500', 'Antibiotic', 'Tablet', '500mg', 'Cipla Ltd', 'Strip', 9500, 40, 1),
+                ('MED-PAN-040', 'Pantoprazole', 'Pan 40', 'Antacid', 'Tablet', '40mg', 'Alkem Labs', 'Strip', 4500, 60, 0),
+                ('MED-CET-010', 'Cetirizine', 'Cetzine 10', 'Antihistamine', 'Tablet', '10mg', 'Dr. Reddy Labs', 'Strip', 1800, 100, 0),
+                ('MED-ORS-SCT', 'Oral Rehydration Salts', 'Electral ORS', 'First_Aid', 'Powder', '21.8g Sachet', 'FDC India', 'Piece', 2200, 150, 0),
+                ('MED-BTA-ONT', 'Povidone Iodine 5%', 'Betadine Ointment', 'First_Aid', 'Ointment', '20g Tube', 'Win-Medicare', 'Tube', 6500, 30, 0),
+                ('MED-BDG-ROL', 'Sterile Roller Bandage', 'Dyna Bandage', 'First_Aid', 'Bandage', '10cm x 3m', 'Dynamic Techno', 'Piece', 3500, 50, 0),
+                ('MED-SLB-INH', 'Salbutamol Inhaler', 'Asthalin 100mcg', 'Emergency', 'Inhaler', '200 Doses', 'Cipla Ltd', 'Piece', 14500, 20, 1)
+            ]
+
+            for med in medicines_data:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO pharmacy_medicines 
+                    (medicine_code, generic_name, brand_name, category, dosage_form, strength, manufacturer, unit_of_measure, unit_price_paise, reorder_threshold, requires_prescription)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """, med)
+
+            # 4. Seed initial batches for each medicine
+            med_rows = cursor.execute("SELECT id, medicine_code, unit_price_paise FROM pharmacy_medicines;").fetchall()
+            for m_id, m_code, price in med_rows:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO pharmacy_batches 
+                    (medicine_id, batch_number, mfg_date, expiry_date, initial_quantity, current_stock, purchase_cost_paise, mrp_paise, status, supplier_name, received_date)
+                    VALUES (?, ?, '2026-01-10', '2027-12-31', 200, 200, ?, ?, 'Active', 'Campus Med Distributors', '2026-01-15');
+                """, (m_id, f"BATCH-{m_code[-3:]}-2026", int(price * 0.7), price))
+
+            # 5. Seed sick bay beds (4 beds)
+            sick_bay_beds = [
+                ('BED-SB-01', 1, 'Observation Ward', 'SB-101', 'Bed-01', 'General'),
+                ('BED-SB-02', 1, 'Observation Ward', 'SB-101', 'Bed-02', 'General'),
+                ('BED-SB-03', 1, 'Isolation Ward', 'SB-102', 'Bed-01', 'Isolation'),
+                ('BED-SB-04', 1, 'Emergency Stabilization', 'SB-103', 'Bed-01', 'Emergency'),
+            ]
+            for bed in sick_bay_beds:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO sick_bay_beds (bed_code, clinic_id, ward_name, room_number, bed_number, bed_type, status)
+                    VALUES (?, ?, ?, ?, ?, ?, 'Available');
+                """, bed)
+
+            # 6. Backfill patient_healthcare_profiles from student_medical_profiles & students
+            cursor.execute("""
+                INSERT OR IGNORE INTO patient_healthcare_profiles 
+                (patient_type, patient_id, unique_health_id, full_name, blood_group, emergency_contact_name, emergency_contact_phone, emergency_contact_relation, chronic_conditions, ongoing_medications, dietary_restrictions, insurance_policy_number)
+                SELECT 
+                    'Student',
+                    s.id,
+                    'UHID-' || substr('000000' || s.id, -6),
+                    COALESCE(s.first_name || ' ' || s.last_name, 'Student #' || s.id),
+                    CASE 
+                        WHEN smp.blood_group IN ('A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-') THEN smp.blood_group 
+                        ELSE 'Unknown' 
+                    END,
+                    COALESCE(NULLIF(smp.emergency_contact_name, ''), s.emergency_contact_name, 'Parent/Guardian'),
+                    COALESCE(NULLIF(smp.emergency_contact_phone, ''), s.emergency_contact_phone, '+91 98000 00000'),
+                    'Parent/Guardian',
+                    COALESCE(smp.chronic_conditions, ''),
+                    COALESCE(smp.current_medications, ''),
+                    COALESCE(smp.dietary_restrictions, ''),
+                    COALESCE(smp.insurance_policy_no, '')
+                FROM students s
+                LEFT JOIN student_medical_profiles smp ON s.id = smp.student_id;
+            """)
+
+            # 7. Backfill patient allergies if any
+            cursor.execute("""
+                INSERT OR IGNORE INTO patient_allergies (patient_profile_id, allergen, allergy_type, severity, reaction_description, provenance)
+                SELECT 
+                    php.id,
+                    smp.known_allergies,
+                    'Drug',
+                    'Moderate',
+                    'Recorded during student medical enrollment profile',
+                    'Patient_Reported'
+                FROM student_medical_profiles smp
+                JOIN patient_healthcare_profiles php ON php.patient_type = 'Student' AND php.patient_id = smp.student_id
+                WHERE smp.known_allergies IS NOT NULL AND length(trim(smp.known_allergies)) > 0;
+            """)
+
+            # 8. Register granular permissions
+            medical_permissions = [
+                ("medical.dashboard.view", "View Healthcare & Clinic Dashboards"),
+                ("medical.patients.view", "View Patient Healthcare Profiles"),
+                ("medical.patients.manage", "Create and Update Patient Healthcare Profiles"),
+                ("medical.allergies.manage", "Record and Verify Patient Allergies"),
+                ("medical.clinics.view", "View Clinics and Operating Schedules"),
+                ("medical.clinics.manage", "Manage Clinics and Facilities"),
+                ("medical.staff.view", "View Healthcare Staff and Rosters"),
+                ("medical.staff.manage", "Manage Healthcare Staff and Availability"),
+                ("medical.appointments.view", "View Clinic Appointments and Queues"),
+                ("medical.appointments.book", "Book Clinic Appointments"),
+                ("medical.appointments.manage", "Manage Clinic Appointments and Statuses"),
+                ("medical.opd.view", "View OPD Consultations"),
+                ("medical.opd.register", "Register Patients for OPD Visits"),
+                ("medical.opd.consult", "Record Clinical Consultations and Diagnoses"),
+                ("medical.vitals.record", "Record Patient Vital Signs"),
+                ("medical.vitals.view", "View Patient Vital Signs"),
+                ("medical.prescriptions.view", "View Medical Prescriptions"),
+                ("medical.prescriptions.create", "Write and Authorize Prescriptions"),
+                ("medical.prescriptions.dispense", "Dispense Prescriptions at Pharmacy"),
+                ("medical.pharmacy.medicines.view", "View Pharmacy Medicine Catalog"),
+                ("medical.pharmacy.medicines.manage", "Manage Pharmacy Medicine Catalog"),
+                ("medical.pharmacy.batches.view", "View Pharmacy Medicine Batches"),
+                ("medical.pharmacy.batches.manage", "Manage Medicine Batches and Stock"),
+                ("medical.pharmacy.stock.adjust", "Adjust Pharmacy Stock and Quarantine"),
+                ("medical.sickbay.beds.view", "View Sick Bay Beds and Occupancy"),
+                ("medical.sickbay.beds.manage", "Manage Sick Bay Beds"),
+                ("medical.sickbay.admissions.view", "View Sick Bay Inpatient Admissions"),
+                ("medical.sickbay.admissions.manage", "Manage Sick Bay Inpatient Admissions and Discharges"),
+                ("medical.emergencies.view", "View Medical Emergency Incidents"),
+                ("medical.emergencies.create", "Report Medical Emergency Incidents"),
+                ("medical.emergencies.manage", "Manage Emergency Triage and Response"),
+                ("medical.transports.view", "View Emergency Transports"),
+                ("medical.transports.dispatch", "Dispatch Emergency Ambulance Transports"),
+                ("medical.referrals.view", "View Medical Referrals"),
+                ("medical.referrals.create", "Create Hospital Medical Referrals"),
+                ("medical.referrals.manage", "Manage Medical Referral Outcomes"),
+                ("medical.billing.view", "View Medical Expenses and Billing"),
+                ("medical.billing.manage", "Manage Medical Expenses and Subsidies"),
+                ("medical.reports.view", "View Healthcare and Pharmacy Operational Reports"),
+                ("medical.audit.view", "View Medical Access and Activity Audit Logs"),
+            ]
+
+            for pcode, pname in medical_permissions:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, code, description, module)
+                    VALUES (?, ?, ?, 'Medical & Healthcare');
+                """, (pcode, pcode, pname))
+
+            perm_map = {}
+            for row in cursor.execute("SELECT id, code FROM permissions WHERE code LIKE 'medical.%';").fetchall():
+                perm_map[row[1]] = row[0]
+
+            # Roles: Super Admin (1), Hostel Admin (2), Institutional Admin (44) -> All permissions
+            for role_id in (1, 2, 44):
+                for pcode, pid in perm_map.items():
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, pid))
+
+            # Role: Medical Officer (55)
+            med_officer_perms = [
+                "medical.dashboard.view", "medical.patients.view", "medical.patients.manage",
+                "medical.allergies.manage", "medical.clinics.view", "medical.staff.view",
+                "medical.appointments.view", "medical.appointments.book", "medical.appointments.manage",
+                "medical.opd.view", "medical.opd.register", "medical.opd.consult",
+                "medical.vitals.record", "medical.vitals.view", "medical.prescriptions.view",
+                "medical.prescriptions.create", "medical.prescriptions.dispense",
+                "medical.pharmacy.medicines.view", "medical.pharmacy.medicines.manage",
+                "medical.pharmacy.batches.view", "medical.pharmacy.batches.manage",
+                "medical.pharmacy.stock.adjust", "medical.sickbay.beds.view", "medical.sickbay.beds.manage",
+                "medical.sickbay.admissions.view", "medical.sickbay.admissions.manage",
+                "medical.emergencies.view", "medical.emergencies.create", "medical.emergencies.manage",
+                "medical.transports.view", "medical.transports.dispatch", "medical.referrals.view",
+                "medical.referrals.create", "medical.referrals.manage", "medical.billing.view",
+                "medical.billing.manage", "medical.reports.view", "medical.audit.view"
+            ]
+            for pcode in med_officer_perms:
+                if pcode in perm_map:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (55, perm_map[pcode]))
+
+            # Roles: Warden (3) & Assistant Warden (4)
+            warden_perms = [
+                "medical.dashboard.view", "medical.patients.view", "medical.clinics.view",
+                "medical.staff.view", "medical.sickbay.beds.view", "medical.sickbay.admissions.view",
+                "medical.emergencies.view", "medical.emergencies.create", "medical.transports.view",
+                "medical.reports.view"
+            ]
+            for pcode in warden_perms:
+                if pcode in perm_map:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (3, perm_map[pcode]))
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (4, perm_map[pcode]))
+
+            # Role: Student (5)
+            student_perms = [
+                "medical.appointments.book", "medical.appointments.view",
+                "medical.vitals.view", "medical.prescriptions.view",
+                "medical.emergencies.create"
+            ]
+            for pcode in student_perms:
+                if pcode in perm_map:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (5, perm_map[pcode]))
+
+            # Role: Parent / Guardian (11)
+            parent_perms = [
+                "medical.emergencies.view", "medical.prescriptions.view"
+            ]
+            for pcode in parent_perms:
+                if pcode in perm_map:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (11, perm_map[pcode]))
+
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 057 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "057_m412_medical_healthcare_pharmacy_emergency", "M4.12 Medical, Healthcare, Pharmacy & Emergency Management", commit=False)
+            applied_now.append("057_m412_medical_healthcare_pharmacy_emergency")
+            logger.info("Migration 057_m412_medical_healthcare_pharmacy_emergency applied successfully.")
+
+
+        # Migration 058: Module 4.13 Sports, Recreation & Facility Booking Management (Phase 28)
+        if "058_m413_sports_recreation_facility_booking" not in applied:
+            logger.info("Applying Migration 058_m413_sports_recreation_facility_booking...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. sports_facilities
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sports_facilities (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    facility_code TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    category TEXT NOT NULL CHECK (category IN ('Outdoor', 'Indoor', 'Recreational')),
+                    facility_type TEXT NOT NULL,
+                    campus_id INTEGER REFERENCES campuses(id) ON DELETE SET NULL,
+                    hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                    building_id INTEGER REFERENCES buildings(id) ON DELETE SET NULL,
+                    room_id INTEGER REFERENCES rooms(id) ON DELETE SET NULL,
+                    location_description TEXT,
+                    capacity INTEGER NOT NULL DEFAULT 20 CHECK (capacity > 0),
+                    operating_hours TEXT DEFAULT '06:00 - 22:00',
+                    booking_policy TEXT DEFAULT 'Advance booking allowed up to 7 days, max 2 hours per session.',
+                    hourly_rate_paise INTEGER NOT NULL DEFAULT 0 CHECK (hourly_rate_paise >= 0),
+                    requires_supervision INTEGER NOT NULL DEFAULT 0,
+                    rules_and_regulations TEXT,
+                    accessibility_info TEXT DEFAULT 'Wheelchair accessible ground floor entry.',
+                    status TEXT NOT NULL DEFAULT 'Available' CHECK (status IN ('Available', 'Partially_Available', 'Reserved', 'Occupied', 'Under_Maintenance', 'Temporarily_Closed', 'Restricted')),
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. sports_activities
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sports_activities (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    activity_code TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    category TEXT NOT NULL CHECK (category IN ('Competitive_Sport', 'Recreation', 'Fitness_Training', 'Esports_Indoor_Game', 'Workshop_Coaching')),
+                    required_facility_type TEXT NOT NULL,
+                    min_participants INTEGER NOT NULL DEFAULT 1 CHECK (min_participants >= 1),
+                    max_participants INTEGER NOT NULL DEFAULT 22 CHECK (max_participants >= min_participants),
+                    expected_duration_minutes INTEGER NOT NULL DEFAULT 60 CHECK (expected_duration_minutes > 0),
+                    required_equipment TEXT DEFAULT '',
+                    applicable_user_categories TEXT DEFAULT 'All',
+                    supervision_required INTEGER NOT NULL DEFAULT 0,
+                    booking_rules TEXT DEFAULT '',
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. facility_operating_schedules
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS facility_operating_schedules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    facility_id INTEGER NOT NULL REFERENCES sports_facilities(id) ON DELETE CASCADE,
+                    day_of_week INTEGER NOT NULL CHECK (day_of_week BETWEEN 0 AND 6),
+                    open_time TEXT NOT NULL DEFAULT '06:00',
+                    close_time TEXT NOT NULL DEFAULT '22:00',
+                    slot_duration_minutes INTEGER NOT NULL DEFAULT 60 CHECK (slot_duration_minutes > 0),
+                    is_operational INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(facility_id, day_of_week)
+                );
+            """)
+
+            # 4. facility_closure_schedules
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS facility_closure_schedules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    facility_id INTEGER NOT NULL REFERENCES sports_facilities(id) ON DELETE CASCADE,
+                    closure_code TEXT NOT NULL UNIQUE,
+                    closure_type TEXT NOT NULL CHECK (closure_type IN ('Maintenance', 'Holiday', 'Tournament', 'Institutional_Event', 'Weather_Rain', 'Emergency_Repair', 'Other')),
+                    title TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    start_time TIMESTAMP NOT NULL,
+                    end_time TIMESTAMP NOT NULL,
+                    maintenance_task_id INTEGER REFERENCES maintenance_tasks(id) ON DELETE SET NULL,
+                    blocked_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. Upgrade sports_facility_bookings with additional optional columns
+            existing_cols_sfb = [c[1] for c in cursor.execute("PRAGMA table_info(sports_facility_bookings);").fetchall()]
+            add_cols_sfb = [
+                ("facility_id", "INTEGER REFERENCES sports_facilities(id) ON DELETE SET NULL"),
+                ("activity_id", "INTEGER REFERENCES sports_activities(id) ON DELETE SET NULL"),
+                ("user_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
+                ("employee_id", "INTEGER REFERENCES employee_profiles(id) ON DELETE SET NULL"),
+                ("purpose", "TEXT DEFAULT ''"),
+                ("special_requirements", "TEXT DEFAULT ''"),
+                ("approved_by_user_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
+                ("approval_notes", "TEXT DEFAULT ''"),
+                ("rejection_reason", "TEXT DEFAULT ''"),
+                ("cancelled_reason", "TEXT DEFAULT ''"),
+                ("total_amount_paise", "INTEGER DEFAULT 0"),
+                ("payment_status", "TEXT DEFAULT 'Free_Institutional'"),
+                ("updated_at", "TIMESTAMP")
+            ]
+            for col_name, col_def in add_cols_sfb:
+                if col_name not in existing_cols_sfb:
+                    cursor.execute(f"ALTER TABLE sports_facility_bookings ADD COLUMN {col_name} {col_def};")
+
+            # 6. Upgrade sports_equipment with additional optional columns
+            existing_cols_eq = [c[1] for c in cursor.execute("PRAGMA table_info(sports_equipment);").fetchall()]
+            add_cols_eq = [
+                ("facility_id", "INTEGER REFERENCES sports_facilities(id) ON DELETE SET NULL"),
+                ("asset_id", "INTEGER REFERENCES fixed_assets(id) ON DELETE SET NULL"),
+                ("inventory_item_id", "INTEGER REFERENCES inventory_items(id) ON DELETE SET NULL"),
+                ("unit_cost_paise", "INTEGER DEFAULT 0"),
+                ("hourly_rental_paise", "INTEGER DEFAULT 0"),
+                ("manufacturer", "TEXT DEFAULT ''"),
+                ("updated_at", "TIMESTAMP")
+            ]
+            for col_name, col_def in add_cols_eq:
+                if col_name not in existing_cols_eq:
+                    cursor.execute(f"ALTER TABLE sports_equipment ADD COLUMN {col_name} {col_def};")
+
+            # 7. Upgrade sports_equipment_issuances with additional optional columns
+            existing_cols_iss = [c[1] for c in cursor.execute("PRAGMA table_info(sports_equipment_issuances);").fetchall()]
+            add_cols_iss = [
+                ("booking_id", "INTEGER REFERENCES sports_facility_bookings(id) ON DELETE SET NULL"),
+                ("user_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
+                ("employee_id", "INTEGER REFERENCES employee_profiles(id) ON DELETE SET NULL"),
+                ("condition_at_issue", "TEXT DEFAULT 'Good'"),
+                ("damage_notes", "TEXT DEFAULT ''"),
+                ("verified_by_staff_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL")
+            ]
+            for col_name, col_def in add_cols_iss:
+                if col_name not in existing_cols_iss:
+                    cursor.execute(f"ALTER TABLE sports_equipment_issuances ADD COLUMN {col_name} {col_def};")
+
+            # 8. sports_clubs
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sports_clubs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    club_code TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    sport_category TEXT NOT NULL,
+                    faculty_advisor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    president_student_id INTEGER REFERENCES students(id) ON DELETE SET NULL,
+                    description TEXT DEFAULT '',
+                    membership_fee_paise INTEGER NOT NULL DEFAULT 0 CHECK (membership_fee_paise >= 0),
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive', 'Suspended')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 9. sports_memberships
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sports_memberships (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    membership_number TEXT NOT NULL UNIQUE,
+                    club_id INTEGER NOT NULL REFERENCES sports_clubs(id) ON DELETE CASCADE,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    student_id INTEGER REFERENCES students(id) ON DELETE SET NULL,
+                    employee_id INTEGER REFERENCES employee_profiles(id) ON DELETE SET NULL,
+                    start_date DATE NOT NULL,
+                    end_date DATE NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Pending', 'Active', 'Expired', 'Suspended', 'Cancelled')),
+                    membership_fee_paid_paise INTEGER NOT NULL DEFAULT 0,
+                    approved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(club_id, user_id)
+                );
+            """)
+
+            # 10. sports_teams
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sports_teams (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    team_code TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    sport_type TEXT NOT NULL,
+                    category TEXT NOT NULL DEFAULT 'Inter_Hostel' CHECK (category IN ('Inter_Hostel', 'Institutional', 'Intramural', 'Club')),
+                    hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                    captain_student_id INTEGER REFERENCES students(id) ON DELETE SET NULL,
+                    coach_employee_id INTEGER REFERENCES employee_profiles(id) ON DELETE SET NULL,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Disbanded', 'Inactive')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. sports_team_members
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sports_team_members (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    team_id INTEGER NOT NULL REFERENCES sports_teams(id) ON DELETE CASCADE,
+                    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                    jersey_number INTEGER,
+                    position_name TEXT DEFAULT 'Player',
+                    role TEXT NOT NULL DEFAULT 'Player' CHECK (role IN ('Captain', 'Vice_Captain', 'Player', 'Substitute', 'Reserve')),
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive', 'Suspended')),
+                    joined_date DATE NOT NULL,
+                    UNIQUE(team_id, student_id)
+                );
+            """)
+
+            # 12. sports_tournaments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sports_tournaments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tournament_code TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    sport_type TEXT NOT NULL,
+                    format TEXT NOT NULL DEFAULT 'Knockout' CHECK (format IN ('Knockout', 'League', 'Round_Robin', 'Custom')),
+                    venue_facility_id INTEGER REFERENCES sports_facilities(id) ON DELETE SET NULL,
+                    start_date DATE NOT NULL,
+                    end_date DATE NOT NULL,
+                    registration_deadline DATE NOT NULL,
+                    max_teams INTEGER NOT NULL DEFAULT 8 CHECK (max_teams >= 2),
+                    status TEXT NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft', 'Registration_Open', 'In_Progress', 'Completed', 'Cancelled')),
+                    winner_team_id INTEGER REFERENCES sports_teams(id) ON DELETE SET NULL,
+                    runner_up_team_id INTEGER REFERENCES sports_teams(id) ON DELETE SET NULL,
+                    entry_fee_paise INTEGER NOT NULL DEFAULT 0,
+                    rules_summary TEXT DEFAULT '',
+                    created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 13. tournament_team_registrations
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS tournament_team_registrations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tournament_id INTEGER NOT NULL REFERENCES sports_tournaments(id) ON DELETE CASCADE,
+                    team_id INTEGER NOT NULL REFERENCES sports_teams(id) ON DELETE CASCADE,
+                    status TEXT NOT NULL DEFAULT 'Approved' CHECK (status IN ('Pending', 'Approved', 'Rejected', 'Withdrawn')),
+                    registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(tournament_id, team_id)
+                );
+            """)
+
+            # 14. tournament_matches
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS tournament_matches (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    match_code TEXT NOT NULL UNIQUE,
+                    tournament_id INTEGER NOT NULL REFERENCES sports_tournaments(id) ON DELETE CASCADE,
+                    round_name TEXT NOT NULL DEFAULT 'Round 1',
+                    match_date DATE NOT NULL,
+                    match_time TEXT NOT NULL DEFAULT '16:00',
+                    venue_facility_id INTEGER REFERENCES sports_facilities(id) ON DELETE SET NULL,
+                    team1_id INTEGER NOT NULL REFERENCES sports_teams(id) ON DELETE RESTRICT,
+                    team2_id INTEGER NOT NULL REFERENCES sports_teams(id) ON DELETE RESTRICT,
+                    score_team1 TEXT DEFAULT '',
+                    score_team2 TEXT DEFAULT '',
+                    winner_team_id INTEGER REFERENCES sports_teams(id) ON DELETE SET NULL,
+                    match_status TEXT NOT NULL DEFAULT 'Scheduled' CHECK (match_status IN ('Scheduled', 'In_Progress', 'Completed', 'Postponed', 'Cancelled', 'Walkover')),
+                    referee_name TEXT DEFAULT '',
+                    verified_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    match_notes TEXT DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 15. facility_checkins
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS facility_checkins (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    booking_id INTEGER NOT NULL REFERENCES sports_facility_bookings(id) ON DELETE CASCADE,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    actual_checkin_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    actual_checkout_time TIMESTAMP,
+                    participant_count INTEGER NOT NULL DEFAULT 1 CHECK (participant_count >= 1),
+                    verification_method TEXT NOT NULL DEFAULT 'Manual' CHECK (verification_method IN ('Manual', 'QR_Code', 'Staff_Verified')),
+                    verified_by_staff_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    remarks TEXT DEFAULT ''
+                );
+            """)
+
+            # 16. facility_inspections
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS facility_inspections (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    inspection_code TEXT NOT NULL UNIQUE,
+                    facility_id INTEGER NOT NULL REFERENCES sports_facilities(id) ON DELETE CASCADE,
+                    inspector_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                    inspection_date DATE NOT NULL,
+                    cleanliness_rating INTEGER NOT NULL CHECK (cleanliness_rating BETWEEN 1 AND 5),
+                    equipment_condition_rating INTEGER NOT NULL CHECK (equipment_condition_rating BETWEEN 1 AND 5),
+                    surface_condition_rating INTEGER NOT NULL CHECK (surface_condition_rating BETWEEN 1 AND 5),
+                    defects_observed TEXT DEFAULT '',
+                    maintenance_task_id INTEGER REFERENCES maintenance_tasks(id) ON DELETE SET NULL,
+                    closure_recommended INTEGER NOT NULL DEFAULT 0,
+                    action_taken TEXT DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 17. sports_audit_logs
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sports_audit_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    action_type TEXT NOT NULL,
+                    entity_type TEXT NOT NULL,
+                    entity_id INTEGER NOT NULL,
+                    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    details TEXT DEFAULT '',
+                    ip_address TEXT DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # Indexes
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sports_facilities_code ON sports_facilities(facility_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sports_facilities_cat ON sports_facilities(category, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sports_activities_code ON sports_activities(activity_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_facility_schedules_fac ON facility_operating_schedules(facility_id, day_of_week);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_facility_closures_fac ON facility_closure_schedules(facility_id, start_time, end_time);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sports_bookings_fac ON sports_facility_bookings(facility_id, booking_date);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sports_bookings_student ON sports_facility_bookings(student_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sports_clubs_code ON sports_clubs(club_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sports_memberships_user ON sports_memberships(user_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sports_teams_code ON sports_teams(team_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sports_team_members_team ON sports_team_members(team_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sports_tournaments_code ON sports_tournaments(tournament_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tournament_matches_trn ON tournament_matches(tournament_id, match_date);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_facility_checkins_booking ON facility_checkins(booking_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_facility_inspections_fac ON facility_inspections(facility_id);")
+
+            # Seed initial sports facilities (Outdoor, Indoor, Recreational)
+            facilities_seed = [
+                ('FAC-CRK-01', 'Central Campus Cricket Ground', 'Outdoor', 'Cricket_Ground', 1, 1, 'Central Campus Sports Pavilion', 50, '06:00 - 20:00', 0),
+                ('FAC-FTB-01', 'Main Football Field & Athletic Turf', 'Outdoor', 'Football_Ground', 1, 1, 'East Campus Sports Field', 40, '06:00 - 21:00', 0),
+                ('FAC-BSK-01', 'Hostel 1 Floodlit Basketball Court', 'Outdoor', 'Basketball_Court', 1, 1, 'Adjacent to Hostel 1 Block A', 20, '06:00 - 22:00', 0),
+                ('FAC-VLB-01', 'Hostel 2 Outdoor Volleyball Court', 'Outdoor', 'Volleyball_Court', 1, 2, 'Hostel 2 Quadrangle', 16, '06:00 - 21:00', 0),
+                ('FAC-BDM-01', 'Central Indoor Badminton Court A', 'Indoor', 'Badminton_Court', 1, 1, 'Indoor Sports Hall Level 1', 8, '06:00 - 23:00', 0),
+                ('FAC-BDM-02', 'Central Indoor Badminton Court B', 'Indoor', 'Badminton_Court', 1, 1, 'Indoor Sports Hall Level 1', 8, '06:00 - 23:00', 0),
+                ('FAC-TT-01', 'Hostel 1 Table Tennis Arena', 'Indoor', 'Table_Tennis_Room', 1, 1, 'Hostel 1 Recreation Wing', 12, '07:00 - 23:00', 0),
+                ('FAC-CHS-01', 'Central Chess & Mind Games Hall', 'Indoor', 'Chess_Carrom_Room', 1, 1, 'Student Activity Centre Room 204', 30, '08:00 - 22:00', 0),
+                ('FAC-GYM-01', 'Campus Wellness & Fitness Gymnasium', 'Indoor', 'Gymnasium', 1, 1, 'Sports Pavilion Ground Floor', 35, '05:30 - 22:00', 0),
+                ('FAC-REC-01', 'Hostel 1 Common Recreation & TV Lounge', 'Recreational', 'Common_Recreation_Room', 1, 1, 'Hostel 1 Ground Floor', 40, '07:00 - 23:30', 0),
+                ('FAC-REC-02', 'Hostel 2 Music & Creative Activity Studio', 'Recreational', 'Music_Activity_Room', 1, 2, 'Hostel 2 Ground Floor', 15, '08:00 - 22:00', 0),
+                ('FAC-MPH-01', 'Central Multipurpose Auditorium & Sports Hall', 'Recreational', 'Multipurpose_Hall', 1, 1, 'Administrative & Cultural Block', 200, '08:00 - 22:00', 50000)
+            ]
+
+            for f in facilities_seed:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO sports_facilities 
+                    (facility_code, name, category, facility_type, campus_id, hostel_id, location_description, capacity, operating_hours, hourly_rate_paise)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """, f)
+
+            # Seed facility operating schedules (0-6 days for each seeded facility)
+            facility_rows = cursor.execute("SELECT id FROM sports_facilities;").fetchall()
+            for fac_row in facility_rows:
+                fac_id = fac_row[0]
+                for d in range(7):
+                    cursor.execute("""
+                        INSERT OR IGNORE INTO facility_operating_schedules (facility_id, day_of_week, open_time, close_time, slot_duration_minutes, is_operational)
+                        VALUES (?, ?, '06:00', '22:00', 60, 1);
+                    """, (fac_id, d))
+
+            # Seed sports activities
+            activities_seed = [
+                ('ACT-CRK-01', 'Cricket Match & Practice', 'Competitive_Sport', 'Cricket_Ground', 11, 22, 180),
+                ('ACT-FTB-01', 'Football 11-a-side / 7-a-side', 'Competitive_Sport', 'Football_Ground', 10, 22, 90),
+                ('ACT-BSK-01', 'Basketball Match', 'Competitive_Sport', 'Basketball_Court', 6, 12, 60),
+                ('ACT-VLB-01', 'Volleyball Match', 'Competitive_Sport', 'Volleyball_Court', 8, 14, 60),
+                ('ACT-BDM-01', 'Badminton Singles / Doubles', 'Competitive_Sport', 'Badminton_Court', 2, 4, 60),
+                ('ACT-TT-01', 'Table Tennis Singles / Doubles', 'Competitive_Sport', 'Table_Tennis_Room', 2, 4, 45),
+                ('ACT-CHS-01', 'Chess Tournament & Free Play', 'Esports_Indoor_Game', 'Chess_Carrom_Room', 2, 20, 60),
+                ('ACT-GYM-01', 'General Fitness & Strength Conditioning', 'Fitness_Training', 'Gymnasium', 1, 35, 60),
+                ('ACT-YOG-01', 'Morning Yoga & Meditation Session', 'Recreation', 'Multipurpose_Hall', 5, 50, 60),
+                ('ACT-MSC-01', 'Hostel Music Band Jamming', 'Recreation', 'Music_Activity_Room', 2, 10, 120)
+            ]
+
+            for a in activities_seed:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO sports_activities 
+                    (activity_code, name, category, required_facility_type, min_participants, max_participants, expected_duration_minutes)
+                    VALUES (?, ?, ?, ?, ?, ?, ?);
+                """, a)
+
+            # Seed sports clubs
+            clubs_seed = [
+                ('CLB-CRK-01', 'Hostel Premier Cricket Club', 'Cricket', 'Official hostel student cricket club coordinating inter-hostel matches.', 0),
+                ('CLB-FTB-01', 'Campus United Football Club', 'Football', 'Campus football club organizing weekly weekend leagues.', 0),
+                ('CLB-BDM-01', 'Shuttle Masters Badminton Club', 'Badminton', 'Badminton training, drills and intramural singles/doubles tournaments.', 0),
+                ('CLB-CHS-01', 'Grandmasters Chess & Mind Sports Guild', 'Chess', 'Strategic thinking, blitz tournaments and collegiate chess competitions.', 0),
+                ('CLB-FIT-01', 'Hostel Iron & Calisthenics Guild', 'Fitness', 'Fitness conditioning, weight training and campus endurance challenges.', 0)
+            ]
+            for c_data in clubs_seed:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO sports_clubs (club_code, name, sport_category, description, membership_fee_paise)
+                    VALUES (?, ?, ?, ?, ?);
+                """, c_data)
+
+            # Seed sports teams
+            teams_seed = [
+                ('TM-H1-CRK', 'Hostel 1 Titans Cricket XI', 'Cricket', 'Inter_Hostel', 1),
+                ('TM-H2-CRK', 'Hostel 2 Royals Cricket XI', 'Cricket', 'Inter_Hostel', 2),
+                ('TM-H1-FTB', 'Hostel 1 Strikers FC', 'Football', 'Inter_Hostel', 1),
+                ('TM-H2-FTB', 'Hostel 2 United FC', 'Football', 'Inter_Hostel', 2),
+                ('TM-H1-BDM', 'Hostel 1 Smashers Badminton Team', 'Badminton', 'Inter_Hostel', 1),
+                ('TM-H2-BDM', 'Hostel 2 Aces Badminton Team', 'Badminton', 'Inter_Hostel', 2)
+            ]
+            for t_data in teams_seed:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO sports_teams (team_code, name, sport_type, category, hostel_id)
+                    VALUES (?, ?, ?, ?, ?);
+                """, t_data)
+
+            # Register permissions
+            sports_permissions = [
+                ("sports.dashboard.view", "View Sports & Facility Booking Dashboard"),
+                ("sports.facilities.view", "View Sports and Recreation Facilities"),
+                ("sports.facilities.manage", "Register and Update Sports Facilities"),
+                ("sports.activities.view", "View Sports and Recreation Activities"),
+                ("sports.activities.manage", "Configure Sports Activities"),
+                ("sports.schedules.view", "View Facility Operating Schedules"),
+                ("sports.schedules.manage", "Configure Facility Operating Schedules"),
+                ("sports.closures.view", "View Facility Closures and Maintenance Blocks"),
+                ("sports.closures.manage", "Manage Facility Closures and Maintenance Blocks"),
+                ("sports.bookings.view", "View Facility Bookings and Calendars"),
+                ("sports.bookings.submit", "Submit Facility Booking Requests"),
+                ("sports.bookings.approve", "Approve or Reject Facility Bookings"),
+                ("sports.bookings.cancel", "Cancel Facility Bookings"),
+                ("sports.checkin.record", "Record Facility Check-in and Checkout"),
+                ("sports.equipment.view", "View Sports Equipment Inventory"),
+                ("sports.equipment.manage", "Manage Sports Equipment Catalog"),
+                ("sports.equipment.issue", "Issue Sports Equipment to Students"),
+                ("sports.equipment.return", "Verify and Return Sports Equipment"),
+                ("sports.clubs.view", "View Sports Clubs and Societies"),
+                ("sports.clubs.manage", "Manage Sports Clubs"),
+                ("sports.memberships.view", "View Sports Memberships"),
+                ("sports.memberships.manage", "Manage Sports Memberships and Enrollment"),
+                ("sports.teams.view", "View Sports Teams and Rosters"),
+                ("sports.teams.manage", "Manage Sports Teams and Rosters"),
+                ("sports.tournaments.view", "View Tournaments and Matches"),
+                ("sports.tournaments.manage", "Organize Tournaments and Schedules"),
+                ("sports.matches.score", "Record Match Scores and Results"),
+                ("sports.inspections.view", "View Facility Inspections"),
+                ("sports.inspections.manage", "Conduct Facility Inspections and Defect Logging"),
+                ("sports.reports.view", "View Sports and Facility Utilization Reports"),
+                ("sports.audit.view", "View Sports Activity Audit Logs"),
+            ]
+
+            for pcode, pname in sports_permissions:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, code, description, module)
+                    VALUES (?, ?, ?, 'Sports & Recreation');
+                """, (pcode, pcode, pname))
+
+            perm_map = {}
+            for row in cursor.execute("SELECT id, code FROM permissions WHERE code LIKE 'sports.%';").fetchall():
+                perm_map[row[1]] = row[0]
+
+            # Role mappings:
+            # Super Admin (1), Hostel Admin (2), Institutional Admin (44) -> All permissions
+            for role_id in (1, 2, 44):
+                for pcode, pid in perm_map.items():
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, pid))
+
+            # Sports Coordinator (59) -> All permissions
+            for pcode, pid in perm_map.items():
+                cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (59, pid))
+
+            # Warden (3) & Assistant Warden (4)
+            warden_perms = [
+                "sports.dashboard.view", "sports.facilities.view", "sports.activities.view",
+                "sports.schedules.view", "sports.closures.view", "sports.bookings.view",
+                "sports.bookings.approve", "sports.bookings.cancel", "sports.equipment.view",
+                "sports.clubs.view", "sports.teams.view", "sports.tournaments.view",
+                "sports.inspections.view", "sports.reports.view"
+            ]
+            for pcode in warden_perms:
+                if pcode in perm_map:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (3, perm_map[pcode]))
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (4, perm_map[pcode]))
+
+            # Student (5)
+            student_perms = [
+                "sports.dashboard.view", "sports.facilities.view", "sports.activities.view",
+                "sports.schedules.view", "sports.bookings.view", "sports.bookings.submit",
+                "sports.bookings.cancel", "sports.equipment.view", "sports.clubs.view",
+                "sports.memberships.view", "sports.teams.view", "sports.tournaments.view"
+            ]
+            for pcode in student_perms:
+                if pcode in perm_map:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (5, perm_map[pcode]))
+
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 058 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "058_m413_sports_recreation_facility_booking", "M4.13 Sports, Recreation & Facility Booking Management", commit=False)
+            applied_now.append("058_m413_sports_recreation_facility_booking")
+            logger.info("Migration 058_m413_sports_recreation_facility_booking applied successfully.")
+
+        # Migration 059: Module 4.14 — Document, Certificate & Digital Verification Management (Phase 29)
+        if "059_m414_documents_certificates_verification" not in applied:
+            logger.info("Applying Migration 059_m414_documents_certificates_verification...")
+
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. Document Categories
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS document_categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category_code TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                description TEXT DEFAULT '',
+                owner_type TEXT NOT NULL CHECK(owner_type IN ('Student', 'Employee', 'Institutional', 'Financial', 'Vendor', 'General')),
+                sensitivity_level TEXT NOT NULL DEFAULT 'Internal' CHECK(sensitivity_level IN ('Public', 'Internal', 'Restricted', 'Confidential')),
+                default_retention_years INTEGER DEFAULT 7 CHECK(default_retention_years >= 1),
+                requires_verification INTEGER NOT NULL DEFAULT 1 CHECK(requires_verification IN (0, 1)),
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 2. Central Document Master Registry
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                document_code TEXT NOT NULL UNIQUE,
+                title TEXT NOT NULL,
+                category_id INTEGER NOT NULL REFERENCES document_categories(id) ON DELETE RESTRICT,
+                document_type TEXT NOT NULL,
+                description TEXT DEFAULT '',
+                owner_type TEXT NOT NULL CHECK(owner_type IN ('Student', 'Employee', 'Institutional', 'Financial', 'Vendor', 'General')),
+                owner_id INTEGER NOT NULL,
+                related_module TEXT DEFAULT '',
+                related_record_id INTEGER,
+                institution_id INTEGER REFERENCES institutions(id) ON DELETE SET NULL,
+                campus_id INTEGER REFERENCES campuses(id) ON DELETE SET NULL,
+                hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                department_id INTEGER REFERENCES departments(id) ON DELETE SET NULL,
+                status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Archived', 'Disposed', 'On_Hold')),
+                verification_status TEXT NOT NULL DEFAULT 'Submitted' CHECK(verification_status IN ('Not_Submitted', 'Submitted', 'Pending_Review', 'Under_Verification', 'Verified', 'Rejected', 'Requires_Correction', 'Expired', 'Archived')),
+                sensitivity_level TEXT NOT NULL DEFAULT 'Internal' CHECK(sensitivity_level IN ('Public', 'Internal', 'Restricted', 'Confidential')),
+                expiry_date TEXT,
+                tags TEXT DEFAULT '',
+                created_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP
+            );
+            """)
+
+            # 3. Document Versions
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS document_versions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+                version_number INTEGER NOT NULL CHECK(version_number >= 1),
+                version_label TEXT NOT NULL DEFAULT 'v1.0',
+                file_name TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                file_size INTEGER NOT NULL CHECK(file_size >= 0),
+                mime_type TEXT NOT NULL DEFAULT 'application/pdf',
+                file_hash_sha256 TEXT NOT NULL,
+                change_summary TEXT DEFAULT '',
+                uploaded_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                is_current INTEGER NOT NULL DEFAULT 1 CHECK(is_current IN (0, 1)),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(document_id, version_number)
+            );
+            """)
+
+            # 4. Document Verifications
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS document_verifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                verification_code TEXT NOT NULL UNIQUE,
+                document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+                version_id INTEGER NOT NULL REFERENCES document_versions(id) ON DELETE CASCADE,
+                verifier_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                status TEXT NOT NULL CHECK(status IN ('Under_Verification', 'Verified', 'Rejected', 'Requires_Correction')),
+                checklist_summary TEXT DEFAULT '',
+                authenticity_notes TEXT DEFAULT '',
+                correction_notes TEXT DEFAULT '',
+                rejection_reason TEXT DEFAULT '',
+                verified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 5. Document Multi-Level Approvals
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS document_approvals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                approval_code TEXT NOT NULL UNIQUE,
+                document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+                approval_level INTEGER NOT NULL DEFAULT 1 CHECK(approval_level >= 1),
+                approval_role TEXT NOT NULL,
+                assigned_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                action TEXT NOT NULL DEFAULT 'Pending' CHECK(action IN ('Pending', 'Approved', 'Rejected', 'Returned_For_Correction')),
+                action_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                comments TEXT DEFAULT '',
+                action_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 6. Document Access Grants
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS document_access_grants (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+                granted_to_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                granted_to_role TEXT,
+                access_scope TEXT NOT NULL DEFAULT 'Read' CHECK(access_scope IN ('Read', 'Download', 'Verify', 'Manage')),
+                granted_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                valid_until TIMESTAMP,
+                is_revoked INTEGER NOT NULL DEFAULT 0 CHECK(is_revoked IN (0, 1)),
+                revoked_reason TEXT DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 7. Certificate Signatories
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS certificate_signatories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                signatory_code TEXT NOT NULL UNIQUE,
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                employee_id INTEGER REFERENCES employee_profiles(id) ON DELETE SET NULL,
+                name TEXT NOT NULL,
+                designation TEXT NOT NULL,
+                department TEXT DEFAULT 'Hostel Administration',
+                signature_image_path TEXT DEFAULT '',
+                digital_key_fingerprint TEXT DEFAULT '',
+                permitted_categories TEXT DEFAULT 'ALL',
+                valid_from TEXT NOT NULL,
+                valid_until TEXT NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 8. Certificate Templates
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS certificate_templates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                template_code TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                certificate_category TEXT NOT NULL CHECK(certificate_category IN ('Residency', 'Bonafide', 'Admission', 'Fee_Payment', 'No_Dues', 'Leaving', 'Conduct', 'Accommodation', 'Service', 'Employment', 'Sports_Participation', 'Event_Participation', 'General')),
+                institution_id INTEGER REFERENCES institutions(id) ON DELETE SET NULL,
+                header_text TEXT DEFAULT '',
+                body_template TEXT NOT NULL,
+                footer_text TEXT DEFAULT '',
+                terms_conditions TEXT DEFAULT '',
+                default_validity_days INTEGER DEFAULT 365 CHECK(default_validity_days >= 0),
+                requires_approval INTEGER NOT NULL DEFAULT 1 CHECK(requires_approval IN (0, 1)),
+                default_signatory_id INTEGER REFERENCES certificate_signatories(id) ON DELETE SET NULL,
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP
+            );
+            """)
+
+            # 9. Certificate Registry
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS certificates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                certificate_number TEXT NOT NULL UNIQUE,
+                certificate_type TEXT NOT NULL,
+                template_id INTEGER NOT NULL REFERENCES certificate_templates(id) ON DELETE RESTRICT,
+                owner_type TEXT NOT NULL CHECK(owner_type IN ('Student', 'Employee', 'General')),
+                owner_id INTEGER NOT NULL,
+                recipient_name TEXT NOT NULL,
+                source_module TEXT NOT NULL,
+                source_record_id INTEGER,
+                issue_date TEXT NOT NULL,
+                expiry_date TEXT,
+                signatory_id INTEGER NOT NULL REFERENCES certificate_signatories(id) ON DELETE RESTRICT,
+                verification_code TEXT NOT NULL UNIQUE,
+                verification_url TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Draft', 'Active', 'Revoked', 'Expired', 'Superseded')),
+                revocation_reason TEXT DEFAULT '',
+                revoked_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                revoked_at TIMESTAMP,
+                file_path TEXT DEFAULT '',
+                metadata_json TEXT DEFAULT '{}',
+                issued_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 10. Certificate Verification Logs
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS certificate_verification_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                certificate_id INTEGER REFERENCES certificates(id) ON DELETE CASCADE,
+                verification_code TEXT NOT NULL,
+                ip_address TEXT DEFAULT '127.0.0.1',
+                user_agent TEXT DEFAULT '',
+                verification_result TEXT NOT NULL CHECK(verification_result IN ('Valid', 'Revoked', 'Expired', 'Not_Found')),
+                verified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 11. Certificate Requests
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS certificate_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                request_code TEXT NOT NULL UNIQUE,
+                requester_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                owner_type TEXT NOT NULL CHECK(owner_type IN ('Student', 'Employee')),
+                owner_id INTEGER NOT NULL,
+                template_id INTEGER NOT NULL REFERENCES certificate_templates(id) ON DELETE RESTRICT,
+                purpose TEXT NOT NULL,
+                additional_details TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'Submitted' CHECK(status IN ('Submitted', 'Pending_Approval', 'Approved', 'Rejected', 'Generated')),
+                reviewer_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                review_comments TEXT DEFAULT '',
+                generated_certificate_id INTEGER REFERENCES certificates(id) ON DELETE SET NULL,
+                requested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP
+            );
+            """)
+
+            # 12. Document Retention Policies
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS document_retention_policies (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                policy_code TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                category_id INTEGER REFERENCES document_categories(id) ON DELETE CASCADE,
+                retention_years INTEGER NOT NULL CHECK(retention_years >= 1),
+                archival_action TEXT NOT NULL DEFAULT 'Archive' CHECK(archival_action IN ('Archive', 'Dispose', 'Review_Required')),
+                legal_hold_supported INTEGER NOT NULL DEFAULT 1 CHECK(legal_hold_supported IN (0, 1)),
+                description TEXT DEFAULT '',
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 13. Document Disposal Requests
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS document_disposal_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                disposal_code TEXT NOT NULL UNIQUE,
+                document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+                policy_id INTEGER REFERENCES document_retention_policies(id) ON DELETE SET NULL,
+                justification TEXT NOT NULL,
+                requested_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Approved', 'Rejected', 'Executed')),
+                approved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                disposal_method TEXT DEFAULT 'Secure_Digital_Purge',
+                executed_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 14. Document Audit Logs
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS document_audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                action_type TEXT NOT NULL,
+                entity_type TEXT NOT NULL,
+                entity_id INTEGER NOT NULL,
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                details TEXT DEFAULT '',
+                ip_address TEXT DEFAULT '127.0.0.1',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # SEED BASELINE CATEGORIES
+            cursor.executescript("""
+            INSERT OR IGNORE INTO document_categories (category_code, name, description, owner_type, sensitivity_level, default_retention_years, requires_verification)
+            VALUES
+            ('CAT-STU-ADM', 'Student Admission Documents', 'Application forms, entrance rank cards, and qualifying marksheets.', 'Student', 'Restricted', 10, 1),
+            ('CAT-STU-ID', 'Student Identity Proofs', 'Government IDs, Aadhaar, Passport, and Voter Cards.', 'Student', 'Confidential', 10, 1),
+            ('CAT-STU-MED', 'Student Medical Records', 'Physician fitness certificates, allergy disclosures, and vaccination cards.', 'Student', 'Confidential', 10, 1),
+            ('CAT-STU-FIN', 'Student Scholarship & Fee Documents', 'Income certificates, fee receipts, and bank proofs.', 'Student', 'Restricted', 7, 1),
+            ('CAT-EMP-ONB', 'Employee Onboarding & Contracts', 'Appointment letters, service agreements, and resume.', 'Employee', 'Confidential', 15, 1),
+            ('CAT-EMP-EDU', 'Employee Qualifications', 'Degree certificates, marks transcripts, and professional licenses.', 'Employee', 'Restricted', 15, 1),
+            ('CAT-INS-POL', 'Institutional Policies & Standard Operating Procedures', 'Hostel bylaws, anti-ragging policies, mess schedules.', 'Institutional', 'Public', 25, 0),
+            ('CAT-INS-LIC', 'Regulatory Approvals & Fire NOC', 'Building stability certificates, food safety licenses, and fire NOC.', 'Institutional', 'Internal', 25, 1),
+            ('CAT-VEN-AGR', 'Vendor Service Contracts & SLAs', 'Housekeeping contracts, laundry agreements, maintenance MOUs.', 'Vendor', 'Restricted', 10, 1),
+            ('CAT-FIN-INV', 'Financial Audit Ledgers & Vouchers', 'Monthly revenue sheets, bank reconciliation certificates.', 'Financial', 'Restricted', 10, 1);
+            """)
+
+            # SEED BASELINE SIGNATORIES
+            cursor.execute("SELECT id FROM users WHERE username = 'superadmin' LIMIT 1;")
+            sa_row = cursor.fetchone()
+            sa_uid = sa_row[0] if sa_row else 1
+
+            cursor.execute("SELECT id FROM users WHERE username = 'warden' LIMIT 1;")
+            w_row = cursor.fetchone()
+            w_uid = w_row[0] if w_row else 3
+
+            cursor.execute("SELECT id FROM users WHERE username = 'hosteladmin' LIMIT 1;")
+            ha_row = cursor.fetchone()
+            ha_uid = ha_row[0] if ha_row else 2
+
+            cursor.execute("""
+            INSERT OR IGNORE INTO certificate_signatories (signatory_code, user_id, employee_id, name, designation, department, permitted_categories, valid_from, valid_until, is_active)
+            VALUES
+            ('SIG-CHIEF-01', ?, 1, 'Prof. Arvind Swaminathan', 'Chief Warden & Dean of Student Affairs', 'Hostel Administration', 'ALL', '2026-01-01', '2027-12-31', 1),
+            ('SIG-WARDEN-01', ?, 2, 'Dr. Ramesh Chandra', 'Senior Hostel Warden', 'Boys Hostel Block A', 'Residency,Bonafide,Conduct,Accommodation', '2026-01-01', '2027-12-31', 1),
+            ('SIG-ADMIN-01', ?, 3, 'Col. Sanjeev Nair (Retd.)', 'Hostel Estate Administrator', 'Campus Infrastructure', 'No_Dues,Admission,Leaving', '2026-01-01', '2027-12-31', 1),
+            ('SIG-SPORTS-01', ?, 1, 'Coach Vikram Rathore', 'Director of Physical Education & Sports', 'Sports Department', 'Sports_Participation,Event_Participation', '2026-01-01', '2027-12-31', 1);
+            """, (sa_uid, w_uid, ha_uid, sa_uid))
+
+            # SEED BASELINE TEMPLATES
+            cursor.executescript("""
+            INSERT OR IGNORE INTO certificate_templates (template_code, name, certificate_category, header_text, body_template, footer_text, terms_conditions, default_validity_days, requires_approval, default_signatory_id, is_active)
+            VALUES
+            ('TMP-RES-01', 'Hostel Residency Certificate', 'Residency',
+             'CENTRAL UNIVERSITY HOSTEL ADMINISTRATION\nOffice of the Chief Warden',
+             'This is to certify that {{recipient_name}} (Student ID: {{owner_id}}) is a bonafide resident of {{hostel_name}}, Room {{room_number}}, for the academic session 2026–2027.',
+             'Verified by Hostel Administration Authority',
+             'Valid for address verification, passport applications, and academic grants.', 365, 1, 1, 1),
+
+            ('TMP-BON-01', 'Hostel Bonafide Student Certificate', 'Bonafide',
+             'CENTRAL UNIVERSITY HOSTEL ADMINISTRATION\nStudent Affairs Council',
+             'This is to certify that {{recipient_name}} is currently enrolled in {{hostel_name}} with good academic and disciplinary standing.',
+             'Office of the Dean of Student Welfare',
+             'Issued upon student request for official and institutional submission.', 180, 1, 2, 1),
+
+            ('TMP-NOD-01', 'Hostel No-Dues & Clearance Certificate', 'No_Dues',
+             'CENTRAL UNIVERSITY HOSTEL ADMINISTRATION\nClearance & Estates Directorate',
+             'This is to certify that {{recipient_name}} (ID: {{owner_id}}) has successfully surrendered room possession, returned all issued sports and room assets, cleared all mess and hostel dues, and holds NIL liability as on {{issue_date}}.',
+             'Hostel Accounts & Maintenance Directorate',
+             'Mandatory for degree award, security deposit refund, and final hostel leaving.', 0, 1, 3, 1),
+
+            ('TMP-FEE-01', 'Hostel Fee Payment Certificate', 'Fee_Payment',
+             'CENTRAL UNIVERSITY HOSTEL ADMINISTRATION\nFinance & Accounts Department',
+             'This is to certify that {{recipient_name}} has remitted hostel and mess accommodation fees amounting to Rs. {{amount_rupees}} under receipt {{receipt_number}} for Academic Term 2026.',
+             'Finance Officer & Hostel Cashier',
+             'Issued for tax exemption and corporate reimbursement claims.', 365, 0, 3, 1),
+
+            ('TMP-SPT-01', 'Sports & Championship Participation Certificate', 'Sports_Participation',
+             'CENTRAL UNIVERSITY ATHLETIC FEDERATION\nDepartment of Physical Education',
+             'This certificate is awarded to {{recipient_name}} for representing {{team_name}} in {{sport_type}} at the Annual Inter-Hostel Sports Championship 2026.',
+             'Director of Sports & Head Coach',
+             'Recognized for university athletic merit credits.', 0, 0, 4, 1),
+
+            ('TMP-CON-01', 'Student Conduct & Character Certificate', 'Conduct',
+             'CENTRAL UNIVERSITY HOSTEL ADMINISTRATION\nDisciplinary Governance Committee',
+             'This is to certify that {{recipient_name}} has resided in University Hostels with exemplary character, maintaining zero disciplinary infractions during their residence.',
+             'Warden & Disciplinary Officer',
+             'Issued for employment, internship, and higher study admissions.', 365, 1, 2, 1),
+
+            ('TMP-EMP-01', 'Employee Service & Experience Certificate', 'Service',
+             'CENTRAL UNIVERSITY HOSTEL ADMINISTRATION\nHuman Resources Division',
+             'This is to certify that {{recipient_name}} (Staff ID: {{owner_id}}) has served with distinction as {{designation}} in the Hostel Administration Department.',
+             'Registrar & Head of Human Resources',
+             'Official university employment verification.', 0, 1, 1, 1);
+            """)
+
+            # SEED BASELINE RETENTION POLICIES
+            cursor.executescript("""
+            INSERT OR IGNORE INTO document_retention_policies (policy_code, name, category_id, retention_years, archival_action, legal_hold_supported, description)
+            VALUES
+            ('POL-RET-STU', 'Student Academic & Admission Records Policy', 1, 10, 'Archive', 1, 'Retain student admission proofs and qualifying records for 10 years after graduation.'),
+            ('POL-RET-FIN', 'Financial Audit Vouchers & Invoices Policy', 4, 8, 'Archive', 1, 'Mandatory 8-year statutory retention for university tax and audit compliance.'),
+            ('POL-RET-EMP', 'Employee Service & Personnel Files Policy', 5, 20, 'Review_Required', 1, 'Preserve employment agreements and service books for 20 years post separation.'),
+            ('POL-RET-LIC', 'Regulatory Licenses & Compliance Inspections Policy', 8, 25, 'Archive', 1, 'Permanent institutional safety, fire, and structural records.');
+            """)
+
+            # SEED 35+ PERMISSIONS
+            permissions_059 = [
+                ("documents.view", "View document records and metadata", "Documents"),
+                ("documents.upload", "Upload and register new documents", "Documents"),
+                ("documents.download", "Download document files with authorization", "Documents"),
+                ("documents.version_manage", "Create and manage document versions", "Documents"),
+                ("documents.verify", "Verify and review submitted documents", "Documents"),
+                ("documents.reject", "Reject invalid documents with reasons", "Documents"),
+                ("documents.request_correction", "Request student/employee document correction", "Documents"),
+                ("documents.approve", "Approve document submissions", "Documents"),
+                ("documents.delete", "Delete unverified draft documents", "Documents"),
+                ("documents.share", "Manage document access grants and permissions", "Documents"),
+                ("documents.archive", "Move documents to archival storage", "Documents"),
+                ("documents.retention_manage", "Configure document retention policies", "Documents"),
+                ("documents.disposal_request", "Request authorized document disposal", "Documents"),
+                ("documents.disposal_approve", "Approve and execute document disposal", "Documents"),
+                ("documents.categories_manage", "Manage document categories and taxonomies", "Documents"),
+                ("documents.reports_view", "View document management reports", "Documents"),
+                ("documents.dashboard_view", "View document executive dashboard", "Documents"),
+                ("certificates.view", "View issued certificates", "Certificates"),
+                ("certificates.request", "Request certificate issuance", "Certificates"),
+                ("certificates.approve", "Approve certificate issuance requests", "Certificates"),
+                ("certificates.generate", "Generate and issue official certificates", "Certificates"),
+                ("certificates.download", "Download certificate PDF documents", "Certificates"),
+                ("certificates.revoke", "Revoke issued certificates with justification", "Certificates"),
+                ("certificates.verify_public", "Perform public QR digital certificate verification", "Certificates"),
+                ("certificates.templates_view", "View certificate templates", "Certificates"),
+                ("certificates.templates_manage", "Create and edit certificate templates", "Certificates"),
+                ("certificates.signatories_manage", "Manage authorized certificate signatories", "Certificates"),
+                ("certificates.reports_view", "View certificate issuance and verification reports", "Certificates"),
+                ("certificates.dashboard_view", "View certificate operational dashboard", "Certificates"),
+                ("portal.student.documents.upload", "Upload student personal and verification documents", "Student Portal"),
+                ("portal.student.documents.view", "View own uploaded documents and status", "Student Portal"),
+                ("portal.student.certificates.request", "Request student certificates via self-service", "Student Portal"),
+                ("portal.student.certificates.download", "Download issued student certificates", "Student Portal"),
+                ("portal.employee.documents.manage", "Manage employee employment and qualification records", "HR Portal"),
+                ("portal.employee.certificates.request", "Request employment and service certificates", "HR Portal")
+            ]
+
+            for p_code, p_desc, p_mod in permissions_059:
+                cursor.execute("""
+                INSERT OR IGNORE INTO permissions (name, description, module)
+                VALUES (?, ?, ?)
+                ON CONFLICT(name) DO UPDATE SET description = excluded.description, module = excluded.module;
+                """, (p_code, p_desc, p_mod))
+
+            # Role Mappings
+            admin_pids = [r[0] for r in cursor.execute("SELECT id FROM permissions WHERE name LIKE 'documents.%' OR name LIKE 'certificates.%';").fetchall()]
+            for r_id in [1, 2, 44]:
+                for p_id in admin_pids:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (r_id, p_id))
+
+            warden_pids = [r[0] for r in cursor.execute("SELECT id FROM permissions WHERE name IN ('documents.view', 'documents.download', 'documents.verify', 'documents.reject', 'documents.request_correction', 'documents.approve', 'documents.reports_view', 'documents.dashboard_view', 'certificates.view', 'certificates.request', 'certificates.approve', 'certificates.generate', 'certificates.download', 'certificates.verify_public', 'certificates.templates_view', 'certificates.reports_view', 'certificates.dashboard_view');").fetchall()]
+            for p_id in warden_pids:
+                cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (3, ?);", (p_id,))
+
+            student_pids = [r[0] for r in cursor.execute("SELECT id FROM permissions WHERE name IN ('documents.view', 'documents.upload', 'documents.download', 'certificates.view', 'certificates.request', 'certificates.download', 'certificates.verify_public', 'portal.student.documents.upload', 'portal.student.documents.view', 'portal.student.certificates.request', 'portal.student.certificates.download');").fetchall()]
+            for p_id in student_pids:
+                cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (5, ?);", (p_id,))
+
+            parent_pids = [r[0] for r in cursor.execute("SELECT id FROM permissions WHERE name IN ('documents.view', 'documents.download', 'certificates.view', 'certificates.verify_public');").fetchall()]
+            for p_id in parent_pids:
+                cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (11, ?);", (p_id,))
+
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 059 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "059_m414_documents_certificates_verification", "M4.14 Document, Certificate & Digital Verification Management", commit=False)
+            applied_now.append("059_m414_documents_certificates_verification")
+            logger.info("Migration 059_m414_documents_certificates_verification applied successfully.")
+
+        # Migration 060: Module 4.15 — Lost & Found, Student Belongings & Personal Property Management (Phase 30)
+        if "060_m415_lost_found_property_management" not in applied:
+            logger.info("Applying Migration 060_m415_lost_found_property_management...")
+
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. Categories
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS lost_found_categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category_code TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                category_type TEXT NOT NULL CHECK(category_type IN ('Personal', 'Electronics', 'Common', 'Institutional', 'High_Value')),
+                is_high_value INTEGER NOT NULL DEFAULT 0 CHECK(is_high_value IN (0, 1)),
+                requires_serial_number INTEGER NOT NULL DEFAULT 0 CHECK(requires_serial_number IN (0, 1)),
+                default_holding_days INTEGER NOT NULL DEFAULT 60 CHECK(default_holding_days >= 7),
+                special_handling_notes TEXT DEFAULT '',
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 2. Lost Item Reports
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS lost_item_reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                report_number TEXT NOT NULL UNIQUE,
+                reported_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                owner_type TEXT NOT NULL DEFAULT 'Student' CHECK(owner_type IN ('Student', 'Employee', 'Visitor', 'General')),
+                owner_id INTEGER NOT NULL,
+                category_id INTEGER NOT NULL REFERENCES lost_found_categories(id) ON DELETE RESTRICT,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                distinguishing_marks TEXT DEFAULT '',
+                brand TEXT DEFAULT '',
+                model TEXT DEFAULT '',
+                colour TEXT DEFAULT '',
+                serial_number TEXT DEFAULT '',
+                estimated_value_paise INTEGER DEFAULT 0 CHECK(estimated_value_paise >= 0),
+                date_lost DATE NOT NULL,
+                approximate_time TEXT DEFAULT '',
+                campus_id INTEGER REFERENCES campuses(id) ON DELETE SET NULL,
+                hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                building_id INTEGER REFERENCES buildings(id) ON DELETE SET NULL,
+                room_id INTEGER REFERENCES rooms(id) ON DELETE SET NULL,
+                specific_location TEXT NOT NULL,
+                contact_preference TEXT NOT NULL DEFAULT 'Phone' CHECK(contact_preference IN ('Phone', 'Email', 'In_Person', 'App_Notification')),
+                contact_phone TEXT DEFAULT '',
+                contact_email TEXT DEFAULT '',
+                photograph_url TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'Submitted' CHECK(status IN ('Draft', 'Submitted', 'Under_Review', 'Searching', 'Potential_Match_Found', 'Recovered', 'Closed', 'Cancelled')),
+                linked_security_incident_id INTEGER REFERENCES security_incidents(id) ON DELETE SET NULL,
+                remarks TEXT DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP
+            );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_lost_reports_status ON lost_item_reports(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_lost_reports_owner ON lost_item_reports(owner_type, owner_id);")
+
+            # 3. Found Items Master Registry
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS found_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                reference_number TEXT NOT NULL UNIQUE,
+                category_id INTEGER NOT NULL REFERENCES lost_found_categories(id) ON DELETE RESTRICT,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                identifying_characteristics TEXT DEFAULT '',
+                brand TEXT DEFAULT '',
+                model TEXT DEFAULT '',
+                colour TEXT DEFAULT '',
+                serial_number TEXT DEFAULT '',
+                estimated_value_paise INTEGER DEFAULT 0 CHECK(estimated_value_paise >= 0),
+                date_found DATE NOT NULL,
+                time_found TEXT DEFAULT '',
+                campus_id INTEGER REFERENCES campuses(id) ON DELETE SET NULL,
+                hostel_id INTEGER REFERENCES hostels(id) ON DELETE SET NULL,
+                building_id INTEGER REFERENCES buildings(id) ON DELETE SET NULL,
+                room_id INTEGER REFERENCES rooms(id) ON DELETE SET NULL,
+                specific_location TEXT NOT NULL,
+                found_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                found_by_name TEXT DEFAULT '',
+                found_by_contact TEXT DEFAULT '',
+                received_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                initial_condition TEXT NOT NULL DEFAULT 'Intact' CHECK(initial_condition IN ('Intact', 'Minor_Damage', 'Severe_Damage', 'Working', 'Non_Functional')),
+                custody_location TEXT NOT NULL DEFAULT 'Hostel Security Desk',
+                storage_locker_ref TEXT DEFAULT '',
+                is_sensitive INTEGER NOT NULL DEFAULT 0 CHECK(is_sensitive IN (0, 1)),
+                is_high_value INTEGER NOT NULL DEFAULT 0 CHECK(is_high_value IN (0, 1)),
+                photograph_url TEXT DEFAULT '',
+                qr_code_token TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL DEFAULT 'Received' CHECK(status IN ('Reported', 'Received', 'In_Custody', 'Under_Identification', 'Claim_Pending', 'Returned', 'Disputed', 'Unclaimed', 'Disposed')),
+                linked_security_incident_id INTEGER REFERENCES security_incidents(id) ON DELETE SET NULL,
+                custody_review_due_date DATE,
+                remarks TEXT DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP
+            );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_found_items_status ON found_items(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_found_items_qr ON found_items(qr_code_token);")
+
+            # 4. Identification & Matching Engine
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS lost_found_matches (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                match_code TEXT NOT NULL UNIQUE,
+                lost_report_id INTEGER NOT NULL REFERENCES lost_item_reports(id) ON DELETE CASCADE,
+                found_item_id INTEGER NOT NULL REFERENCES found_items(id) ON DELETE CASCADE,
+                match_score INTEGER NOT NULL CHECK(match_score BETWEEN 0 AND 100),
+                confidence_level TEXT NOT NULL CHECK(confidence_level IN ('Low', 'Medium', 'High', 'Exact')),
+                match_explanation TEXT NOT NULL,
+                review_status TEXT NOT NULL DEFAULT 'Suggested' CHECK(review_status IN ('Suggested', 'Confirmed', 'Rejected', 'Investigating')),
+                reviewed_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                review_notes TEXT DEFAULT '',
+                matched_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                reviewed_at TIMESTAMP,
+                UNIQUE(lost_report_id, found_item_id)
+            );
+            """)
+
+            # 5. Custody Transfers & Chain of Custody
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS item_custody_transfers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                transfer_code TEXT NOT NULL UNIQUE,
+                found_item_id INTEGER NOT NULL REFERENCES found_items(id) ON DELETE CASCADE,
+                from_custodian_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                to_custodian_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                from_location TEXT NOT NULL,
+                to_location TEXT NOT NULL,
+                transfer_reason TEXT NOT NULL,
+                item_condition TEXT DEFAULT 'Intact',
+                authorized_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                transferred_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 6. Item Claims & Ownership Verification
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS item_claims (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                claim_code TEXT NOT NULL UNIQUE,
+                found_item_id INTEGER NOT NULL REFERENCES found_items(id) ON DELETE RESTRICT,
+                lost_report_id INTEGER REFERENCES lost_item_reports(id) ON DELETE SET NULL,
+                claimant_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                claimant_type TEXT NOT NULL DEFAULT 'Student' CHECK(claimant_type IN ('Student', 'Employee', 'Visitor', 'General')),
+                claimant_owner_id INTEGER NOT NULL,
+                ownership_description TEXT NOT NULL,
+                private_distinguishing_details TEXT NOT NULL,
+                supporting_evidence_url TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Under_Verification', 'Additional_Evidence_Required', 'Approved', 'Rejected', 'Withdrawn', 'Disputed')),
+                verified_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                verification_notes TEXT DEFAULT '',
+                rejection_reason TEXT DEFAULT '',
+                verified_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP
+            );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_item_claims_status ON item_claims(status);")
+
+            # 7. Disputed Ownership Management
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS item_disputes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                dispute_code TEXT NOT NULL UNIQUE,
+                found_item_id INTEGER NOT NULL REFERENCES found_items(id) ON DELETE RESTRICT,
+                primary_claim_id INTEGER NOT NULL REFERENCES item_claims(id) ON DELETE RESTRICT,
+                contesting_claim_id INTEGER NOT NULL REFERENCES item_claims(id) ON DELETE RESTRICT,
+                investigating_officer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                dispute_status TEXT NOT NULL DEFAULT 'Under_Investigation' CHECK(dispute_status IN ('Under_Investigation', 'Escalated_To_Chief_Warden', 'Resolved', 'Referred_To_Police')),
+                investigation_notes TEXT DEFAULT '',
+                resolution_decision TEXT DEFAULT '',
+                awarded_claim_id INTEGER REFERENCES item_claims(id) ON DELETE SET NULL,
+                resolved_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 8. Item Handovers & Release Receipts
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS item_handovers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                handover_code TEXT NOT NULL UNIQUE,
+                found_item_id INTEGER NOT NULL REFERENCES found_items(id) ON DELETE RESTRICT,
+                claim_id INTEGER NOT NULL REFERENCES item_claims(id) ON DELETE RESTRICT,
+                recipient_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                recipient_name TEXT NOT NULL,
+                recipient_id_type TEXT NOT NULL CHECK(recipient_id_type IN ('Student_ID', 'Employee_ID', 'Aadhaar', 'Passport', 'Driver_License', 'Other')),
+                recipient_id_number TEXT NOT NULL,
+                releasing_officer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                witness_officer_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                item_condition_at_handover TEXT NOT NULL DEFAULT 'Good',
+                handover_status TEXT NOT NULL DEFAULT 'Completed' CHECK(handover_status IN ('Scheduled', 'Completed', 'Cancelled', 'Refused')),
+                recipient_acknowledgment_notes TEXT DEFAULT '',
+                digital_acknowledgment_hash TEXT DEFAULT '',
+                receipt_number TEXT NOT NULL UNIQUE,
+                handed_over_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 9. Unclaimed Property Management
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS unclaimed_property_reviews (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                review_code TEXT NOT NULL UNIQUE,
+                found_item_id INTEGER NOT NULL REFERENCES found_items(id) ON DELETE RESTRICT,
+                days_in_custody INTEGER NOT NULL CHECK(days_in_custody >= 0),
+                review_date DATE NOT NULL,
+                custody_verified INTEGER NOT NULL DEFAULT 1 CHECK(custody_verified IN (0, 1)),
+                recommendation TEXT NOT NULL CHECK(recommendation IN ('Auction', 'Donate_To_Charity', 'Institutional_Repurpose', 'Recycle_Purge', 'Extend_Holding')),
+                justification TEXT NOT NULL,
+                reviewed_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                approval_status TEXT NOT NULL DEFAULT 'Pending' CHECK(approval_status IN ('Pending', 'Approved', 'Rejected', 'Executed')),
+                approved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                execution_notes TEXT DEFAULT '',
+                executed_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 10. Student Personal Belongings Voluntary Registry
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS student_belongings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                registration_code TEXT NOT NULL UNIQUE,
+                student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+                category_id INTEGER NOT NULL REFERENCES lost_found_categories(id) ON DELETE RESTRICT,
+                item_name TEXT NOT NULL,
+                brand TEXT DEFAULT '',
+                model TEXT DEFAULT '',
+                serial_number TEXT DEFAULT '',
+                colour TEXT DEFAULT '',
+                distinguishing_marks TEXT DEFAULT '',
+                approximate_value_paise INTEGER DEFAULT 0 CHECK(approximate_value_paise >= 0),
+                photograph_url TEXT DEFAULT '',
+                is_verified INTEGER NOT NULL DEFAULT 1 CHECK(is_verified IN (0, 1)),
+                is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP
+            );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_student_belongings_student ON student_belongings(student_id);")
+
+            # 11. Lost & Found Audit Logs
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS lost_found_audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                action_type TEXT NOT NULL,
+                entity_type TEXT NOT NULL,
+                entity_id INTEGER NOT NULL,
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                details TEXT DEFAULT '',
+                ip_address TEXT DEFAULT '127.0.0.1',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # SEED 12 CATEGORIES
+            cursor.executescript("""
+            INSERT OR IGNORE INTO lost_found_categories (category_code, name, category_type, is_high_value, requires_serial_number, default_holding_days, special_handling_notes)
+            VALUES
+            ('CAT-LF-WAL', 'Wallets, Purses & Money Pouches', 'Personal', 1, 0, 90, 'Inspect for identity cards, currency, and bank cards. Secure in locked safe.'),
+            ('CAT-LF-MOB', 'Mobile Phones & Smartphones', 'Electronics', 1, 1, 90, 'Store in Faraday/ESD pouch. Do not attempt password cracking.'),
+            ('CAT-LF-LAP', 'Laptops, Notebooks & MacBooks', 'Electronics', 1, 1, 90, 'Record asset tag and hardware serial. Keep in electronic locker.'),
+            ('CAT-LF-TAB', 'Tablets, iPads & e-Readers', 'Electronics', 1, 1, 90, 'Record serial number. Secure in locked electronics cabinet.'),
+            ('CAT-LF-AUD', 'Headphones, Earbuds & Audio Devices', 'Electronics', 0, 0, 60, 'Check brand, charging case serial if present.'),
+            ('CAT-LF-WAT', 'Watches & Smartwatches', 'High_Value', 1, 1, 90, 'High value jewelry protocol. Maintain in master safe.'),
+            ('CAT-LF-KEY', 'Keys, Keychains & Access Fobs', 'Personal', 0, 0, 90, 'Immediate security check for room/vehicle keys.'),
+            ('CAT-LF-BAG', 'Backpacks, Luggage & Handbags', 'Personal', 0, 0, 60, 'Inspect contents with witness officer present.'),
+            ('CAT-LF-DOC', 'Identity Cards, Passports & Documents', 'High_Value', 1, 0, 180, 'Transfer to Document Management custody after 30 days.'),
+            ('CAT-LF-BKS', 'Books, Notebooks & Study Material', 'Common', 0, 0, 45, 'Check for student name inscribed on front cover.'),
+            ('CAT-LF-SPT', 'Sports Equipment & Athletic Gear', 'Institutional', 0, 0, 60, 'Check for university athletic inventory markings.'),
+            ('CAT-LF-CLO', 'Clothing, Jackets & Umbrellas', 'Common', 0, 0, 30, 'Laundered storage in designated lost items bin.');
+            """)
+
+            # SEED PERMISSIONS
+            permissions_060 = [
+                ("lost_found.view", "View lost and found items and public registers", "Lost & Found"),
+                ("lost_found.report_lost", "Submit report for lost belongings", "Lost & Found"),
+                ("lost_found.report_found", "Register found belongings in institution", "Lost & Found"),
+                ("lost_found.custody_manage", "Manage secure item custody and storage lockers", "Lost & Found"),
+                ("lost_found.custody_transfer", "Transfer item custody between staff members", "Lost & Found"),
+                ("lost_found.matches_review", "Review and action advisory item matches", "Lost & Found"),
+                ("lost_found.claim_submit", "Submit ownership claim on found item", "Lost & Found"),
+                ("lost_found.claim_verify", "Verify proof of ownership and evidence", "Lost & Found"),
+                ("lost_found.claim_approve", "Approve or reject ownership claims", "Lost & Found"),
+                ("lost_found.disputes_manage", "Investigate and resolve ownership disputes", "Lost & Found"),
+                ("lost_found.handover_release", "Execute item release and handover confirmation", "Lost & Found"),
+                ("lost_found.unclaimed_manage", "Review and process unclaimed belongings", "Lost & Found"),
+                ("lost_found.disposal_approve", "Authorize final disposal or auction of unclaimed property", "Lost & Found"),
+                ("lost_found.belongings_manage", "Manage registered personal belongings registry", "Lost & Found"),
+                ("lost_found.security_escalate", "Escalate lost property to formal security incident", "Lost & Found"),
+                ("lost_found.reports_view", "View operational lost & found analytics and reports", "Lost & Found"),
+                ("lost_found.dashboard_view", "View lost & found operational dashboard", "Lost & Found"),
+                ("portal.student.lost_found.report", "Student self-service lost property reporting", "Student Portal"),
+                ("portal.student.lost_found.claim", "Student self-service found item claim submission", "Student Portal"),
+                ("portal.student.belongings.register", "Student personal property voluntary registration", "Student Portal"),
+                ("portal.student.belongings.view", "Student personal belongings directory view", "Student Portal")
+            ]
+
+            for p_code, p_desc, p_mod in permissions_060:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, description, module)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(name) DO UPDATE SET description = excluded.description, module = excluded.module;
+                """, (p_code, p_desc, p_mod))
+
+            # Role mappings
+            perm_ids = [r[0] for r in cursor.execute("SELECT id FROM permissions WHERE name LIKE 'lost_found.%';").fetchall()]
+            for r_id in (1, 2, 44):  # Admins
+                for pid in perm_ids:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (r_id, pid))
+
+            warden_perms = [r[0] for r in cursor.execute("SELECT id FROM permissions WHERE name IN ('lost_found.view', 'lost_found.report_lost', 'lost_found.report_found', 'lost_found.custody_manage', 'lost_found.custody_transfer', 'lost_found.matches_review', 'lost_found.claim_submit', 'lost_found.claim_verify', 'lost_found.claim_approve', 'lost_found.disputes_manage', 'lost_found.handover_release', 'lost_found.unclaimed_manage', 'lost_found.belongings_manage', 'lost_found.security_escalate', 'lost_found.reports_view', 'lost_found.dashboard_view');").fetchall()]
+            for pid in warden_perms:
+                cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (3, ?);", (pid,))
+
+            student_perms = [r[0] for r in cursor.execute("SELECT id FROM permissions WHERE name IN ('lost_found.view', 'lost_found.report_lost', 'lost_found.claim_submit', 'portal.student.lost_found.report', 'portal.student.lost_found.claim', 'portal.student.belongings.register', 'portal.student.belongings.view');").fetchall()]
+            for pid in student_perms:
+                cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (5, ?);", (pid,))
+
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 060 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "060_m415_lost_found_property_management", "M4.15 Lost & Found, Student Belongings & Personal Property Management", commit=False)
+            applied_now.append("060_m415_lost_found_property_management")
+            logger.info("Migration 060_m415_lost_found_property_management applied successfully.")
+
+        # =========================================================================
+        # MIGRATION 061: M4.16 Visitor, Gate, Vehicle & Contractor Management (Phase 31)
+        # =========================================================================
+        if "061_m416_visitor_gate_vehicle_contractor_management" not in applied:
+            logger.info("Applying Migration 061_m416_visitor_gate_vehicle_contractor_management...")
+
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. Categories
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS visitor_categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category_code TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT,
+                requires_host_approval INTEGER NOT NULL DEFAULT 1,
+                requires_id_verification INTEGER NOT NULL DEFAULT 1,
+                max_stay_hours INTEGER NOT NULL DEFAULT 8,
+                allowed_start_time TEXT NOT NULL DEFAULT '08:00',
+                allowed_end_time TEXT NOT NULL DEFAULT '20:00',
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 2. Campus Gates
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS campus_gates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                gate_code TEXT UNIQUE NOT NULL,
+                gate_name TEXT NOT NULL,
+                gate_type TEXT NOT NULL CHECK(gate_type IN ('Main_Gate', 'Pedestrian_Turnstile', 'Vehicle_Gate', 'Service_Gate', 'Hostel_Gate')),
+                institution_id INTEGER REFERENCES institutions(id),
+                campus_id INTEGER REFERENCES campuses(id),
+                hostel_id INTEGER REFERENCES hostels(id),
+                is_vehicle_accessible INTEGER NOT NULL DEFAULT 0,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 3. Visitor Pre-Registrations
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS visitor_pre_registrations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                request_reference TEXT UNIQUE NOT NULL,
+                host_type TEXT NOT NULL CHECK(host_type IN ('Student', 'Staff', 'Warden', 'Department')),
+                host_id INTEGER NOT NULL,
+                visitor_name TEXT NOT NULL,
+                visitor_phone TEXT NOT NULL,
+                visitor_email TEXT,
+                visitor_category_id INTEGER REFERENCES visitor_categories(id),
+                organization TEXT,
+                visit_purpose TEXT NOT NULL,
+                expected_arrival_time TEXT NOT NULL,
+                expected_departure_time TEXT NOT NULL,
+                visitor_count INTEGER NOT NULL DEFAULT 1,
+                vehicle_number TEXT,
+                special_requirements TEXT,
+                status TEXT NOT NULL DEFAULT 'Pre_Registered' CHECK(status IN ('Pre_Registered', 'Approved', 'Rejected', 'Expired', 'Cancelled', 'Completed')),
+                approval_user_id INTEGER REFERENCES users(id),
+                approved_at TIMESTAMP,
+                rejection_reason TEXT,
+                created_by_user_id INTEGER REFERENCES users(id),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 4. Visitor Passes
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS visitor_passes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pass_number TEXT UNIQUE NOT NULL,
+                qr_token TEXT UNIQUE NOT NULL,
+                visitor_id INTEGER REFERENCES visitors(id),
+                pre_reg_id INTEGER REFERENCES visitor_pre_registrations(id),
+                host_type TEXT NOT NULL,
+                host_id INTEGER NOT NULL,
+                category_id INTEGER REFERENCES visitor_categories(id),
+                institution_id INTEGER REFERENCES institutions(id),
+                campus_id INTEGER REFERENCES campuses(id),
+                hostel_id INTEGER REFERENCES hostels(id),
+                allowed_zone TEXT NOT NULL DEFAULT 'General_Visitor_Lobby',
+                valid_from TIMESTAMP NOT NULL,
+                valid_until TIMESTAMP NOT NULL,
+                is_single_entry INTEGER NOT NULL DEFAULT 1,
+                has_entered INTEGER NOT NULL DEFAULT 0,
+                pass_status TEXT NOT NULL DEFAULT 'Active' CHECK(pass_status IN ('Active', 'Checked_In', 'Completed', 'Expired', 'Revoked', 'Cancelled')),
+                approved_by_user_id INTEGER REFERENCES users(id),
+                revocation_reason TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 5. Visitor Identity Verifications
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS visitor_id_verifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                visitor_id INTEGER NOT NULL REFERENCES visitors(id),
+                pass_id INTEGER REFERENCES visitor_passes(id),
+                id_document_type TEXT NOT NULL,
+                masked_id_reference TEXT NOT NULL,
+                verification_status TEXT NOT NULL CHECK(verification_status IN ('Verified', 'Pending', 'Rejected', 'Bypassed_Authorized')),
+                verified_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                verified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                verification_remarks TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 6. Gate Movements
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS gate_movements (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                movement_reference TEXT UNIQUE NOT NULL,
+                gate_id INTEGER NOT NULL REFERENCES campus_gates(id),
+                entity_type TEXT NOT NULL CHECK(entity_type IN ('Visitor', 'Vehicle', 'Contractor', 'Delivery', 'Group_Attendee')),
+                entity_reference_id INTEGER NOT NULL,
+                direction TEXT NOT NULL CHECK(direction IN ('Entry', 'Exit')),
+                timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                security_officer_id INTEGER NOT NULL REFERENCES users(id),
+                verification_method TEXT NOT NULL CHECK(verification_method IN ('QR_Scan', 'RFID_Tap', 'Manual_Desk', 'ANPR_Visual')),
+                pass_id INTEGER REFERENCES visitor_passes(id),
+                entry_decision TEXT NOT NULL CHECK(entry_decision IN ('Allowed', 'Denied')),
+                denial_reason TEXT,
+                remarks TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 7. Parking Zones
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS parking_zones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                zone_code TEXT UNIQUE NOT NULL,
+                zone_name TEXT NOT NULL,
+                zone_type TEXT NOT NULL CHECK(zone_type IN ('Visitor_Parking', 'Staff_Parking', 'Student_Parking', 'Commercial_Loading', 'Emergency_Only')),
+                total_slots INTEGER NOT NULL DEFAULT 10,
+                occupied_slots INTEGER NOT NULL DEFAULT 0,
+                hostel_id INTEGER REFERENCES hostels(id),
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 8. Parking Slots
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS parking_slots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                slot_code TEXT UNIQUE NOT NULL,
+                parking_zone_id INTEGER NOT NULL REFERENCES parking_zones(id),
+                slot_type TEXT NOT NULL DEFAULT 'Standard' CHECK(slot_type IN ('Standard', 'Accessible', 'VIP', 'EV_Charging', 'Emergency')),
+                is_occupied INTEGER NOT NULL DEFAULT 0,
+                current_vehicle_id INTEGER,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 9. Gate Vehicles
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS gate_vehicles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                registration_number TEXT NOT NULL,
+                vehicle_category TEXT NOT NULL CHECK(vehicle_category IN ('Two_Wheeler', 'Car', 'Bus', 'Delivery_Vehicle', 'Commercial_Vehicle', 'Service_Vehicle', 'Emergency_Vehicle')),
+                make_model TEXT,
+                colour TEXT,
+                driver_name TEXT NOT NULL,
+                driver_phone TEXT NOT NULL,
+                driver_license_masked TEXT,
+                visitor_id INTEGER REFERENCES visitors(id),
+                employee_id INTEGER REFERENCES employee_profiles(id),
+                pass_id INTEGER REFERENCES visitor_passes(id),
+                purpose TEXT NOT NULL,
+                entry_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                exit_time TIMESTAMP,
+                entry_gate_id INTEGER REFERENCES campus_gates(id),
+                exit_gate_id INTEGER REFERENCES campus_gates(id),
+                parking_slot_id INTEGER REFERENCES parking_slots(id),
+                authorization_status TEXT NOT NULL DEFAULT 'Authorized' CHECK(authorization_status IN ('Authorized', 'Exited', 'Overdue', 'Denied')),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 10. Parking Allocations
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS parking_allocations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                allocation_reference TEXT UNIQUE NOT NULL,
+                parking_slot_id INTEGER NOT NULL REFERENCES parking_slots(id),
+                vehicle_id INTEGER NOT NULL REFERENCES gate_vehicles(id),
+                allocated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                released_at TIMESTAMP,
+                allocated_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Released')),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 11. Contractor Organizations
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS contractor_organizations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                org_code TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                trade_category TEXT NOT NULL,
+                contact_person TEXT NOT NULL,
+                contact_phone TEXT NOT NULL,
+                contact_email TEXT,
+                license_number TEXT,
+                contract_reference TEXT,
+                contract_start_date TEXT,
+                contract_end_date TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 12. Contractor Personnel
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS contractor_personnel (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                badge_number TEXT UNIQUE NOT NULL,
+                contractor_org_id INTEGER NOT NULL REFERENCES contractor_organizations(id),
+                full_name TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                id_document_type TEXT NOT NULL,
+                masked_id_number TEXT NOT NULL,
+                trade_skill TEXT NOT NULL,
+                safety_briefing_date TEXT,
+                police_verification_status TEXT NOT NULL DEFAULT 'Verified' CHECK(police_verification_status IN ('Verified', 'Pending', 'Exempt')),
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 13. Contractor Access Permits
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS contractor_access_permits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                permit_reference TEXT UNIQUE NOT NULL,
+                contractor_org_id INTEGER NOT NULL REFERENCES contractor_organizations(id),
+                personnel_id INTEGER NOT NULL REFERENCES contractor_personnel(id),
+                work_order_id INTEGER,
+                authorized_areas TEXT NOT NULL,
+                supervising_employee_id INTEGER REFERENCES employee_profiles(id),
+                valid_from TIMESTAMP NOT NULL,
+                valid_until TIMESTAMP NOT NULL,
+                is_hazardous_work INTEGER NOT NULL DEFAULT 0,
+                safety_permit_reference TEXT,
+                approval_user_id INTEGER REFERENCES users(id),
+                status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Expired', 'Revoked', 'Completed')),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 14. Contractor Attendance
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS contractor_attendance (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                personnel_id INTEGER NOT NULL REFERENCES contractor_personnel(id),
+                permit_id INTEGER NOT NULL REFERENCES contractor_access_permits(id),
+                gate_id INTEGER NOT NULL REFERENCES campus_gates(id),
+                entry_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                exit_time TIMESTAMP,
+                security_officer_id INTEGER NOT NULL REFERENCES users(id),
+                total_hours_worked REAL,
+                supervisor_signoff_user_id INTEGER REFERENCES users(id),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 15. Delivery Records
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS delivery_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                delivery_reference TEXT UNIQUE NOT NULL,
+                courier_agency TEXT NOT NULL,
+                tracking_number TEXT,
+                delivery_person_name TEXT NOT NULL,
+                delivery_person_phone TEXT NOT NULL,
+                recipient_type TEXT NOT NULL CHECK(recipient_type IN ('Student', 'Staff')),
+                recipient_student_id INTEGER REFERENCES students(id),
+                recipient_user_id INTEGER REFERENCES users(id),
+                package_category TEXT NOT NULL CHECK(package_category IN ('Electronics', 'Medicines', 'Documents_Books', 'Apparel', 'Perishable_Food', 'Personal_Parcel')),
+                entry_gate_id INTEGER REFERENCES campus_gates(id),
+                arrival_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                receiving_security_officer_id INTEGER NOT NULL REFERENCES users(id),
+                storage_location TEXT NOT NULL DEFAULT 'Gate_Security_Locker',
+                notification_sent_at TIMESTAMP,
+                collected_at TIMESTAMP,
+                collected_by_name TEXT,
+                collection_id_verified INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'Received_At_Gate' CHECK(status IN ('Received_At_Gate', 'Notified_Recipient', 'Collected', 'Returned_To_Courier')),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 16. Visitor Restrictions (Denied Entry & Ban Registry)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS visitor_restrictions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                restriction_reference TEXT UNIQUE NOT NULL,
+                visitor_name TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                masked_id_number TEXT,
+                restriction_scope TEXT NOT NULL CHECK(restriction_scope IN ('Campus_Wide', 'Hostel_Specific', 'Night_Curfew_Only')),
+                hostel_id INTEGER REFERENCES hostels(id),
+                reason_for_restriction TEXT NOT NULL,
+                severity TEXT NOT NULL CHECK(severity IN ('Warning', 'Temporary_Denial', 'Indefinite_Bar')),
+                start_date TEXT NOT NULL,
+                end_date TEXT,
+                review_date TEXT,
+                authorized_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                appeal_status TEXT NOT NULL DEFAULT 'None' CHECK(appeal_status IN ('None', 'Under_Review', 'Appealed_Upheld', 'Revoked')),
+                revocation_reason TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 17. Group Visits
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS group_visits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_reference TEXT UNIQUE NOT NULL,
+                event_title TEXT NOT NULL,
+                organizing_body TEXT NOT NULL,
+                lead_visitor_name TEXT NOT NULL,
+                lead_contact_phone TEXT NOT NULL,
+                host_user_id INTEGER NOT NULL REFERENCES users(id),
+                venue_location TEXT NOT NULL,
+                scheduled_arrival TEXT NOT NULL,
+                scheduled_departure TEXT NOT NULL,
+                approved_headcount INTEGER NOT NULL DEFAULT 10,
+                actual_headcount INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(status IN ('Scheduled', 'Active_Inside', 'Departed', 'Cancelled')),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 18. Group Visit Attendees
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS group_visit_attendees (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_visit_id INTEGER NOT NULL REFERENCES group_visits(id) ON DELETE CASCADE,
+                attendee_name TEXT NOT NULL,
+                phone TEXT,
+                institution_or_org TEXT,
+                check_in_time TIMESTAMP,
+                check_out_time TIMESTAMP,
+                is_checked_in INTEGER NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 19. Emergency Visitor Snapshots
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS emergency_visitor_snapshots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                snapshot_reference TEXT UNIQUE NOT NULL,
+                captured_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                triggered_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                total_visitors_inside INTEGER NOT NULL DEFAULT 0,
+                total_contractors_inside INTEGER NOT NULL DEFAULT 0,
+                total_delivery_inside INTEGER NOT NULL DEFAULT 0,
+                total_group_attendees_inside INTEGER NOT NULL DEFAULT 0,
+                grand_total_inside INTEGER NOT NULL DEFAULT 0,
+                data_completeness_rating TEXT NOT NULL CHECK(data_completeness_rating IN ('Complete_Verified', 'Partial_Records_Pending')),
+                details_json TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # 20. Visitor Audit Logs
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS visitor_audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL,
+                entity_type TEXT NOT NULL,
+                entity_id INTEGER NOT NULL,
+                description TEXT NOT NULL,
+                actor_user_id INTEGER REFERENCES users(id),
+                ip_address TEXT,
+                old_value_json TEXT,
+                new_value_json TEXT,
+                timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            # Indexes
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_vis_pre_reg_ref ON visitor_pre_registrations(request_reference);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_vis_pre_reg_host ON visitor_pre_registrations(host_type, host_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_vis_passes_num ON visitor_passes(pass_number);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_vis_passes_qr ON visitor_passes(qr_token);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_gate_mov_gate ON gate_movements(gate_id, timestamp);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_gate_veh_plate ON gate_vehicles(registration_number);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_contractor_badge ON contractor_personnel(badge_number);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_delivery_ref ON delivery_records(delivery_reference);")
+
+            # Seed Categories
+            seed_categories = [
+                ("PARENTS_GUARDIANS", "Parents & Guardians", "Biological or legal guardians visiting residents", 1, 1, 8, "08:00", "20:00"),
+                ("STUDENT_RELATIVES", "Student Relatives", "Siblings and close relatives", 1, 1, 6, "09:00", "19:00"),
+                ("PERSONAL_GUESTS", "Personal Guests", "Friends and day guests of students/staff", 1, 1, 4, "10:00", "18:00"),
+                ("INSTITUTIONAL_GUESTS", "Institutional Guests", "Visiting VIPs, university dignitaries", 0, 1, 12, "07:00", "22:00"),
+                ("ACADEMIC_VISITORS", "Academic Visitors & Guest Faculty", "Scholars, examiners, guest lecturers", 0, 1, 10, "08:00", "21:00"),
+                ("GOVERNMENT_OFFICIALS", "Government & Regulatory Officials", "Inspectors, police, municipal officers", 0, 1, 12, "06:00", "23:00"),
+                ("VENDORS_SUPPLIERS", "Vendors & Commercial Suppliers", "Supply trucks, store vendors", 1, 1, 6, "08:00", "18:00"),
+                ("DELIVERY_COURIER", "Delivery & Courier Personnel", "Amazon, Swiggy, Zomato, parcel couriers", 0, 1, 1, "07:00", "22:00"),
+                ("MAINTENANCE_TECH", "Maintenance Technicians", "Plumbers, electricians, HVAC trades", 1, 1, 8, "08:00", "20:00"),
+                ("SERVICE_PROVIDERS", "Contract Service Providers", "Cleaning, laundry, IT contractors", 1, 1, 10, "07:00", "20:00"),
+                ("INTERVIEW_CANDIDATES", "Interview Candidates", "Job and admission interviewees", 1, 1, 6, "08:30", "17:30"),
+                ("EVENT_ATTENDEES", "Event & Conference Attendees", "Seminars, workshops, sports events", 0, 0, 10, "08:00", "22:00")
+            ]
+            for cat in seed_categories:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO visitor_categories 
+                    (category_code, name, description, requires_host_approval, requires_id_verification, max_stay_hours, allowed_start_time, allowed_end_time)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                """, cat)
+
+            # Seed Gates
+            seed_gates = [
+                ("GATE-01", "Main Campus North Entrance", "Main_Gate", 1, 1, 1, 1),
+                ("GATE-02", "North Academic Pedestrian Turnstile", "Pedestrian_Turnstile", 1, 1, 1, 0),
+                ("GATE-03", "Service & Commercial Delivery Gate", "Service_Gate", 1, 1, 1, 1),
+                ("GATE-04", "Block A Residential Checkpoint", "Hostel_Gate", 1, 1, 1, 0)
+            ]
+            for g in seed_gates:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO campus_gates 
+                    (gate_code, gate_name, gate_type, institution_id, campus_id, hostel_id, is_vehicle_accessible)
+                    VALUES (?, ?, ?, ?, ?, ?, ?);
+                """, g)
+
+            # Seed Parking Zones & Slots
+            seed_zones = [
+                ("ZONE-VIS-A", "Visitor Front Car & Bike Park", "Visitor_Parking", 25, 0, 1),
+                ("ZONE-STAFF-1", "Staff & Warden Reserved Bay", "Staff_Parking", 15, 0, 1),
+                ("ZONE-SVC-B", "Service & Delivery Loading Bay", "Commercial_Loading", 8, 0, 1)
+            ]
+            for z in seed_zones:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO parking_zones 
+                    (zone_code, zone_name, zone_type, total_slots, occupied_slots, hostel_id)
+                    VALUES (?, ?, ?, ?, ?, ?);
+                """, z)
+
+            cursor.execute("SELECT id FROM parking_zones WHERE zone_code = 'ZONE-VIS-A';")
+            v_zone = cursor.fetchone()
+            if v_zone:
+                vis_zone_id = v_zone[0]
+                for i in range(1, 11):
+                    slot_code = f"SLOT-V{i:02d}"
+                    slot_type = "Accessible" if i == 1 else "Standard"
+                    cursor.execute("""
+                        INSERT OR IGNORE INTO parking_slots (slot_code, parking_zone_id, slot_type, is_occupied)
+                        VALUES (?, ?, ?, 0);
+                    """, (slot_code, vis_zone_id, slot_type))
+
+            # Permissions
+            new_permissions = [
+                ("visitor.view", "visitors", "view", "View visitor records, logs and active visitors"),
+                ("visitor.register", "visitors", "create", "Register walk-in campus visitors"),
+                ("visitor.pre_register", "visitors", "create", "Pre-register expected visitors"),
+                ("visitor.approve", "visitors", "update", "Approve or reject visitor requests as host or warden"),
+                ("visitor.verify_id", "visitors", "update", "Verify visitor government identity credentials"),
+                ("visitor.issue_pass", "visitors", "create", "Generate and issue digital/QR visitor passes"),
+                ("visitor.check_in", "visitors", "update", "Check in visitors at entry gate"),
+                ("visitor.check_out", "visitors", "update", "Check out visitors at exit gate"),
+                ("visitor.gate.manage", "visitors", "manage", "Manage campus gates and movement records"),
+                ("visitor.vehicle.manage", "visitors", "manage", "Register gate vehicles and log entry/exit"),
+                ("visitor.parking.allocate", "visitors", "manage", "Allocate and release parking slots"),
+                ("visitor.contractor.manage", "visitors", "manage", "Manage contractor organizations and personnel"),
+                ("visitor.contractor.permit", "visitors", "create", "Issue and approve contractor access permits"),
+                ("visitor.delivery.manage", "visitors", "manage", "Receive, notify and confirm delivery parcels"),
+                ("visitor.group.manage", "visitors", "manage", "Schedule and manage group/event visits"),
+                ("visitor.restrict.manage", "visitors", "manage", "Issue and review visitor restrictions and denied entries"),
+                ("visitor.emergency.view", "visitors", "view", "View live emergency visitor accountability snapshots"),
+                ("visitor.reports.view", "visitors", "view", "View and export visitor analytical reports"),
+                ("portal.student.visitor.pre_register", "portal", "create", "Student portal visitor pre-registration"),
+                ("portal.student.visitor.approve", "portal", "update", "Student portal host approval for personal visitors")
+            ]
+            for p_name, p_mod, p_act, p_desc in new_permissions:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, module, action, description)
+                    VALUES (?, ?, ?, ?);
+                """, (p_name, p_mod, p_act, p_desc))
+
+            role_mapping = {
+                1: [p[0] for p in new_permissions],
+                2: [p[0] for p in new_permissions],
+                3: [p[0] for p in new_permissions if "contractor.manage" not in p[0]],
+                44: [p[0] for p in new_permissions if "portal" not in p[0]],
+                11: ["visitor.view", "visitor.register", "visitor.verify_id", "visitor.check_in", "visitor.check_out", 
+                     "visitor.vehicle.manage", "visitor.parking.allocate", "visitor.delivery.manage", "visitor.emergency.view"],
+                5: ["portal.student.visitor.pre_register", "portal.student.visitor.approve", "visitor.view"]
+            }
+
+            for r_id, p_list in role_mapping.items():
+                for p_name in p_list:
+                    cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,))
+                    p_row = cursor.fetchone()
+                    if p_row:
+                        cursor.execute("""
+                            INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
+                            VALUES (?, ?);
+                        """, (r_id, p_row[0]))
+
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 061 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            record_migration(conn, "061_m416_visitor_gate_vehicle_contractor_management", "M4.16 Visitor, Gate, Vehicle & Contractor Management", commit=False)
+            applied_now.append("061_m416_visitor_gate_vehicle_contractor_management")
+            logger.info("Migration 061_m416_visitor_gate_vehicle_contractor_management applied successfully.")
+
+        # =========================================================================
+        # MIGRATION 062: MODULE 4.17 — STUDENT MOVEMENT, GATE PASS & CURFEW MANAGEMENT
+        # =========================================================================
+        if "062_m417_student_movement_gate_pass_curfew_management" not in applied:
+            logger.info("Applying migration 062_m417_student_movement_gate_pass_curfew_management...")
+
+            # 1. student_movement_categories
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS student_movement_categories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    category_code TEXT UNIQUE NOT NULL,
+                    category_name TEXT NOT NULL,
+                    description TEXT,
+                    max_duration_hours INTEGER NOT NULL DEFAULT 12,
+                    requires_guardian_approval INTEGER NOT NULL DEFAULT 0,
+                    requires_warden_approval INTEGER NOT NULL DEFAULT 1,
+                    requires_document INTEGER NOT NULL DEFAULT 0,
+                    is_overnight INTEGER NOT NULL DEFAULT 0,
+                    allowed_departure_time TEXT NOT NULL DEFAULT '06:00',
+                    curfew_return_time TEXT NOT NULL DEFAULT '21:00',
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            ''')
+
+            # 2. curfew_policies
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS curfew_policies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    policy_code TEXT UNIQUE NOT NULL,
+                    policy_name TEXT NOT NULL,
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    campus_id INTEGER REFERENCES campuses(id),
+                    student_category TEXT NOT NULL DEFAULT 'All',
+                    applicable_days TEXT NOT NULL DEFAULT 'ALL',
+                    curfew_time TEXT NOT NULL DEFAULT '21:00',
+                    grace_period_minutes INTEGER NOT NULL DEFAULT 15,
+                    effective_from TEXT NOT NULL,
+                    effective_to TEXT,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_by_user_id INTEGER REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            ''')
+
+            # 3. student_movements
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS student_movements (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    movement_reference TEXT UNIQUE NOT NULL,
+                    student_id INTEGER NOT NULL REFERENCES students(id),
+                    category_id INTEGER REFERENCES student_movement_categories(id),
+                    movement_category TEXT NOT NULL CHECK(movement_category IN ('Day_Out', 'Short_Outpass', 'Overnight_Leave', 'Home_Leave', 'Weekend_Leave', 'Emergency_Leave', 'Medical_Leave', 'Official_Duty', 'Academic_Visit', 'Sports_Event', 'Other')),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    campus_id INTEGER REFERENCES campuses(id),
+                    planned_departure_time TIMESTAMP NOT NULL,
+                    expected_return_time TIMESTAMP NOT NULL,
+                    actual_departure_time TIMESTAMP,
+                    actual_return_time TIMESTAMP,
+                    destination TEXT NOT NULL,
+                    purpose TEXT NOT NULL,
+                    emergency_contact TEXT,
+                    travel_details TEXT,
+                    guardian_consent_required INTEGER NOT NULL DEFAULT 0,
+                    guardian_consent_status TEXT NOT NULL DEFAULT 'Not_Required' CHECK(guardian_consent_status IN ('Not_Required', 'Pending', 'Approved', 'Rejected')),
+                    guardian_consent_by INTEGER REFERENCES users(id),
+                    guardian_consent_at TIMESTAMP,
+                    guardian_remarks TEXT,
+                    approval_status TEXT NOT NULL DEFAULT 'Submitted' CHECK(approval_status IN ('Draft', 'Submitted', 'Pending_Approval', 'Approved', 'Rejected', 'Cancelled', 'Expired')),
+                    movement_status TEXT NOT NULL DEFAULT 'Approved' CHECK(movement_status IN ('Pending', 'Approved', 'Checked_Out', 'Returned', 'Overdue', 'Closed', 'Cancelled')),
+                    is_physically_outside INTEGER NOT NULL DEFAULT 0,
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    rejection_reason TEXT,
+                    supporting_document_url TEXT,
+                    created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            ''')
+
+            # 4. student_gate_passes
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS student_gate_passes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    pass_number TEXT UNIQUE NOT NULL,
+                    qr_token TEXT UNIQUE NOT NULL,
+                    movement_id INTEGER NOT NULL REFERENCES student_movements(id) ON DELETE CASCADE,
+                    student_id INTEGER NOT NULL REFERENCES students(id),
+                    authorized_departure_from TIMESTAMP NOT NULL,
+                    authorized_return_until TIMESTAMP NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Used_Exited', 'Used_Returned', 'Expired', 'Revoked', 'Cancelled')),
+                    is_single_entry INTEGER NOT NULL DEFAULT 1,
+                    has_exited INTEGER NOT NULL DEFAULT 0,
+                    exit_gate_id INTEGER REFERENCES campus_gates(id),
+                    return_gate_id INTEGER REFERENCES campus_gates(id),
+                    exit_verified_by INTEGER REFERENCES users(id),
+                    return_verified_by INTEGER REFERENCES users(id),
+                    exit_timestamp TIMESTAMP,
+                    return_timestamp TIMESTAMP,
+                    exit_remarks TEXT,
+                    return_remarks TEXT,
+                    revocation_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            ''')
+
+            # 5. curfew_violations
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS curfew_violations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    violation_reference TEXT UNIQUE NOT NULL,
+                    movement_id INTEGER REFERENCES student_movements(id),
+                    student_id INTEGER NOT NULL REFERENCES students(id),
+                    policy_id INTEGER REFERENCES curfew_policies(id),
+                    violation_type TEXT NOT NULL CHECK(violation_type IN ('Late_Return', 'Unreturned_Curfew_Breach', 'Unauthorized_Movement', 'Expired_Pass_Exit')),
+                    scheduled_return_time TIMESTAMP NOT NULL,
+                    actual_return_time TIMESTAMP,
+                    delay_minutes INTEGER NOT NULL DEFAULT 0,
+                    student_explanation TEXT,
+                    status TEXT NOT NULL DEFAULT 'Pending_Review' CHECK(status IN ('Pending_Review', 'Warning_Issued', 'Disciplinary_Escalated', 'Exonerated_Excused', 'Closed')),
+                    reviewed_by_user_id INTEGER REFERENCES users(id),
+                    reviewed_at TIMESTAMP,
+                    resolution_remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            ''')
+
+            # 6. movement_extension_requests
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS movement_extension_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    extension_reference TEXT UNIQUE NOT NULL,
+                    movement_id INTEGER NOT NULL REFERENCES student_movements(id) ON DELETE CASCADE,
+                    student_id INTEGER NOT NULL REFERENCES students(id),
+                    original_return_time TIMESTAMP NOT NULL,
+                    requested_return_time TIMESTAMP NOT NULL,
+                    reason TEXT NOT NULL,
+                    supporting_document_url TEXT,
+                    guardian_consent_status TEXT NOT NULL DEFAULT 'Not_Required' CHECK(guardian_consent_status IN ('Not_Required', 'Pending', 'Approved', 'Rejected')),
+                    approval_status TEXT NOT NULL DEFAULT 'Pending' CHECK(approval_status IN ('Pending', 'Approved', 'Rejected')),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    rejection_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            ''')
+
+            # 7. student_movement_restrictions
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS student_movement_restrictions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    restriction_reference TEXT UNIQUE NOT NULL,
+                    scope TEXT NOT NULL CHECK(scope IN ('Campus_Wide', 'Hostel_Specific', 'Individual_Student')),
+                    student_id INTEGER REFERENCES students(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    reason TEXT NOT NULL,
+                    restriction_type TEXT NOT NULL CHECK(restriction_type IN ('Exam_Curfew', 'Disciplinary_Suspension', 'Health_Quarantine', 'Special_Event_Lockdown')),
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    authorized_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            ''')
+
+            # 8. student_presence_snapshots
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS student_presence_snapshots (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    snapshot_reference TEXT UNIQUE NOT NULL,
+                    captured_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    triggered_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    total_active_residents INTEGER NOT NULL,
+                    total_verified_inside INTEGER NOT NULL,
+                    total_verified_outside INTEGER NOT NULL,
+                    total_on_approved_leave INTEGER NOT NULL,
+                    total_overdue INTEGER NOT NULL,
+                    total_unaccounted INTEGER NOT NULL,
+                    data_completeness_rating TEXT NOT NULL CHECK(data_completeness_rating IN ('Complete_Verified', 'Partial_Records_Pending')),
+                    details_json TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            ''')
+
+            # 9. student_movement_audit_logs
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS student_movement_audit_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_type TEXT NOT NULL,
+                    movement_id INTEGER,
+                    actor_user_id INTEGER REFERENCES users(id),
+                    description TEXT NOT NULL,
+                    old_state TEXT,
+                    new_state TEXT,
+                    ip_address TEXT,
+                    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            ''')
+
+            # Seed standard movement categories
+            seed_categories = [
+                ("DAY_OUT", "Day Out", "Standard local day visit outside hostel", 8, 0, 1, 0, 0, "08:00", "20:00"),
+                ("SHORT_OUTPASS", "Short Outpass", "Short duration outing under 4 hours", 4, 0, 1, 0, 0, "09:00", "18:00"),
+                ("OVERNIGHT_LEAVE", "Overnight Leave", "Overnight stay outside hostel premises", 48, 1, 1, 0, 1, "06:00", "21:00"),
+                ("HOME_LEAVE", "Home Leave", "Extended leave to permanent family residence", 168, 1, 1, 0, 1, "06:00", "21:00"),
+                ("WEEKEND_LEAVE", "Weekend Leave", "Friday afternoon to Sunday evening leave", 72, 1, 1, 0, 1, "12:00", "21:00"),
+                ("EMERGENCY_LEAVE", "Emergency Leave", "Expedited leave for urgent family/personal events", 72, 1, 1, 0, 1, "00:00", "23:59"),
+                ("MEDICAL_LEAVE", "Medical Leave", "Medical appointment, hospitalization, or sick rest", 72, 1, 1, 1, 1, "00:00", "23:59"),
+                ("OFFICIAL_DUTY", "Official Institutional Duty", "Representing institution in external academic/administrative tasks", 24, 0, 1, 1, 0, "06:00", "22:00"),
+                ("ACADEMIC_VISIT", "Academic Visit", "Library, industrial visit, university examinations", 48, 0, 1, 1, 0, "07:00", "21:00"),
+                ("SPORTS_EVENT", "Sports & Event Participation", "Inter-college sports, tournaments, cultural fests", 48, 0, 1, 1, 1, "06:00", "22:00")
+            ]
+            for c in seed_categories:
+                cursor.execute('''
+                    INSERT OR IGNORE INTO student_movement_categories (
+                        category_code, category_name, description, max_duration_hours,
+                        requires_guardian_approval, requires_warden_approval, requires_document,
+                        is_overnight, allowed_departure_time, curfew_return_time
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                ''', c)
+
+            # Seed standard curfew policies
+            seed_curfews = [
+                ("CP-GENERAL-WEEKDAY", "Standard Weekday Curfew", None, None, "All", "WEEKDAY", "21:00", 15, "2026-01-01", None, 1),
+                ("CP-GENERAL-WEEKEND", "Standard Weekend Curfew", None, None, "All", "WEEKEND", "22:00", 30, "2026-01-01", None, 1),
+                ("CP-EXAM-SPECIAL", "Pre-Examination Curfew", None, None, "All", "ALL", "20:00", 10, "2026-01-01", None, 1),
+                ("CP-FIRST-YEAR", "Freshman Resident Curfew", None, None, "First_Year", "ALL", "20:30", 15, "2026-01-01", None, 1)
+            ]
+            for cp in seed_curfews:
+                cursor.execute('''
+                    INSERT OR IGNORE INTO curfew_policies (
+                        policy_code, policy_name, hostel_id, campus_id, student_category, applicable_days,
+                        curfew_time, grace_period_minutes, effective_from, effective_to, is_active
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                ''', cp)
+
+            # Seed 20 permissions
+            perms = [
+                ("movement:request:create", "Submit movement request"),
+                ("movement:request:view", "View own and authorized movement records"),
+                ("movement:request:approve", "Warden approve movement requests"),
+                ("movement:guardian:approve", "Guardian consent approve movement"),
+                ("movement:pass:generate", "Generate student digital gate passes"),
+                ("movement:pass:verify", "Scan and verify student gate passes"),
+                ("movement:pass:revoke", "Administrative revocation of gate passes"),
+                ("movement:checkout:record", "Record student physical gate departure"),
+                ("movement:checkin:record", "Record student physical gate return"),
+                ("movement:curfew:manage", "Configure curfew policies and schedules"),
+                ("movement:curfew:review", "Review and adjudicate curfew violations"),
+                ("movement:overdue:manage", "Overdue return tracking and alerts"),
+                ("movement:extension:request", "Submit leave extension request"),
+                ("movement:extension:approve", "Approve leave extension request"),
+                ("movement:restriction:manage", "Configure student movement restrictions"),
+                ("movement:restriction:view", "View student movement restrictions"),
+                ("movement:emergency:snapshot", "Capture emergency student presence snapshot"),
+                ("movement:presence:view", "View student presence and movement dashboard"),
+                ("movement:history:view", "View student movement timeline and history"),
+                ("movement:report:view", "Access student movement analytics reports")
+            ]
+            for code, desc in perms:
+                cursor.execute("INSERT OR IGNORE INTO permissions (name, description, module) VALUES (?, ?, 'student_movement');", (code, desc))
+                p_id = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (code,)).fetchone()[0]
+                for r_id in (1, 2):
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (r_id, p_id))
+                if "approve" in code or "view" in code or "review" in code or "manage" in code or "snapshot" in code:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (3, ?);", (p_id,))
+                if code in ("movement:request:create", "movement:request:view", "movement:extension:request", "movement:restriction:view", "movement:history:view"):
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (4, ?);", (p_id,))
+                if code in ("movement:guardian:approve", "movement:request:view", "movement:history:view"):
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (5, ?);", (p_id,))
+                if code in ("movement:pass:verify", "movement:checkout:record", "movement:checkin:record", "movement:overdue:manage", "movement:emergency:snapshot", "movement:presence:view"):
+                    for s_role in (44, 11):
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (s_role, p_id))
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 062 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "062_m417_student_movement_gate_pass_curfew_management", "M4.17 Student Movement, Gate Pass & Curfew Management", commit=False)
+            applied_now.append("062_m417_student_movement_gate_pass_curfew_management")
+            logger.info("Migration 062_m417_student_movement_gate_pass_curfew_management applied successfully.")
+
+        if "063_m418_cctv_access_control_biometric_qr_integration" not in applied:
+            logger.info("Applying Migration 063: Module 4.18 — CCTV, Access Control, Biometric & QR Integration...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. security_devices
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS security_devices (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    device_identifier TEXT UNIQUE NOT NULL,
+                    device_name TEXT NOT NULL,
+                    device_category TEXT NOT NULL CHECK(device_category IN (
+                        'CCTV_Camera', 'NVR_DVR_VMS', 'Access_Controller', 'Smart_Lock',
+                        'RFID_NFC_Reader', 'Biometric_Terminal', 'QR_Terminal', 'Turnstile_Gate', 'Gateway_Bridge'
+                    )),
+                    manufacturer TEXT,
+                    model TEXT,
+                    serial_number TEXT,
+                    campus_id INTEGER REFERENCES campuses(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    building_id INTEGER REFERENCES buildings(id),
+                    floor_id INTEGER REFERENCES floors(id),
+                    gate_id INTEGER REFERENCES campus_gates(id),
+                    location_description TEXT NOT NULL,
+                    network_host TEXT,
+                    network_port INTEGER,
+                    integration_protocol TEXT CHECK(integration_protocol IN (
+                        'ONVIF', 'RTSP', 'Wiegand', 'OSDP', 'MQTT', 'REST_API', 'WebSockets', 'TCP_IP', 'Proprietary_SDK', 'Simulated_Adapter'
+                    )),
+                    api_key_hash TEXT,
+                    status TEXT NOT NULL DEFAULT 'Online' CHECK(status IN ('Online', 'Offline', 'Degraded', 'Maintenance', 'Unconfigured', 'Unknown')),
+                    last_communication_at TIMESTAMP,
+                    last_health_check_result TEXT,
+                    firmware_version TEXT,
+                    installation_date DATE,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. cctv_cameras
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS cctv_cameras (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    camera_code TEXT UNIQUE NOT NULL,
+                    device_id INTEGER REFERENCES security_devices(id) ON DELETE CASCADE,
+                    camera_name TEXT NOT NULL,
+                    camera_category TEXT NOT NULL CHECK(camera_category IN (
+                        'Main_Gate', 'Hostel_Entrance', 'Building_Entrance', 'Corridor',
+                        'Parking', 'Reception', 'Common_Area', 'Perimeter_Fence', 'Server_Room', 'Restricted_Area'
+                    )),
+                    camera_type TEXT CHECK(camera_type IN ('Dome', 'Bullet', 'PTZ', 'Panoramic', 'Thermal', 'Fisheye')),
+                    coverage_area TEXT NOT NULL,
+                    resolution TEXT DEFAULT '1080p',
+                    fps INTEGER DEFAULT 25,
+                    nvr_device_id INTEGER REFERENCES security_devices(id),
+                    channel_number INTEGER DEFAULT 1,
+                    stream_reference_token TEXT UNIQUE,
+                    recording_status TEXT DEFAULT 'Recording' CHECK(recording_status IN ('Recording', 'Idle', 'Motion_Only', 'Error', 'Disabled')),
+                    privacy_zone_masked INTEGER DEFAULT 1,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. cctv_footage_requests
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS cctv_footage_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    request_reference TEXT UNIQUE NOT NULL,
+                    camera_id INTEGER NOT NULL REFERENCES cctv_cameras(id),
+                    requested_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    start_time TIMESTAMP NOT NULL,
+                    end_time TIMESTAMP NOT NULL,
+                    purpose TEXT NOT NULL,
+                    incident_reference TEXT,
+                    approval_status TEXT NOT NULL DEFAULT 'Pending' CHECK(approval_status IN ('Pending', 'Approved', 'Rejected', 'Expired')),
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    approved_at TIMESTAMP,
+                    rejection_reason TEXT,
+                    access_token TEXT UNIQUE,
+                    token_expires_at TIMESTAMP,
+                    view_count INTEGER DEFAULT 0,
+                    export_count INTEGER DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. access_points
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS access_points (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    point_code TEXT UNIQUE NOT NULL,
+                    point_name TEXT NOT NULL,
+                    location_type TEXT NOT NULL CHECK(location_type IN (
+                        'Main_Gate', 'Hostel_Entrance', 'Floor_Turnstile', 'Server_Room',
+                        'Admin_Office', 'Laboratory', 'Storage_Room', 'Restricted_Area'
+                    )),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    building_id INTEGER REFERENCES buildings(id),
+                    floor_id INTEGER REFERENCES floors(id),
+                    gate_id INTEGER REFERENCES campus_gates(id),
+                    controller_device_id INTEGER REFERENCES security_devices(id),
+                    reader_device_id INTEGER REFERENCES security_devices(id),
+                    access_method TEXT NOT NULL CHECK(access_method IN ('RFID_Card', 'Biometric', 'QR_Code', 'Multi_Factor', 'Manual_Guard', 'PIN')),
+                    default_state TEXT DEFAULT 'Secured' CHECK(default_state IN ('Secured', 'Unlocked', 'Lockdown', 'Emergency_Release')),
+                    operating_schedule TEXT DEFAULT '24x7',
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. access_policies
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS access_policies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    policy_code TEXT UNIQUE NOT NULL,
+                    policy_name TEXT NOT NULL,
+                    access_point_id INTEGER NOT NULL REFERENCES access_points(id) ON DELETE CASCADE,
+                    applicable_role TEXT,
+                    schedule_type TEXT DEFAULT '24x7' CHECK(schedule_type IN ('24x7', 'Curfew_Hours', 'Business_Hours', 'Custom_Schedule')),
+                    allowed_start_time TEXT DEFAULT '00:00:00',
+                    allowed_end_time TEXT DEFAULT '23:59:59',
+                    days_of_week TEXT DEFAULT 'All',
+                    requires_escort INTEGER DEFAULT 0,
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. access_cards
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS access_cards (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    card_number TEXT UNIQUE NOT NULL,
+                    card_uid_hash TEXT UNIQUE NOT NULL,
+                    user_id INTEGER NOT NULL REFERENCES users(id),
+                    card_type TEXT NOT NULL CHECK(card_type IN ('RFID_Mifare', 'NFC_Desfire', 'HID_Prox', 'Virtual_Mobile_NFC')),
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Suspended', 'Revoked', 'Expired', 'Lost', 'Pending_Activation')),
+                    issued_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    expires_at TIMESTAMP NOT NULL,
+                    issued_by_user_id INTEGER REFERENCES users(id),
+                    revoked_at TIMESTAMP,
+                    revoked_by_user_id INTEGER REFERENCES users(id),
+                    revocation_reason TEXT,
+                    is_lost INTEGER DEFAULT 0,
+                    lost_reported_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 7. biometric_device_profiles
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS biometric_device_profiles (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    device_id INTEGER UNIQUE NOT NULL REFERENCES security_devices(id) ON DELETE CASCADE,
+                    biometric_type TEXT NOT NULL CHECK(biometric_type IN ('Fingerprint', 'Facial_Authentication', 'Iris_Scan', 'Multi_Biometric')),
+                    matching_location TEXT NOT NULL DEFAULT 'Device_Side' CHECK(matching_location IN ('Device_Side', 'Secure_Server_Enclave')),
+                    template_format TEXT DEFAULT 'ISO_19794',
+                    false_acceptance_rate TEXT DEFAULT '0.001%',
+                    anti_spoofing_enabled INTEGER DEFAULT 1,
+                    fallback_pin_enabled INTEGER DEFAULT 1,
+                    last_sync_at TIMESTAMP,
+                    enrolled_user_count INTEGER DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 8. access_device_events
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS access_device_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_identifier TEXT UNIQUE NOT NULL,
+                    device_id INTEGER NOT NULL REFERENCES security_devices(id),
+                    access_point_id INTEGER REFERENCES access_points(id),
+                    event_type TEXT NOT NULL CHECK(event_type IN (
+                        'Access_Granted', 'Access_Denied', 'Door_Opened', 'Door_Closed',
+                        'Door_Forced', 'Door_Held_Open', 'Credential_Expired', 'Credential_Revoked',
+                        'Biometric_Failed', 'Device_Offline', 'Device_Online', 'Camera_Unavailable',
+                        'Controller_Failure', 'Tamper_Alarm', 'Emergency_Release'
+                    )),
+                    event_timestamp TIMESTAMP NOT NULL,
+                    user_id INTEGER REFERENCES users(id),
+                    credential_type TEXT CHECK(credential_type IN ('RFID_Card', 'Biometric', 'QR_Code', 'Manual_Override', 'None')),
+                    credential_identifier TEXT,
+                    verification_result TEXT NOT NULL CHECK(verification_result IN (
+                        'Success', 'Denied_Unregistered', 'Denied_Expired', 'Denied_Curfew',
+                        'Denied_Blacklist', 'Denied_AntiPassback', 'Hardware_Fault'
+                    )),
+                    processing_status TEXT DEFAULT 'Processed' CHECK(processing_status IN ('Processed', 'Pending_Correlation', 'Flagged_Incident', 'Ignored_Duplicate')),
+                    payload_json TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 9. emergency_access_overrides
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS emergency_access_overrides (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    override_reference TEXT UNIQUE NOT NULL,
+                    override_type TEXT NOT NULL CHECK(override_type IN ('Fire_Evacuation', 'Security_Lockdown', 'Medical_Emergency', 'Power_Failure', 'System_Maintenance')),
+                    scope TEXT NOT NULL CHECK(scope IN ('Campus_Wide', 'Hostel_Specific', 'Building_Specific', 'Single_Access_Point')),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    building_id INTEGER REFERENCES buildings(id),
+                    access_point_id INTEGER REFERENCES access_points(id),
+                    action_taken TEXT NOT NULL CHECK(action_taken IN ('Unlock_All_Fail_Safe', 'Lock_All_Fail_Secure', 'Manual_Release')),
+                    reason TEXT NOT NULL,
+                    authorized_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    started_at TIMESTAMP NOT NULL,
+                    ended_at TIMESTAMP,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Ended', 'Revoked')),
+                    post_review_notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 10. security_alerts
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS security_alerts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    alert_reference TEXT UNIQUE NOT NULL,
+                    alert_type TEXT NOT NULL CHECK(alert_type IN (
+                        'Forced_Door', 'Door_Held_Open', 'Repeated_Access_Denied', 'Revoked_Card_Attempt',
+                        'Device_Offline', 'Camera_Dropout', 'Curfew_Egress_Breach', 'Biometric_Tamper',
+                        'Emergency_Override_Active'
+                    )),
+                    severity TEXT NOT NULL DEFAULT 'Medium' CHECK(severity IN ('Low', 'Medium', 'High', 'Critical')),
+                    device_id INTEGER REFERENCES security_devices(id),
+                    access_point_id INTEGER REFERENCES access_points(id),
+                    message TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Acknowledged', 'Resolved', 'Dismissed')),
+                    acknowledged_by_user_id INTEGER REFERENCES users(id),
+                    acknowledged_at TIMESTAMP,
+                    resolution_remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. security_device_audit_logs
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS security_device_audit_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_type TEXT NOT NULL,
+                    device_id INTEGER REFERENCES security_devices(id),
+                    actor_user_id INTEGER REFERENCES users(id),
+                    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    description TEXT NOT NULL,
+                    old_state TEXT,
+                    new_state TEXT,
+                    ip_address TEXT
+                );
+            """)
+
+            # Seed 20 permissions
+            perms = [
+                ("security_device:view", "View security devices and operational telemetry"),
+                ("security_device:manage", "Register and configure security devices"),
+                ("cctv_camera:view", "View CCTV camera registry and status"),
+                ("cctv_camera:manage", "Register and configure CCTV cameras"),
+                ("cctv_footage:request", "Request access to recorded CCTV footage"),
+                ("cctv_footage:approve", "Approve or reject CCTV footage requests"),
+                ("cctv_footage:export", "Export authorized CCTV footage recordings"),
+                ("access_point:view", "View physical access control points"),
+                ("access_point:manage", "Configure access points and controllers"),
+                ("access_policy:manage", "Manage physical access authorization policies"),
+                ("access_card:issue", "Issue and assign RFID/NFC smartcards"),
+                ("access_card:revoke", "Revoke or report lost RFID/NFC smartcards"),
+                ("access_card:view", "View registered RFID/NFC access cards"),
+                ("biometric_device:manage", "Configure biometric terminal profiles and sync"),
+                ("qr_access:verify", "Verify QR access tokens at checkpoints"),
+                ("access_event:view", "View physical access events and ingress logs"),
+                ("access_event:ingest", "Ingest physical device access events via API"),
+                ("device_health:monitor", "Monitor security device connectivity and health"),
+                ("emergency_override:execute", "Execute emergency fail-safe or lockdown overrides"),
+                ("security_alert:manage", "Review, acknowledge and resolve security alerts")
+            ]
+            for code, desc in perms:
+                cursor.execute("INSERT OR IGNORE INTO permissions (name, description, module) VALUES (?, ?, 'security_devices');", (code, desc))
+                p_id = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (code,)).fetchone()[0]
+                for r_id in (1, 2):
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (r_id, p_id))
+                if "view" in code or "request" in code or "approve" in code or "monitor" in code or "manage" in code or "execute" in code:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (3, ?);", (p_id,))
+                if "verify" in code or "view" in code or "monitor" in code:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (4, ?);", (p_id,))
+                if "verify" in code or "ingest" in code or "view" in code or "override" in code or "alert" in code:
+                    cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (5, ?);", (p_id,))
+                if code in ("cctv_footage:request", "access_card:view"):
+                    for s_role in (44, 11):
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (s_role, p_id))
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 063 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "063_m418_cctv_access_control_biometric_qr_integration", "M4.18 CCTV, Access Control, Biometric & QR Integration", commit=False)
+            applied_now.append("063_m418_cctv_access_control_biometric_qr_integration")
+            logger.info("Migration 063_m418_cctv_access_control_biometric_qr_integration applied successfully.")
+
+        if "064_m419_security_incident_investigation_risk_management" not in applied:
+            logger.info("Applying Migration 064: Module 4.19 — Security Incident, Investigation & Risk Management...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            # 1. Upgrade security_incidents with expanded CHECK constraints safely
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS security_incidents_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                incident_number TEXT NOT NULL UNIQUE,
+                incident_category TEXT NOT NULL,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                location_hostel_id INTEGER NULL REFERENCES hostels(id) ON DELETE SET NULL,
+                specific_location TEXT NOT NULL,
+                incident_time TIMESTAMP NOT NULL,
+                severity TEXT NOT NULL DEFAULT 'Moderate' CHECK(severity IN ('Informational', 'Low', 'Medium', 'Moderate', 'High', 'Critical')),
+                reported_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                status TEXT NOT NULL DEFAULT 'Submitted' CHECK(status IN ('Draft', 'Submitted', 'Acknowledged', 'Reported', 'Under_Initial_Review', 'Assigned', 'Under_Investigation', 'Awaiting_Evidence', 'Awaiting_External_Information', 'Action_Required', 'Resolved', 'Closed', 'Reopened', 'Withdrawn', 'Escalated', 'Dismissed')),
+                investigating_officer_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                findings TEXT NULL,
+                corrective_action TEXT NULL,
+                resolved_at TIMESTAMP NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                incident_uuid TEXT,
+                incident_type TEXT DEFAULT 'Security',
+                risk_classification TEXT DEFAULT 'Security_Risk',
+                is_confidential INTEGER DEFAULT 0,
+                anonymous_reporting INTEGER DEFAULT 0,
+                institution_id INTEGER,
+                campus_id INTEGER,
+                department_id INTEGER,
+                immediate_safety_concerns TEXT,
+                related_incident_id INTEGER,
+                closure_notes TEXT,
+                closure_approved_by INTEGER,
+                closed_at TIMESTAMP,
+                reopened_reason TEXT,
+                reopened_at TIMESTAMP,
+                updated_at TIMESTAMP
+            );
+            """)
+            cursor.execute("""
+            INSERT OR IGNORE INTO security_incidents_new (
+                id, incident_number, incident_category, title, description,
+                location_hostel_id, specific_location, incident_time, severity,
+                reported_by_user_id, status, investigating_officer_id, findings,
+                corrective_action, resolved_at, created_at
+            )
+            SELECT 
+                id, incident_number, incident_category, title, description,
+                location_hostel_id, specific_location, incident_time, severity,
+                reported_by_user_id, status, investigating_officer_id, findings,
+                corrective_action, resolved_at, created_at
+            FROM security_incidents;
+            """)
+            cursor.execute("DROP TABLE security_incidents;")
+            cursor.execute("ALTER TABLE security_incidents_new RENAME TO security_incidents;")
+
+            # 2. New tables
+            cursor.executescript("""
+            CREATE TABLE IF NOT EXISTS incident_categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category_code TEXT UNIQUE NOT NULL,
+                category_name TEXT NOT NULL,
+                parent_group TEXT NOT NULL CHECK(parent_group IN ('Security', 'Hostel_Operational', 'Student_Welfare', 'Emergency')),
+                default_severity TEXT NOT NULL DEFAULT 'Moderate' CHECK(default_severity IN ('Informational', 'Low', 'Moderate', 'High', 'Critical')),
+                default_sla_hours INTEGER NOT NULL DEFAULT 48,
+                requires_immediate_escalation INTEGER NOT NULL DEFAULT 0,
+                description TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS incident_status_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                incident_id INTEGER NOT NULL REFERENCES security_incidents(id) ON DELETE CASCADE,
+                from_status TEXT,
+                to_status TEXT NOT NULL,
+                actor_id INTEGER NOT NULL REFERENCES users(id),
+                reason TEXT,
+                supporting_ref TEXT,
+                transition_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS incident_involved_persons (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                incident_id INTEGER NOT NULL REFERENCES security_incidents(id) ON DELETE CASCADE,
+                person_type TEXT NOT NULL CHECK(person_type IN ('Student', 'Employee', 'Visitor', 'Contractor', 'Unknown')),
+                person_id INTEGER,
+                person_name TEXT NOT NULL,
+                role_in_incident TEXT NOT NULL CHECK(role_in_incident IN ('Aggrieved', 'Accused', 'Witness', 'Reporting_Party', 'Other')),
+                statement_summary TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS incident_investigations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                investigation_number TEXT UNIQUE NOT NULL,
+                incident_id INTEGER NOT NULL REFERENCES security_incidents(id) ON DELETE CASCADE,
+                lead_investigator_id INTEGER NOT NULL REFERENCES users(id),
+                secondary_investigator_id INTEGER REFERENCES users(id),
+                status TEXT NOT NULL DEFAULT 'Assigned' CHECK(status IN ('Assigned', 'Planning', 'Evidence_Collection', 'Witness_Interviews', 'Reconstruction', 'Findings_Prepared', 'Under_Review', 'Approved', 'Closed')),
+                stage INTEGER NOT NULL DEFAULT 1 CHECK(stage BETWEEN 1 AND 9),
+                start_date DATE NOT NULL,
+                deadline_date DATE NOT NULL,
+                objectives TEXT,
+                methodology TEXT,
+                preliminary_notes TEXT,
+                formal_findings TEXT,
+                recommendations TEXT,
+                reviewer_id INTEGER REFERENCES users(id),
+                review_decision TEXT CHECK(review_decision IN ('Approved', 'Revisions_Required', 'Escalated')),
+                review_notes TEXT,
+                reviewed_at TIMESTAMP,
+                closed_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS investigation_notes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                investigation_id INTEGER NOT NULL REFERENCES incident_investigations(id) ON DELETE CASCADE,
+                investigator_id INTEGER NOT NULL REFERENCES users(id),
+                note_type TEXT NOT NULL DEFAULT 'Observation' CHECK(note_type IN ('Observation', 'Interview_Note', 'Evidence_Note', 'Hypothesis', 'Supervisory_Remark')),
+                content TEXT NOT NULL,
+                is_confidential INTEGER NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS incident_evidence (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                evidence_number TEXT UNIQUE NOT NULL,
+                incident_id INTEGER NOT NULL REFERENCES security_incidents(id) ON DELETE CASCADE,
+                investigation_id INTEGER REFERENCES incident_investigations(id) ON DELETE SET NULL,
+                evidence_category TEXT NOT NULL CHECK(evidence_category IN ('Photograph', 'Video', 'CCTV_Footage', 'Access_Log', 'QR_Verification_Log', 'Document', 'Witness_Statement_Doc', 'Inspection_Report', 'Medical_Report', 'Other')),
+                title TEXT NOT NULL,
+                description TEXT,
+                source TEXT NOT NULL,
+                collected_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                collected_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                storage_path TEXT,
+                file_sha256 TEXT NOT NULL,
+                file_size_bytes INTEGER DEFAULT 0,
+                access_classification TEXT NOT NULL DEFAULT 'Internal' CHECK(access_classification IN ('Public', 'Internal', 'Confidential', 'Restricted_Legal')),
+                current_custodian_id INTEGER NOT NULL REFERENCES users(id),
+                is_tamper_evident INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS evidence_chain_of_custody (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                evidence_id INTEGER NOT NULL REFERENCES incident_evidence(id) ON DELETE CASCADE,
+                transferred_from_user_id INTEGER NOT NULL REFERENCES users(id),
+                transferred_to_user_id INTEGER NOT NULL REFERENCES users(id),
+                transfer_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                purpose_of_transfer TEXT NOT NULL,
+                integrity_verified INTEGER NOT NULL DEFAULT 1,
+                remarks TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS incident_witness_statements (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                statement_number TEXT UNIQUE NOT NULL,
+                incident_id INTEGER NOT NULL REFERENCES security_incidents(id) ON DELETE CASCADE,
+                investigation_id INTEGER REFERENCES incident_investigations(id) ON DELETE SET NULL,
+                witness_type TEXT NOT NULL CHECK(witness_type IN ('Student', 'Employee', 'Visitor', 'Security_Guard', 'External')),
+                witness_user_id INTEGER REFERENCES users(id),
+                witness_name TEXT NOT NULL,
+                witness_contact TEXT,
+                interviewing_officer_id INTEGER NOT NULL REFERENCES users(id),
+                statement_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                statement_content TEXT NOT NULL,
+                confidentiality_level TEXT NOT NULL DEFAULT 'Standard' CHECK(confidentiality_level IN ('Standard', 'Protected_Identity', 'Anonymous')),
+                verification_status TEXT NOT NULL DEFAULT 'Draft' CHECK(verification_status IN ('Draft', 'Signed', 'Verified', 'Retracted')),
+                version INTEGER NOT NULL DEFAULT 1,
+                previous_version_id INTEGER REFERENCES incident_witness_statements(id),
+                correction_reason TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS incident_correlated_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                incident_id INTEGER NOT NULL REFERENCES security_incidents(id) ON DELETE CASCADE,
+                source_module TEXT NOT NULL CHECK(source_module IN ('CCTV', 'Access_Control', 'Visitor_Pass', 'Student_Outpass', 'Biometric', 'Maintenance')),
+                reference_table TEXT NOT NULL,
+                reference_id INTEGER NOT NULL,
+                event_timestamp TIMESTAMP NOT NULL,
+                event_summary TEXT NOT NULL,
+                relevance_notes TEXT,
+                linked_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS incident_timeline_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                incident_id INTEGER NOT NULL REFERENCES security_incidents(id) ON DELETE CASCADE,
+                event_timestamp TIMESTAMP NOT NULL,
+                event_category TEXT NOT NULL CHECK(event_category IN ('Occurrence', 'Reported', 'Triage', 'Assignment', 'Evidence_Collected', 'Witness_Examined', 'Correlation_Linked', 'Escalation', 'CAPA_Issued', 'Resolution', 'Closure')),
+                event_title TEXT NOT NULL,
+                event_details TEXT NOT NULL,
+                is_verified_system_event INTEGER NOT NULL DEFAULT 0,
+                recorded_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS institutional_risk_register (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                risk_code TEXT UNIQUE NOT NULL,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                category TEXT NOT NULL CHECK(category IN ('Physical_Security', 'Student_Safety', 'Infrastructure', 'Fire_Safety', 'Electrical_Safety', 'Operational_Continuity', 'Data_Security', 'Financial_Risk', 'Compliance_Risk', 'Reputational_Risk')),
+                institution_id INTEGER,
+                location_hostel_id INTEGER,
+                risk_owner_id INTEGER NOT NULL REFERENCES users(id),
+                likelihood INTEGER NOT NULL CHECK(likelihood BETWEEN 1 AND 5),
+                impact INTEGER NOT NULL CHECK(impact BETWEEN 1 AND 5),
+                inherent_risk_score INTEGER NOT NULL,
+                inherent_risk_level TEXT NOT NULL CHECK(inherent_risk_level IN ('Low', 'Medium', 'High', 'Critical')),
+                existing_controls TEXT,
+                residual_likelihood INTEGER NOT NULL CHECK(residual_likelihood BETWEEN 1 AND 5),
+                residual_impact INTEGER NOT NULL CHECK(residual_impact BETWEEN 1 AND 5),
+                residual_risk_score INTEGER NOT NULL,
+                residual_risk_level TEXT NOT NULL CHECK(residual_risk_level IN ('Low', 'Medium', 'High', 'Critical')),
+                mitigation_plan TEXT,
+                target_completion_date DATE,
+                review_frequency_days INTEGER NOT NULL DEFAULT 90,
+                last_reviewed_at TIMESTAMP,
+                next_review_date DATE,
+                status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Mitigated', 'Transferred', 'Accepted', 'Retired')),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS risk_assessments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                risk_id INTEGER NOT NULL REFERENCES institutional_risk_register(id) ON DELETE CASCADE,
+                incident_id INTEGER REFERENCES security_incidents(id) ON DELETE SET NULL,
+                assessed_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                likelihood INTEGER NOT NULL CHECK(likelihood BETWEEN 1 AND 5),
+                impact INTEGER NOT NULL CHECK(impact BETWEEN 1 AND 5),
+                risk_score INTEGER NOT NULL,
+                risk_level TEXT NOT NULL,
+                assessment_notes TEXT NOT NULL,
+                assessment_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS incident_capa_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                capa_number TEXT UNIQUE NOT NULL,
+                incident_id INTEGER REFERENCES security_incidents(id) ON DELETE SET NULL,
+                risk_id INTEGER REFERENCES institutional_risk_register(id) ON DELETE SET NULL,
+                capa_type TEXT NOT NULL CHECK(capa_type IN ('Corrective_Action', 'Preventive_Action', 'Both')),
+                root_cause_analysis TEXT NOT NULL,
+                proposed_action TEXT NOT NULL,
+                responsible_owner_id INTEGER NOT NULL REFERENCES users(id),
+                department_id INTEGER,
+                priority TEXT NOT NULL DEFAULT 'Medium' CHECK(priority IN ('Low', 'Medium', 'High', 'Urgent')),
+                target_date DATE NOT NULL,
+                evidence_of_completion TEXT,
+                status TEXT NOT NULL DEFAULT 'Open' CHECK(status IN ('Open', 'In_Progress', 'Pending_Verification', 'Verified_Closed', 'Overdue')),
+                verified_by_user_id INTEGER REFERENCES users(id),
+                verification_notes TEXT,
+                verified_at TIMESTAMP,
+                closed_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS incident_escalations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                incident_id INTEGER NOT NULL REFERENCES security_incidents(id) ON DELETE CASCADE,
+                escalation_level INTEGER NOT NULL CHECK(escalation_level BETWEEN 1 AND 3),
+                escalated_from_user_id INTEGER NOT NULL REFERENCES users(id),
+                escalated_to_user_id INTEGER NOT NULL REFERENCES users(id),
+                escalation_reason TEXT NOT NULL,
+                sla_breach_hours REAL DEFAULT 0,
+                response_notes TEXT,
+                escalated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                resolved_at TIMESTAMP
+            );
+            """)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 064 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "064_m419_security_incident_investigation_risk_management", "M4.19 Security Incident, Investigation & Risk Management", commit=False)
+            applied_now.append("064_m419_security_incident_investigation_risk_management")
+            logger.info("Migration 064_m419_security_incident_investigation_risk_management applied successfully.")
+
+        if "065_m420_emergency_response_disaster_recovery_evacuation" not in applied:
+            logger.info("Applying Migration 065: Module 4.20 — Emergency Response, Disaster Recovery & Evacuation Management...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            cursor.executescript("""
+            CREATE TABLE IF NOT EXISTS emergency_assembly_points (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                point_code TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                location_hostel_id INTEGER REFERENCES hostels(id),
+                specific_location TEXT NOT NULL,
+                capacity INTEGER NOT NULL DEFAULT 200,
+                is_accessible INTEGER NOT NULL DEFAULT 1,
+                current_headcount INTEGER DEFAULT 0,
+                is_safe INTEGER NOT NULL DEFAULT 1,
+                remarks TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS emergency_evacuation_plans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                plan_code TEXT UNIQUE NOT NULL,
+                title TEXT NOT NULL,
+                location_hostel_id INTEGER REFERENCES hostels(id),
+                building_name TEXT,
+                floor_number TEXT,
+                evacuation_procedure TEXT NOT NULL,
+                primary_route TEXT NOT NULL,
+                alternative_route TEXT NOT NULL,
+                emergency_exits TEXT NOT NULL,
+                assembly_point_id INTEGER REFERENCES emergency_assembly_points(id),
+                special_assistance_notes TEXT,
+                designated_marshals TEXT,
+                effective_date DATE NOT NULL,
+                review_date DATE,
+                approval_authority TEXT,
+                version INTEGER DEFAULT 1,
+                status TEXT DEFAULT 'Active',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS emergency_incidents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                emergency_number TEXT UNIQUE NOT NULL,
+                title TEXT NOT NULL,
+                category TEXT NOT NULL CHECK(category IN ('Fire_Safety', 'Medical', 'Natural_Disaster', 'Security', 'Infrastructure', 'Other')),
+                sub_type TEXT NOT NULL,
+                severity TEXT NOT NULL DEFAULT 'High' CHECK(severity IN ('Informational', 'Low', 'Moderate', 'High', 'Critical')),
+                priority TEXT NOT NULL DEFAULT 'Priority_1' CHECK(priority IN ('Priority_1', 'Priority_2', 'Priority_3')),
+                location_hostel_id INTEGER REFERENCES hostels(id),
+                building_name TEXT,
+                floor_number TEXT,
+                specific_location TEXT NOT NULL,
+                reported_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                activated_at TIMESTAMP,
+                reported_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                incident_commander_id INTEGER REFERENCES users(id),
+                status TEXT NOT NULL DEFAULT 'Reported' CHECK(status IN ('Reported', 'Under_Assessment', 'Activated', 'Response_in_Progress', 'Evacuation_in_Progress', 'Under_Control', 'Recovery_in_Progress', 'Resolved', 'Closed')),
+                evacuation_required INTEGER NOT NULL DEFAULT 0,
+                related_security_incident_id INTEGER REFERENCES security_incidents(id),
+                related_medical_incident_id INTEGER REFERENCES medical_emergencies(id),
+                initial_assessment_notes TEXT,
+                all_clear_announced_at TIMESTAMP,
+                closure_notes TEXT,
+                closed_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS emergency_response_teams (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                emergency_id INTEGER NOT NULL REFERENCES emergency_incidents(id) ON DELETE CASCADE,
+                role_type TEXT NOT NULL CHECK(role_type IN ('Incident_Commander', 'Emergency_Coordinator', 'Chief_Warden', 'Security_Lead', 'Medical_Lead', 'Fire_Safety_Lead', 'Evacuation_Marshal', 'Communications_Officer')),
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                contact_number TEXT,
+                assignment_status TEXT NOT NULL DEFAULT 'Assigned' CHECK(assignment_status IN ('Assigned', 'Acknowledged', 'On_Scene', 'Completed')),
+                assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS emergency_playbooks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                playbook_code TEXT UNIQUE NOT NULL,
+                title TEXT NOT NULL,
+                applicable_category TEXT NOT NULL,
+                activation_criteria TEXT NOT NULL,
+                checklist_json TEXT NOT NULL,
+                required_roles_json TEXT NOT NULL,
+                evacuation_authority TEXT NOT NULL,
+                recovery_checklist_json TEXT NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS emergency_evacuation_progress (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                emergency_id INTEGER NOT NULL REFERENCES emergency_incidents(id) ON DELETE CASCADE,
+                plan_id INTEGER REFERENCES emergency_evacuation_plans(id),
+                building_name TEXT NOT NULL,
+                floor_number TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Not_Started' CHECK(status IN ('Not_Started', 'Initiated', 'In_Progress', 'Partially_Completed', 'Awaiting_Verification', 'Completed', 'Blocked', 'Suspended')),
+                blocked_route_notes TEXT,
+                marshal_user_id INTEGER REFERENCES users(id),
+                cleared_at TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS emergency_accountability_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                emergency_id INTEGER NOT NULL REFERENCES emergency_incidents(id) ON DELETE CASCADE,
+                person_type TEXT NOT NULL CHECK(person_type IN ('Student', 'Employee', 'Visitor', 'Contractor', 'Delivery')),
+                person_id INTEGER,
+                person_name TEXT NOT NULL,
+                contact_number TEXT,
+                location_hostel_id INTEGER,
+                room_or_workstation TEXT,
+                expected_status TEXT DEFAULT 'Expected_Inside',
+                accountability_status TEXT NOT NULL DEFAULT 'Expected' CHECK(accountability_status IN ('Expected', 'Present_Verified', 'Absent_Confirmed_Safe', 'Missing_Unaccounted', 'Requires_Assistance')),
+                assembly_point_id INTEGER REFERENCES emergency_assembly_points(id),
+                verification_method TEXT DEFAULT 'Manual_RollCall',
+                verified_by_user_id INTEGER REFERENCES users(id),
+                verified_at TIMESTAMP,
+                remarks TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS emergency_assistance_registry (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                person_type TEXT NOT NULL CHECK(person_type IN ('Student', 'Employee', 'Visitor')),
+                person_id INTEGER,
+                person_name TEXT NOT NULL,
+                hostel_id INTEGER REFERENCES hostels(id),
+                room_number TEXT,
+                assistance_category TEXT NOT NULL CHECK(assistance_category IN ('Mobility_Limitation', 'Visual_Auditory', 'Temporary_Injury', 'Medical_LifeSupport', 'Other')),
+                designated_assistance_officER_id INTEGER REFERENCES users(id),
+                evacuation_plan_notes TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS emergency_equipment_register (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                equipment_code TEXT UNIQUE NOT NULL,
+                equipment_category TEXT NOT NULL CHECK(equipment_category IN ('Fire_Extinguisher', 'Fire_Alarm_Panel', 'Smoke_Detector', 'Emergency_Lighting', 'Fire_Hose_Reel', 'First_Aid_Kit', 'Evacuation_Chair', 'Signage', 'Rescue_Tool')),
+                location_hostel_id INTEGER REFERENCES hostels(id),
+                specific_location TEXT NOT NULL,
+                condition TEXT NOT NULL DEFAULT 'Operational' CHECK(condition IN ('Operational', 'Degraded', 'Defective', 'Expired', 'Missing')),
+                last_inspected_date DATE,
+                next_inspection_due_date DATE NOT NULL,
+                responsible_department TEXT DEFAULT 'Facilities',
+                defect_notes TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS emergency_drills_and_inspections (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                drill_code TEXT UNIQUE NOT NULL,
+                drill_type TEXT NOT NULL CHECK(drill_type IN ('Fire_Evacuation', 'Earthquake_Duck_Cover', 'Medical_Mass_Casualty', 'Night_Curfew_Evacuation', 'Chemical_Spill', 'Equipment_Inspection')),
+                title TEXT NOT NULL,
+                location_hostel_id INTEGER REFERENCES hostels(id),
+                scheduled_date DATE NOT NULL,
+                execution_date DATE,
+                evacuation_time_seconds INTEGER,
+                target_evacuation_time_seconds INTEGER DEFAULT 180,
+                total_participants INTEGER DEFAULT 0,
+                drill_status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(drill_status IN ('Scheduled', 'In_Progress', 'Completed', 'Cancelled', 'Needs_Re_Drill')),
+                evaluator_user_id INTEGER REFERENCES users(id),
+                observations TEXT,
+                identified_bottlenecks TEXT,
+                corrective_actions_json TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS disaster_recovery_plans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                service_name TEXT UNIQUE NOT NULL,
+                criticality_tier TEXT NOT NULL CHECK(criticality_tier IN ('Mission_Critical', 'Business_Critical', 'Operational', 'Non_Critical')),
+                rto_minutes INTEGER NOT NULL,
+                rpo_minutes INTEGER NOT NULL,
+                primary_system TEXT NOT NULL,
+                failover_procedure TEXT NOT NULL,
+                alternative_manual_procedure TEXT NOT NULL,
+                responsible_team TEXT NOT NULL,
+                last_tested_date DATE,
+                test_result TEXT DEFAULT 'Untested' CHECK(test_result IN ('Passed', 'Failed', 'Partial_Recovery', 'Untested')),
+                is_active INTEGER NOT NULL DEFAULT 1,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS disaster_recovery_tests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                test_code TEXT UNIQUE NOT NULL,
+                plan_id INTEGER NOT NULL REFERENCES disaster_recovery_plans(id),
+                test_type TEXT NOT NULL CHECK(test_type IN ('Backup_Verification', 'Table_Restore_Audit', 'Failover_Simulation', 'Cold_Standby_DryRun')),
+                executed_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                approved_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                test_environment TEXT NOT NULL DEFAULT 'Controlled_Sandbox',
+                rto_achieved_minutes INTEGER,
+                rpo_achieved_minutes INTEGER,
+                data_integrity_verified INTEGER NOT NULL DEFAULT 1,
+                test_status TEXT NOT NULL DEFAULT 'Completed' CHECK(test_status IN ('Scheduled', 'In_Progress', 'Completed', 'Failed')),
+                observations TEXT,
+                executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS emergency_timeline_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                emergency_id INTEGER NOT NULL REFERENCES emergency_incidents(id) ON DELETE CASCADE,
+                event_timestamp TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                event_category TEXT NOT NULL CHECK(event_category IN ('Reported', 'Activation', 'Broadcast', 'Team_Deployment', 'Evacuation_Start', 'Route_Blocked', 'RollCall_Milestone', 'Medical_Dispatch', 'All_Clear', 'Recovery_Action', 'Closure')),
+                title TEXT NOT NULL,
+                details TEXT NOT NULL,
+                is_verified_action INTEGER NOT NULL DEFAULT 1,
+                recorded_by_user_id INTEGER REFERENCES users(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS post_emergency_recoveries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                emergency_id INTEGER UNIQUE NOT NULL REFERENCES emergency_incidents(id) ON DELETE CASCADE,
+                damage_assessment_summary TEXT,
+                structural_inspection_status TEXT DEFAULT 'Pending' CHECK(structural_inspection_status IN ('Not_Required', 'Pending', 'Certified_Safe', 'Restricted')),
+                maintenance_work_orders_count INTEGER DEFAULT 0,
+                resource_replenishment_notes TEXT,
+                post_incident_review_findings TEXT,
+                financial_impact_estimate REAL DEFAULT 0.0,
+                closure_signoff_by_user_id INTEGER REFERENCES users(id),
+                closure_date TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 065 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "065_m420_emergency_response_disaster_recovery_evacuation", "M4.20 Emergency Response, Disaster Recovery & Evacuation Management", commit=False)
+            applied_now.append("065_m420_emergency_response_disaster_recovery_evacuation")
+            logger.info("Migration 065_m420_emergency_response_disaster_recovery_evacuation applied successfully.")
+
+        if "066_m421_centralized_notification_engine" not in applied:
+            logger.info("Applying Migration 066: Module 4.21 — Centralized Notification Engine: Email, SMS, Push & In-App...")
+            cursor.execute("PRAGMA foreign_keys = OFF;")
+
+            cursor.executescript("""
+            -- Notification Event Registry
+            CREATE TABLE IF NOT EXISTS notification_event_registry (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_code TEXT UNIQUE NOT NULL,
+                event_name TEXT NOT NULL,
+                source_module TEXT NOT NULL,
+                default_priority TEXT NOT NULL DEFAULT 'Normal' CHECK (default_priority IN ('Critical', 'High', 'Normal', 'Low')),
+                allowed_channels TEXT NOT NULL DEFAULT 'in_app,email,sms,push',
+                default_template_code TEXT,
+                is_mandatory INTEGER DEFAULT 0,
+                is_active INTEGER DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            -- Notification Templates
+            CREATE TABLE IF NOT EXISTS notification_templates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                template_code TEXT NOT NULL,
+                event_code TEXT NOT NULL,
+                channel TEXT NOT NULL CHECK (channel IN ('in_app', 'email', 'sms', 'push')),
+                language TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en', 'hi')),
+                subject TEXT,
+                body_template TEXT NOT NULL,
+                supported_variables_json TEXT NOT NULL DEFAULT '[]',
+                version INTEGER DEFAULT 1,
+                status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Draft', 'Under_Review', 'Active', 'Archived')),
+                created_by_user_id INTEGER REFERENCES users(id),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(template_code, version)
+            );
+
+            -- Notification Queue
+            CREATE TABLE IF NOT EXISTS notification_queue (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tracking_id TEXT UNIQUE NOT NULL,
+                idempotency_key TEXT UNIQUE,
+                event_code TEXT NOT NULL,
+                recipient_user_id INTEGER NOT NULL REFERENCES users(id),
+                recipient_address TEXT,
+                channel TEXT NOT NULL CHECK (channel IN ('in_app', 'email', 'sms', 'push')),
+                priority TEXT NOT NULL DEFAULT 'Normal' CHECK (priority IN ('Critical', 'High', 'Normal', 'Low')),
+                title TEXT NOT NULL,
+                message_body TEXT NOT NULL,
+                metadata_json TEXT DEFAULT '{}',
+                status TEXT NOT NULL DEFAULT 'Queued' CHECK (status IN ('Pending', 'Queued', 'Processing', 'Submitted', 'Sent', 'Delivered', 'Read', 'Acknowledged', 'Failed', 'Retry_Scheduled', 'Dead_Letter', 'Cancelled')),
+                attempt_count INTEGER DEFAULT 0,
+                max_retries INTEGER DEFAULT 3,
+                next_retry_at TIMESTAMP,
+                provider_name TEXT,
+                provider_response_id TEXT,
+                error_reason TEXT,
+                scheduled_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                delivered_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            -- Notification Providers
+            CREATE TABLE IF NOT EXISTS notification_providers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                provider_type TEXT NOT NULL CHECK (provider_type IN ('smtp', 'sms_gateway', 'web_push')),
+                provider_name TEXT UNIQUE NOT NULL,
+                endpoint_url TEXT,
+                sender_identity TEXT,
+                masked_credentials_json TEXT DEFAULT '{}',
+                rate_limit_per_minute INTEGER DEFAULT 120,
+                timeout_seconds INTEGER DEFAULT 10,
+                is_active INTEGER DEFAULT 1,
+                health_status TEXT NOT NULL DEFAULT 'Healthy' CHECK (health_status IN ('Healthy', 'Degraded', 'Offline', 'Unconfigured')),
+                last_health_check_at TIMESTAMP,
+                live_delivery_verified INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            -- User Notification Preferences
+            CREATE TABLE IF NOT EXISTS user_notification_preferences_v2 (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER UNIQUE NOT NULL REFERENCES users(id),
+                preferred_language TEXT NOT NULL DEFAULT 'en' CHECK (preferred_language IN ('en', 'hi')),
+                in_app_enabled INTEGER DEFAULT 1,
+                email_enabled INTEGER DEFAULT 1,
+                sms_enabled INTEGER DEFAULT 1,
+                push_enabled INTEGER DEFAULT 1,
+                quiet_hours_enabled INTEGER DEFAULT 0,
+                quiet_hours_start TEXT DEFAULT '22:00',
+                quiet_hours_end TEXT DEFAULT '07:00',
+                category_overrides_json TEXT DEFAULT '{}',
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            -- Bulk Broadcast Campaigns
+            CREATE TABLE IF NOT EXISTS bulk_broadcast_campaigns (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                campaign_code TEXT UNIQUE NOT NULL,
+                title TEXT NOT NULL,
+                message_body TEXT NOT NULL,
+                target_audience_type TEXT NOT NULL CHECK (target_audience_type IN ('All_Students', 'All_Staff', 'Hostel_Specific', 'Floor_Specific', 'Role_Specific', 'Custom_List')),
+                target_hostel_id INTEGER REFERENCES hostels(id),
+                target_role TEXT,
+                channels TEXT NOT NULL DEFAULT 'in_app',
+                priority TEXT NOT NULL DEFAULT 'Normal',
+                total_target_recipients INTEGER DEFAULT 0,
+                successful_dispatches INTEGER DEFAULT 0,
+                failed_dispatches INTEGER DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft', 'Pending_Approval', 'Approved', 'Dispatched', 'Cancelled')),
+                requires_approval INTEGER DEFAULT 0,
+                approved_by_user_id INTEGER REFERENCES users(id),
+                scheduled_at TIMESTAMP,
+                created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            -- Notification Acknowledgments
+            CREATE TABLE IF NOT EXISTS notification_acknowledgments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                queue_id INTEGER REFERENCES notification_queue(id),
+                notification_id INTEGER REFERENCES notifications(id),
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                acknowledged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                acknowledgment_method TEXT DEFAULT 'In_App_Button' CHECK (acknowledgment_method IN ('In_App_Button', 'Web_Portal', 'SMS_Reply', 'Warden_Confirmed')),
+                ip_address TEXT,
+                user_agent TEXT,
+                notes TEXT
+            );
+
+            -- Scheduled Notification Jobs
+            CREATE TABLE IF NOT EXISTS scheduled_notification_jobs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_code TEXT UNIQUE NOT NULL,
+                job_title TEXT NOT NULL,
+                event_code TEXT NOT NULL,
+                recipient_filter_json TEXT NOT NULL DEFAULT '{}',
+                schedule_type TEXT NOT NULL DEFAULT 'One_Time' CHECK (schedule_type IN ('One_Time', 'Daily', 'Weekly', 'Monthly')),
+                execute_at TIMESTAMP NOT NULL,
+                last_executed_at TIMESTAMP,
+                status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Paused', 'Executed', 'Cancelled')),
+                created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            -- Notification Audit Log
+            CREATE TABLE IF NOT EXISTS notification_audit_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                action_type TEXT NOT NULL,
+                performed_by_user_id INTEGER REFERENCES users(id),
+                target_user_id INTEGER REFERENCES users(id),
+                details TEXT,
+                channel TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            -- Performance Indices
+            CREATE INDEX IF NOT EXISTS idx_notif_queue_status ON notification_queue(status, next_retry_at);
+            CREATE INDEX IF NOT EXISTS idx_notif_queue_recipient ON notification_queue(recipient_user_id);
+            CREATE INDEX IF NOT EXISTS idx_notif_queue_tracking ON notification_queue(tracking_id);
+            CREATE INDEX IF NOT EXISTS idx_notif_templates_event ON notification_templates(event_code, language, channel);
+            CREATE INDEX IF NOT EXISTS idx_notif_event_code ON notification_event_registry(event_code);
+            CREATE INDEX IF NOT EXISTS idx_notif_audit_action ON notification_audit_log(action_type, created_at);
+            """)
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 066 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "066_m421_centralized_notification_engine", "M4.21 Centralized Notification Engine: Email, SMS, Push & In-App", commit=False)
+            applied_now.append("066_m421_centralized_notification_engine")
+            logger.info("Migration 066_m421_centralized_notification_engine applied successfully.")
+
+        # -------------------------------------------------------------
+        # Migration 067: Universal Workflow, Approval & Delegation Engine (Module 4.22 - Phase 37)
+        # -------------------------------------------------------------
+        if "067_m422_universal_workflow_approval_delegation_engine" not in applied:
+            logger.info("Applying Migration 067: Universal Workflow, Approval & Delegation Engine...")
+
+            # 1. workflow_definitions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS workflow_definitions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    workflow_code TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    description TEXT,
+                    source_module TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    trigger_event TEXT NOT NULL,
+                    current_version INTEGER NOT NULL DEFAULT 1,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    applicable_institution_id INTEGER,
+                    applicable_hostel_id INTEGER,
+                    created_by_user_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (created_by_user_id) REFERENCES users(id)
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_wf_def_code ON workflow_definitions(workflow_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_wf_def_module ON workflow_definitions(source_module);")
+
+            # 2. workflow_definition_versions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS workflow_definition_versions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    workflow_id INTEGER NOT NULL,
+                    version_number INTEGER NOT NULL,
+                    definition_json TEXT NOT NULL,
+                    change_summary TEXT,
+                    is_published INTEGER NOT NULL DEFAULT 0,
+                    published_by_user_id INTEGER,
+                    published_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (workflow_id) REFERENCES workflow_definitions(id) ON DELETE CASCADE,
+                    FOREIGN KEY (published_by_user_id) REFERENCES users(id),
+                    UNIQUE(workflow_id, version_number)
+                );
+            """)
+
+            # 3. workflow_steps
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS workflow_steps (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    workflow_id INTEGER NOT NULL,
+                    version_number INTEGER NOT NULL DEFAULT 1,
+                    step_number INTEGER NOT NULL,
+                    step_name TEXT NOT NULL,
+                    step_type TEXT NOT NULL DEFAULT 'Sequential' CHECK(step_type IN ('Sequential', 'Parallel')),
+                    approver_type TEXT NOT NULL CHECK(approver_type IN ('Specific_User', 'Role_Group', 'Department_Head', 'Reporting_Manager', 'Authority_Matrix')),
+                    approver_role TEXT,
+                    approver_user_id INTEGER,
+                    approver_department_id INTEGER,
+                    parallel_quorum_policy TEXT DEFAULT 'All' CHECK(parallel_quorum_policy IN ('All', 'Any', 'Quorum_Count')),
+                    required_approvals_count INTEGER DEFAULT 1,
+                    sla_hours INTEGER DEFAULT 48,
+                    timeout_action TEXT DEFAULT 'Escalate' CHECK(timeout_action IN ('Remind', 'Escalate', 'Reassign', 'None')),
+                    escalate_to_role TEXT,
+                    rejection_behavior TEXT DEFAULT 'Reject_Workflow' CHECK(rejection_behavior IN ('Reject_Workflow', 'Return_To_Requester', 'Return_To_Previous_Step')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (workflow_id) REFERENCES workflow_definitions(id) ON DELETE CASCADE,
+                    FOREIGN KEY (approver_user_id) REFERENCES users(id),
+                    UNIQUE(workflow_id, version_number, step_number)
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_wf_steps_wf ON workflow_steps(workflow_id, step_number);")
+
+            # 4. workflow_step_conditions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS workflow_step_conditions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    step_id INTEGER NOT NULL,
+                    field_name TEXT NOT NULL,
+                    operator TEXT NOT NULL CHECK(operator IN ('>', '>=', '<', '<=', '==', '!=', 'IN', 'CONTAINS')),
+                    field_value TEXT NOT NULL,
+                    logical_connector TEXT DEFAULT 'AND' CHECK(logical_connector IN ('AND', 'OR')),
+                    action_on_match TEXT DEFAULT 'Require_Step' CHECK(action_on_match IN ('Require_Step', 'Skip_Step', 'Escalate_Step')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (step_id) REFERENCES workflow_steps(id) ON DELETE CASCADE
+                );
+            """)
+
+            # 5. workflow_templates
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS workflow_templates (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    template_code TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    source_module TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    steps_config_json TEXT NOT NULL,
+                    is_system_template INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. workflow_instances
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS workflow_instances (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tracking_code TEXT NOT NULL UNIQUE,
+                    workflow_id INTEGER NOT NULL,
+                    version_number INTEGER NOT NULL DEFAULT 1,
+                    entity_type TEXT NOT NULL,
+                    entity_id INTEGER NOT NULL,
+                    requester_user_id INTEGER NOT NULL,
+                    context_data_json TEXT NOT NULL DEFAULT '{}',
+                    current_step_number INTEGER NOT NULL DEFAULT 1,
+                    status TEXT NOT NULL DEFAULT 'Submitted' CHECK(status IN ('Draft', 'Submitted', 'Pending_Approval', 'In_Progress', 'Awaiting_Information', 'Returned_for_Correction', 'Resubmitted', 'Partially_Approved', 'Approved', 'Rejected', 'Cancelled', 'Expired', 'Escalated', 'Completed', 'Failed')),
+                    priority TEXT NOT NULL DEFAULT 'Normal' CHECK(priority IN ('Low', 'Normal', 'High', 'Critical')),
+                    submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    completed_at TIMESTAMP,
+                    final_decision TEXT,
+                    cancellation_reason TEXT,
+                    cancelled_by_user_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (workflow_id) REFERENCES workflow_definitions(id),
+                    FOREIGN KEY (requester_user_id) REFERENCES users(id),
+                    FOREIGN KEY (cancelled_by_user_id) REFERENCES users(id)
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_wfi_tracking ON workflow_instances(tracking_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_wfi_entity ON workflow_instances(entity_type, entity_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_wfi_requester ON workflow_instances(requester_user_id, status);")
+
+            # 7. workflow_approval_assignments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS workflow_approval_assignments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    instance_id INTEGER NOT NULL,
+                    step_number INTEGER NOT NULL,
+                    assigned_user_id INTEGER NOT NULL,
+                    assigned_role TEXT,
+                    assigned_via TEXT DEFAULT 'Direct' CHECK(assigned_via IN ('Direct', 'Role', 'Delegation', 'Reassignment', 'Authority_Matrix')),
+                    delegated_from_user_id INTEGER,
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Approved', 'Rejected', 'Returned', 'Reassigned', 'Delegated', 'Cancelled', 'Expired')),
+                    sla_deadline TIMESTAMP,
+                    assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    acted_at TIMESTAMP,
+                    FOREIGN KEY (instance_id) REFERENCES workflow_instances(id) ON DELETE CASCADE,
+                    FOREIGN KEY (assigned_user_id) REFERENCES users(id),
+                    FOREIGN KEY (delegated_from_user_id) REFERENCES users(id)
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_wf_assign_user ON workflow_approval_assignments(assigned_user_id, status);")
+
+            # 8. workflow_approval_decisions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS workflow_approval_decisions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    instance_id INTEGER NOT NULL,
+                    step_number INTEGER NOT NULL,
+                    assignment_id INTEGER,
+                    actor_user_id INTEGER NOT NULL,
+                    acting_on_behalf_of_user_id INTEGER,
+                    decision TEXT NOT NULL CHECK(decision IN ('Approve', 'Reject', 'Return_For_Correction', 'Request_Information', 'Forward', 'Reassign', 'Cancel')),
+                    comments TEXT NOT NULL,
+                    supporting_document_ref TEXT,
+                    previous_state TEXT NOT NULL,
+                    resulting_state TEXT NOT NULL,
+                    decided_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (instance_id) REFERENCES workflow_instances(id) ON DELETE CASCADE,
+                    FOREIGN KEY (assignment_id) REFERENCES workflow_approval_assignments(id),
+                    FOREIGN KEY (actor_user_id) REFERENCES users(id),
+                    FOREIGN KEY (acting_on_behalf_of_user_id) REFERENCES users(id)
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_wf_dec_inst ON workflow_approval_decisions(instance_id, step_number);")
+
+            # 9. maker_checker_policies
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS maker_checker_policies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    policy_code TEXT NOT NULL UNIQUE,
+                    source_module TEXT NOT NULL,
+                    rule_type TEXT NOT NULL CHECK(rule_type IN ('No_Self_Approval', 'Creator_Cannot_Authorize', 'Dual_Authorization', 'Segregation_Of_Duties')),
+                    description TEXT,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    exception_allowed INTEGER NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 10. approval_authority_matrix
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS approval_authority_matrix (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    role_name TEXT NOT NULL,
+                    transaction_category TEXT NOT NULL,
+                    max_amount_paise INTEGER NOT NULL,
+                    currency TEXT NOT NULL DEFAULT 'INR',
+                    institutional_scope_id INTEGER,
+                    effective_from DATE DEFAULT CURRENT_DATE,
+                    effective_to DATE,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. workflow_delegations
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS workflow_delegations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    delegator_user_id INTEGER NOT NULL,
+                    delegatee_user_id INTEGER NOT NULL,
+                    category_scope TEXT DEFAULT 'All',
+                    max_amount_limit_paise INTEGER,
+                    start_date DATE NOT NULL,
+                    end_date DATE NOT NULL,
+                    reason TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Revoked', 'Expired')),
+                    revoked_at TIMESTAMP,
+                    revoked_by_user_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (delegator_user_id) REFERENCES users(id),
+                    FOREIGN KEY (delegatee_user_id) REFERENCES users(id),
+                    FOREIGN KEY (revoked_by_user_id) REFERENCES users(id)
+                );
+            """)
+
+            # 12. workflow_reassignments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS workflow_reassignments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    instance_id INTEGER NOT NULL,
+                    step_number INTEGER NOT NULL,
+                    previous_approver_user_id INTEGER NOT NULL,
+                    new_approver_user_id INTEGER NOT NULL,
+                    reason TEXT NOT NULL,
+                    reassigned_by_user_id INTEGER NOT NULL,
+                    reassigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (instance_id) REFERENCES workflow_instances(id) ON DELETE CASCADE,
+                    FOREIGN KEY (previous_approver_user_id) REFERENCES users(id),
+                    FOREIGN KEY (new_approver_user_id) REFERENCES users(id),
+                    FOREIGN KEY (reassigned_by_user_id) REFERENCES users(id)
+                );
+            """)
+
+            # 13. workflow_correction_requests
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS workflow_correction_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    instance_id INTEGER NOT NULL,
+                    step_number INTEGER NOT NULL,
+                    requested_by_user_id INTEGER NOT NULL,
+                    correction_notes TEXT NOT NULL,
+                    missing_fields_json TEXT,
+                    resubmitted_data_json TEXT,
+                    status TEXT NOT NULL DEFAULT 'Awaiting_Resubmission' CHECK(status IN ('Awaiting_Resubmission', 'Resubmitted', 'Closed')),
+                    resubmitted_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (instance_id) REFERENCES workflow_instances(id) ON DELETE CASCADE,
+                    FOREIGN KEY (requested_by_user_id) REFERENCES users(id)
+                );
+            """)
+
+            # 14. workflow_audit_log
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS workflow_audit_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tracking_code TEXT NOT NULL,
+                    instance_id INTEGER,
+                    event_type TEXT NOT NULL,
+                    actor_user_id INTEGER,
+                    details_json TEXT NOT NULL DEFAULT '{}',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (actor_user_id) REFERENCES users(id)
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_wf_audit_track ON workflow_audit_log(tracking_code);")
+
+            cursor.execute("PRAGMA foreign_keys = ON;")
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 067 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "067_m422_universal_workflow_approval_delegation_engine", "M4.22 Universal Workflow, Approval & Delegation Engine", commit=False)
+            applied_now.append("067_m422_universal_workflow_approval_delegation_engine")
+            logger.info("Migration 067_m422_universal_workflow_approval_delegation_engine applied successfully.")
+
+        # -------------------------------------------------------------
+        # Migration 068: Centralized Task, SLA, Escalation & Work Assignment Engine (Module 4.23 - Phase 38)
+        # -------------------------------------------------------------
+        if "068_m423_centralized_task_sla_escalation_engine" not in applied:
+            logger.info("Applying Migration 068: Centralized Task, SLA, Escalation & Work Assignment Engine...")
+
+            # 1. task_categories
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS task_categories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    category_code TEXT UNIQUE NOT NULL,
+                    category_name TEXT NOT NULL,
+                    description TEXT,
+                    default_priority TEXT NOT NULL DEFAULT 'Medium' CHECK(default_priority IN ('Critical', 'High', 'Medium', 'Low')),
+                    requires_evidence INTEGER DEFAULT 0,
+                    requires_verification INTEGER DEFAULT 1,
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. sla_policies
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sla_policies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    policy_code TEXT UNIQUE NOT NULL,
+                    policy_name TEXT NOT NULL,
+                    task_category_id INTEGER REFERENCES task_categories(id),
+                    priority TEXT NOT NULL CHECK(priority IN ('Critical', 'High', 'Medium', 'Low')),
+                    response_target_minutes INTEGER NOT NULL DEFAULT 60,
+                    start_target_minutes INTEGER NOT NULL DEFAULT 120,
+                    resolution_target_minutes INTEGER NOT NULL DEFAULT 1440,
+                    verification_target_minutes INTEGER NOT NULL DEFAULT 240,
+                    calendar_mode TEXT NOT NULL DEFAULT 'Calendar_Hours' CHECK(calendar_mode IN ('Calendar_Hours', 'Business_Hours', 'Working_Days')),
+                    business_start_time TEXT DEFAULT '09:00',
+                    business_end_time TEXT DEFAULT '18:00',
+                    institution_id INTEGER REFERENCES institutions(id),
+                    campus_id INTEGER REFERENCES campuses(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    effective_from DATE DEFAULT CURRENT_DATE,
+                    effective_to DATE,
+                    pause_on_hold INTEGER DEFAULT 1,
+                    pause_on_awaiting_info INTEGER DEFAULT 1,
+                    warning_threshold_percent INTEGER DEFAULT 75,
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. escalation_policies
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS escalation_policies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    policy_code TEXT UNIQUE NOT NULL,
+                    policy_name TEXT NOT NULL,
+                    sla_policy_id INTEGER REFERENCES sla_policies(id),
+                    trigger_event TEXT NOT NULL CHECK(trigger_event IN ('Not_Acknowledged', 'Not_Accepted', 'Not_Started', 'Approaching_Deadline', 'Deadline_Breached', 'Repeated_Breach')),
+                    escalation_level INTEGER NOT NULL CHECK(escalation_level BETWEEN 1 AND 6),
+                    target_role TEXT,
+                    target_user_id INTEGER REFERENCES users(id),
+                    notification_channel TEXT DEFAULT 'in_app,email',
+                    repeat_interval_minutes INTEGER DEFAULT 0,
+                    max_repeat_count INTEGER DEFAULT 2,
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. recurring_task_definitions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS recurring_task_definitions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    recurrence_code TEXT UNIQUE NOT NULL,
+                    title TEXT NOT NULL,
+                    description TEXT,
+                    task_category_id INTEGER NOT NULL REFERENCES task_categories(id),
+                    source_module TEXT NOT NULL,
+                    frequency TEXT NOT NULL CHECK(frequency IN ('Daily', 'Weekly', 'Monthly', 'Custom')),
+                    interval_value INTEGER DEFAULT 1,
+                    days_of_week TEXT,
+                    day_of_month INTEGER,
+                    start_date DATE NOT NULL,
+                    end_date DATE,
+                    scheduled_time TEXT DEFAULT '09:00',
+                    assignment_mode TEXT DEFAULT 'Role_Group',
+                    assigned_role TEXT,
+                    assigned_user_id INTEGER REFERENCES users(id),
+                    assigned_department_id INTEGER REFERENCES departments(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    sla_policy_id INTEGER REFERENCES sla_policies(id),
+                    last_generated_at TIMESTAMP,
+                    next_generation_date DATE,
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. task_records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS task_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_number TEXT UNIQUE NOT NULL,
+                    title TEXT NOT NULL,
+                    description TEXT,
+                    task_category_id INTEGER NOT NULL REFERENCES task_categories(id),
+                    source_module TEXT NOT NULL,
+                    source_record_type TEXT,
+                    source_record_id INTEGER,
+                    source_reference TEXT,
+                    institution_id INTEGER REFERENCES institutions(id),
+                    campus_id INTEGER REFERENCES campuses(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    building_or_location TEXT,
+                    creator_user_id INTEGER NOT NULL REFERENCES users(id),
+                    assignment_mode TEXT NOT NULL DEFAULT 'Individual' CHECK(assignment_mode IN ('Individual', 'Team', 'Role_Group', 'Unassigned')),
+                    assigned_user_id INTEGER REFERENCES users(id),
+                    assigned_department_id INTEGER REFERENCES departments(id),
+                    assigned_role TEXT,
+                    priority TEXT NOT NULL DEFAULT 'Medium' CHECK(priority IN ('Critical', 'High', 'Medium', 'Low')),
+                    status TEXT NOT NULL DEFAULT 'Open' CHECK(status IN ('Draft', 'Submitted', 'Open', 'Assigned', 'Accepted', 'In_Progress', 'On_Hold', 'Awaiting_Information', 'Awaiting_Approval', 'Blocked', 'Reopened', 'Completed', 'Awaiting_Verification', 'Verified', 'Closed', 'Cancelled', 'Expired')),
+                    sla_policy_id INTEGER REFERENCES sla_policies(id),
+                    scheduled_start_date TIMESTAMP,
+                    due_date TIMESTAMP,
+                    acknowledged_at TIMESTAMP,
+                    accepted_at TIMESTAMP,
+                    started_at TIMESTAMP,
+                    completed_at TIMESTAMP,
+                    verified_at TIMESTAMP,
+                    closed_at TIMESTAMP,
+                    progress_percentage INTEGER DEFAULT 0 CHECK(progress_percentage BETWEEN 0 AND 100),
+                    is_recurring INTEGER DEFAULT 0,
+                    recurring_task_id INTEGER REFERENCES recurring_task_definitions(id),
+                    requires_evidence INTEGER DEFAULT 0,
+                    requires_verification INTEGER DEFAULT 1,
+                    workflow_instance_id INTEGER REFERENCES workflow_instances(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. task_assignments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS task_assignments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id INTEGER NOT NULL REFERENCES task_records(id),
+                    assignee_type TEXT NOT NULL CHECK(assignee_type IN ('User', 'Team', 'Role_Group', 'External_Vendor')),
+                    user_id INTEGER REFERENCES users(id),
+                    role_name TEXT,
+                    team_name TEXT,
+                    is_primary INTEGER DEFAULT 1,
+                    assignment_reason TEXT,
+                    assigned_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Reassigned', 'Declined', 'Completed', 'Revoked')),
+                    declined_reason TEXT,
+                    declined_at TIMESTAMP
+                );
+            """)
+
+            # 7. task_team_members
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS task_team_members (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id INTEGER NOT NULL REFERENCES task_records(id),
+                    user_id INTEGER NOT NULL REFERENCES users(id),
+                    team_role TEXT NOT NULL DEFAULT 'Supporting' CHECK(team_role IN ('Leader', 'Primary', 'Supporting', 'Reviewer')),
+                    responsibilities TEXT,
+                    is_completed INTEGER DEFAULT 0,
+                    completed_at TIMESTAMP,
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(task_id, user_id)
+                );
+            """)
+
+            # 8. task_status_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS task_status_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id INTEGER NOT NULL REFERENCES task_records(id),
+                    from_status TEXT NOT NULL,
+                    to_status TEXT NOT NULL,
+                    actor_user_id INTEGER NOT NULL REFERENCES users(id),
+                    reason TEXT,
+                    supporting_evidence_ref TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 9. task_activity_events
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS task_activity_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id INTEGER NOT NULL REFERENCES task_records(id),
+                    event_type TEXT NOT NULL,
+                    actor_user_id INTEGER REFERENCES users(id),
+                    title TEXT NOT NULL,
+                    description TEXT,
+                    details_json TEXT DEFAULT '{}',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 10. task_checklists
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS task_checklists (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id INTEGER NOT NULL REFERENCES task_records(id),
+                    checklist_title TEXT NOT NULL,
+                    total_items INTEGER DEFAULT 0,
+                    completed_items INTEGER DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. task_checklist_items
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS task_checklist_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    checklist_id INTEGER NOT NULL REFERENCES task_checklists(id),
+                    task_id INTEGER NOT NULL REFERENCES task_records(id),
+                    item_order INTEGER DEFAULT 1,
+                    description TEXT NOT NULL,
+                    is_mandatory INTEGER DEFAULT 1,
+                    responsible_user_id INTEGER REFERENCES users(id),
+                    is_completed INTEGER DEFAULT 0,
+                    completed_by_user_id INTEGER REFERENCES users(id),
+                    completed_at TIMESTAMP,
+                    evidence_reference TEXT,
+                    remarks TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 12. task_evidence_references
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS task_evidence_references (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id INTEGER NOT NULL REFERENCES task_records(id),
+                    evidence_type TEXT NOT NULL CHECK(evidence_type IN ('Photo', 'Document', 'Inspection_Report', 'Work_Sheet', 'Signoff_Slip', 'System_Log')),
+                    file_name TEXT NOT NULL,
+                    file_url TEXT NOT NULL,
+                    file_size_bytes INTEGER,
+                    mime_type TEXT,
+                    document_management_id INTEGER REFERENCES documents(id),
+                    description TEXT,
+                    uploaded_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 13. task_dependencies
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS task_dependencies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id INTEGER NOT NULL REFERENCES task_records(id),
+                    prerequisite_task_id INTEGER NOT NULL REFERENCES task_records(id),
+                    dependency_type TEXT NOT NULL DEFAULT 'Finish_To_Start' CHECK(dependency_type IN ('Finish_To_Start', 'Start_To_Start', 'Parent_Child', 'Related')),
+                    is_blocking INTEGER DEFAULT 1,
+                    override_reason TEXT,
+                    override_by_user_id INTEGER REFERENCES users(id),
+                    override_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(task_id, prerequisite_task_id)
+                );
+            """)
+
+            # 14. sla_execution_records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sla_execution_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id INTEGER NOT NULL REFERENCES task_records(id),
+                    sla_policy_id INTEGER NOT NULL REFERENCES sla_policies(id),
+                    sla_clock_started_at TIMESTAMP NOT NULL,
+                    response_deadline TIMESTAMP,
+                    start_deadline TIMESTAMP,
+                    resolution_deadline TIMESTAMP,
+                    verification_deadline TIMESTAMP,
+                    total_paused_seconds INTEGER DEFAULT 0,
+                    is_response_breached INTEGER DEFAULT 0,
+                    is_resolution_breached INTEGER DEFAULT 0,
+                    is_verification_breached INTEGER DEFAULT 0,
+                    response_breach_at TIMESTAMP,
+                    resolution_breach_at TIMESTAMP,
+                    actual_response_seconds INTEGER,
+                    actual_resolution_seconds INTEGER,
+                    breach_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 15. sla_pause_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sla_pause_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id INTEGER NOT NULL REFERENCES task_records(id),
+                    paused_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    resumed_at TIMESTAMP,
+                    pause_duration_seconds INTEGER,
+                    pause_reason TEXT NOT NULL CHECK(pause_reason IN ('On_Hold', 'Awaiting_Information', 'Awaiting_Approval', 'Material_Shortage', 'Vendor_Delay', 'Authorized_Administrative_Pause')),
+                    paused_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    resumed_by_user_id INTEGER REFERENCES users(id)
+                );
+            """)
+
+            # 16. escalation_records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS escalation_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id INTEGER NOT NULL REFERENCES task_records(id),
+                    escalation_policy_id INTEGER REFERENCES escalation_policies(id),
+                    escalation_level INTEGER NOT NULL,
+                    trigger_reason TEXT NOT NULL,
+                    escalated_to_role TEXT,
+                    escalated_to_user_id INTEGER REFERENCES users(id),
+                    escalated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    acknowledged_at TIMESTAMP,
+                    acknowledged_by_user_id INTEGER REFERENCES users(id),
+                    action_taken TEXT,
+                    resolved_at TIMESTAMP
+                );
+            """)
+
+            # 17. task_verification_records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS task_verification_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id INTEGER NOT NULL REFERENCES task_records(id),
+                    verifier_user_id INTEGER NOT NULL REFERENCES users(id),
+                    verifier_role TEXT NOT NULL,
+                    verification_decision TEXT NOT NULL CHECK(verification_decision IN ('Verified_Approved', 'Verified_Rejected', 'Requires_Rework', 'Request_Additional_Evidence')),
+                    quality_rating INTEGER CHECK(quality_rating BETWEEN 1 AND 5),
+                    notes TEXT,
+                    verified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 18. task_comments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS task_comments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id INTEGER NOT NULL REFERENCES task_records(id),
+                    author_user_id INTEGER NOT NULL REFERENCES users(id),
+                    comment_text TEXT NOT NULL,
+                    is_internal INTEGER DEFAULT 0,
+                    is_blocker_report INTEGER DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 19. workload_capacity_records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS workload_capacity_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL REFERENCES users(id),
+                    max_active_tasks INTEGER DEFAULT 10,
+                    current_active_tasks INTEGER DEFAULT 0,
+                    daily_capacity_hours REAL DEFAULT 8.0,
+                    is_available_for_assignment INTEGER DEFAULT 1,
+                    unavailable_reason TEXT,
+                    unavailable_until TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(user_id)
+                );
+            """)
+
+            # Verify foreign keys
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 068 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "068_m423_centralized_task_sla_escalation_engine", "M4.23 Centralized Task, SLA, Escalation & Work Assignment Engine", commit=False)
+            applied_now.append("068_m423_centralized_task_sla_escalation_engine")
+            logger.info("Migration 068_m423_centralized_task_sla_escalation_engine applied successfully.")
+
+        # -------------------------------------------------------------
+        # Migration 069: Event-Driven Automation & Cross-Module Integration Engine (Module 4.24 - Phase 39)
+        # -------------------------------------------------------------
+        if "069_m424_event_driven_automation_cross_module_integration" not in applied:
+            logger.info("Applying Migration 069: Event-Driven Automation & Cross-Module Integration Engine...")
+
+            # 1. integration_event_registry
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS integration_event_registry (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_code TEXT UNIQUE NOT NULL,
+                    event_name TEXT NOT NULL,
+                    description TEXT,
+                    source_module TEXT NOT NULL,
+                    event_category TEXT NOT NULL,
+                    event_schema_json TEXT NOT NULL,
+                    event_version TEXT DEFAULT '1.0.0',
+                    default_priority TEXT DEFAULT 'Normal' CHECK(default_priority IN ('Low', 'Normal', 'High', 'Critical')),
+                    allowed_consumers TEXT DEFAULT '*',
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. event_schema_versions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS event_schema_versions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_registry_id INTEGER NOT NULL REFERENCES integration_event_registry(id) ON DELETE CASCADE,
+                    event_code TEXT NOT NULL,
+                    version TEXT NOT NULL,
+                    schema_json TEXT NOT NULL,
+                    change_summary TEXT,
+                    is_current INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. published_events
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS published_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id TEXT UNIQUE NOT NULL,
+                    event_code TEXT NOT NULL REFERENCES integration_event_registry(event_code),
+                    event_version TEXT DEFAULT '1.0.0',
+                    source_module TEXT NOT NULL,
+                    source_record_reference TEXT,
+                    institution_id INTEGER DEFAULT 1,
+                    campus_id INTEGER,
+                    priority TEXT DEFAULT 'Normal' CHECK(priority IN ('Low', 'Normal', 'High', 'Critical')),
+                    event_timestamp TIMESTAMP NOT NULL,
+                    actor_id INTEGER,
+                    actor_role TEXT,
+                    correlation_id TEXT NOT NULL,
+                    causation_id TEXT,
+                    idempotency_key TEXT UNIQUE NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    metadata_json TEXT,
+                    status TEXT DEFAULT 'Published' CHECK(status IN ('Published', 'Processing', 'Processed', 'Partially_Failed', 'Failed', 'Dead_Letter')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. event_outbox
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS event_outbox (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id TEXT NOT NULL REFERENCES published_events(event_id) ON DELETE CASCADE,
+                    status TEXT DEFAULT 'Pending' CHECK(status IN ('Pending', 'Processing', 'Delivered', 'Failed', 'Exhausted')),
+                    retry_count INTEGER DEFAULT 0,
+                    max_retries INTEGER DEFAULT 5,
+                    next_retry_at TIMESTAMP,
+                    last_error TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    delivered_at TIMESTAMP
+                );
+            """)
+
+            # 5. event_consumers
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS event_consumers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    consumer_code TEXT UNIQUE NOT NULL,
+                    consumer_name TEXT NOT NULL,
+                    target_module TEXT NOT NULL,
+                    endpoint_or_handler TEXT NOT NULL,
+                    concurrency_mode TEXT DEFAULT 'Sequential' CHECK(concurrency_mode IN ('Sequential', 'Concurrent')),
+                    is_active INTEGER DEFAULT 1,
+                    health_status TEXT DEFAULT 'Healthy' CHECK(health_status IN ('Healthy', 'Degraded', 'Unhealthy')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. event_subscriptions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS event_subscriptions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    consumer_id INTEGER NOT NULL REFERENCES event_consumers(id) ON DELETE CASCADE,
+                    event_code TEXT NOT NULL,
+                    filter_expression_json TEXT,
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(consumer_id, event_code)
+                );
+            """)
+
+            # 7. event_consumption_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS event_consumption_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id TEXT NOT NULL REFERENCES published_events(event_id) ON DELETE CASCADE,
+                    consumer_id INTEGER NOT NULL REFERENCES event_consumers(id),
+                    status TEXT NOT NULL CHECK(status IN ('Pending', 'Success', 'Failed', 'Skipped', 'Dead_Letter')),
+                    execution_duration_ms REAL,
+                    error_message TEXT,
+                    retry_count INTEGER DEFAULT 0,
+                    processed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 8. automation_rules
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS automation_rules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    rule_code TEXT UNIQUE NOT NULL,
+                    rule_name TEXT NOT NULL,
+                    description TEXT,
+                    trigger_event_code TEXT NOT NULL REFERENCES integration_event_registry(event_code),
+                    conditions_json TEXT NOT NULL,
+                    actions_json TEXT NOT NULL,
+                    execution_priority INTEGER DEFAULT 10,
+                    applicable_module TEXT NOT NULL,
+                    institution_id INTEGER DEFAULT 1,
+                    is_active INTEGER DEFAULT 1,
+                    effective_date TIMESTAMP,
+                    expiry_date TIMESTAMP,
+                    max_executions_per_day INTEGER DEFAULT 1000,
+                    current_day_executions INTEGER DEFAULT 0,
+                    execution_cooldown_seconds INTEGER DEFAULT 0,
+                    last_executed_at TIMESTAMP,
+                    version TEXT DEFAULT '1.0.0',
+                    created_by INTEGER NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 9. automation_executions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS automation_executions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    execution_id TEXT UNIQUE NOT NULL,
+                    rule_id INTEGER NOT NULL REFERENCES automation_rules(id) ON DELETE CASCADE,
+                    event_id TEXT NOT NULL REFERENCES published_events(event_id) ON DELETE CASCADE,
+                    correlation_id TEXT NOT NULL,
+                    event_depth INTEGER DEFAULT 1,
+                    evaluation_result INTEGER NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('Running', 'Success', 'Partial_Failure', 'Failed', 'Blocked_Loop', 'Dry_Run')),
+                    actions_total INTEGER DEFAULT 0,
+                    actions_succeeded INTEGER DEFAULT 0,
+                    actions_failed INTEGER DEFAULT 0,
+                    error_details TEXT,
+                    executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    completed_at TIMESTAMP
+                );
+            """)
+
+            # 10. automation_action_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS automation_action_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    execution_id TEXT NOT NULL REFERENCES automation_executions(execution_id) ON DELETE CASCADE,
+                    action_index INTEGER NOT NULL,
+                    action_type TEXT NOT NULL CHECK(action_type IN ('Notification', 'Workflow', 'Task', 'Service_Call', 'Queue_Add', 'Audit_Log')),
+                    target_module TEXT NOT NULL,
+                    action_payload_json TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('Success', 'Failed', 'Skipped', 'Rolled_Back')),
+                    result_reference TEXT,
+                    error_message TEXT,
+                    executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 11. event_dead_letter_records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS event_dead_letter_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    dead_letter_ref TEXT UNIQUE NOT NULL,
+                    event_id TEXT NOT NULL REFERENCES published_events(event_id) ON DELETE CASCADE,
+                    consumer_id INTEGER REFERENCES event_consumers(id),
+                    rule_id INTEGER REFERENCES automation_rules(id),
+                    failure_reason TEXT NOT NULL,
+                    stack_trace TEXT,
+                    original_payload_json TEXT NOT NULL,
+                    replayed INTEGER DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 12. event_replay_records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS event_replay_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    replay_ref TEXT UNIQUE NOT NULL,
+                    event_id TEXT NOT NULL REFERENCES published_events(event_id) ON DELETE CASCADE,
+                    target_consumer_id INTEGER REFERENCES event_consumers(id),
+                    target_rule_id INTEGER REFERENCES automation_rules(id),
+                    replay_reason TEXT NOT NULL,
+                    replayed_by INTEGER NOT NULL,
+                    previous_status TEXT NOT NULL,
+                    new_status TEXT,
+                    replayed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 13. integration_registry
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS integration_registry (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    integration_code TEXT UNIQUE NOT NULL,
+                    integration_name TEXT NOT NULL,
+                    source_module TEXT NOT NULL,
+                    target_module TEXT NOT NULL,
+                    integration_type TEXT CHECK(integration_type IN ('Internal_Event', 'Webhook', 'Service_Adapter', 'Scheduled_Sync')),
+                    trigger_event_code TEXT REFERENCES integration_event_registry(event_code),
+                    consumer_code TEXT REFERENCES event_consumers(consumer_code),
+                    api_or_service_reference TEXT NOT NULL,
+                    status TEXT DEFAULT 'Active' CHECK(status IN ('Active', 'Suspended', 'Disabled')),
+                    health_status TEXT DEFAULT 'Healthy' CHECK(health_status IN ('Healthy', 'Degraded', 'Failing')),
+                    last_successful_execution TIMESTAMP,
+                    last_failure TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 14. integration_health_records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS integration_health_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    integration_id INTEGER NOT NULL REFERENCES integration_registry(id) ON DELETE CASCADE,
+                    check_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    status TEXT NOT NULL CHECK(status IN ('Healthy', 'Degraded', 'Failing')),
+                    latency_ms REAL,
+                    error_count_last_hour INTEGER DEFAULT 0,
+                    success_count_last_hour INTEGER DEFAULT 0
+                );
+            """)
+
+            # 15. scheduled_event_triggers
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS scheduled_event_triggers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    trigger_code TEXT UNIQUE NOT NULL,
+                    trigger_name TEXT NOT NULL,
+                    event_code TEXT NOT NULL REFERENCES integration_event_registry(event_code),
+                    schedule_type TEXT CHECK(schedule_type IN ('One_Time', 'Daily', 'Weekly', 'Monthly')),
+                    cron_expression TEXT,
+                    payload_template_json TEXT,
+                    is_active INTEGER DEFAULT 1,
+                    last_run_at TIMESTAMP,
+                    next_run_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 16. automation_audit_records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS automation_audit_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_type TEXT NOT NULL,
+                    entity_type TEXT NOT NULL,
+                    entity_id TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    actor_id INTEGER,
+                    correlation_id TEXT,
+                    ip_address TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # Verify foreign keys
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 069 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "069_m424_event_driven_automation_cross_module_integration", "M4.24 Event-Driven Automation & Cross-Module Integration Engine", commit=False)
+            applied_now.append("069_m424_event_driven_automation_cross_module_integration")
+            logger.info("Migration 069_m424_event_driven_automation_cross_module_integration applied successfully.")
+
+        # -------------------------------------------------------------
+        # Migration 070: Global Search, Advanced Filtering & Discovery Engine (Module 4.25 - Phase 40)
+        # -------------------------------------------------------------
+        if "070_m425_global_search_discovery_engine" not in applied:
+            logger.info("Applying Migration 070: Global Search, Advanced Filtering & Discovery Engine...")
+
+            # 1. searchable_entity_registry
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS searchable_entity_registry (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    entity_type TEXT UNIQUE NOT NULL,
+                    entity_name TEXT NOT NULL,
+                    source_table TEXT NOT NULL,
+                    primary_key_column TEXT NOT NULL DEFAULT 'id',
+                    title_template TEXT NOT NULL,
+                    subtitle_template TEXT NOT NULL,
+                    searchable_columns TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    default_weight REAL DEFAULT 1.0,
+                    required_permission TEXT DEFAULT 'search.global',
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. user_search_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS user_search_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    query_text TEXT NOT NULL,
+                    search_category TEXT DEFAULT 'all',
+                    results_count INTEGER DEFAULT 0,
+                    execution_time_ms REAL DEFAULT 0.0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. user_saved_searches
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS user_saved_searches (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    search_name TEXT NOT NULL,
+                    query_text TEXT NOT NULL,
+                    search_category TEXT DEFAULT 'all',
+                    filters_json TEXT DEFAULT '{}',
+                    last_executed_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. search_filter_presets
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS search_filter_presets (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    preset_code TEXT UNIQUE NOT NULL,
+                    preset_name TEXT NOT NULL,
+                    description TEXT,
+                    target_category TEXT NOT NULL,
+                    filters_json TEXT NOT NULL,
+                    target_role TEXT DEFAULT '*',
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. search_analytics_logs
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS search_analytics_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER,
+                    query_text TEXT NOT NULL,
+                    search_category TEXT NOT NULL,
+                    results_count INTEGER NOT NULL,
+                    execution_time_ms REAL NOT NULL,
+                    is_zero_result INTEGER DEFAULT 0,
+                    ip_address TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. search_sync_queue
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS search_sync_queue (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    entity_type TEXT NOT NULL,
+                    entity_id TEXT NOT NULL,
+                    operation TEXT NOT NULL CHECK(operation IN ('INSERT', 'UPDATE', 'DELETE')),
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Processed', 'Failed')),
+                    error_message TEXT,
+                    retry_count INTEGER DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    processed_at TIMESTAMP
+                );
+            """)
+
+            # Verify foreign keys
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 070 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "070_m425_global_search_discovery_engine", "M4.25 Global Search, Advanced Filtering & Discovery Engine", commit=False)
+            applied_now.append("070_m425_global_search_discovery_engine")
+            logger.info("Migration 070_m425_global_search_discovery_engine applied successfully.")
+
+        # =========================================================================
+        # MIGRATION 071: M4.26 TQM, Quality Assurance & Continuous Improvement
+        # =========================================================================
+        if "071_m426_tqm_quality_assurance_continuous_improvement" not in applied:
+            logger.info("Applying Migration 071_m426_tqm_quality_assurance_continuous_improvement...")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS tqm_quality_policies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    policy_code TEXT UNIQUE NOT NULL,
+                    title TEXT NOT NULL,
+                    scope TEXT NOT NULL CHECK(scope IN ('Institution_Wide', 'Hostel', 'Department')),
+                    department_id INTEGER,
+                    policy_statement TEXT NOT NULL,
+                    effective_date TEXT NOT NULL,
+                    review_cycle_months INTEGER DEFAULT 12,
+                    next_review_date TEXT,
+                    status TEXT DEFAULT 'Active' CHECK(status IN ('Draft', 'Active', 'Archived', 'Under_Review')),
+                    version TEXT DEFAULT '1.0',
+                    approved_by_user_id INTEGER,
+                    created_by_user_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS tqm_quality_objectives (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    objective_code TEXT UNIQUE NOT NULL,
+                    policy_id INTEGER REFERENCES tqm_quality_policies(id),
+                    title TEXT NOT NULL,
+                    target_metric TEXT NOT NULL,
+                    target_value REAL NOT NULL,
+                    current_value REAL DEFAULT 0.0,
+                    unit_of_measure TEXT NOT NULL,
+                    department_id INTEGER,
+                    process_owner_id INTEGER,
+                    measurement_frequency TEXT DEFAULT 'Monthly' CHECK(measurement_frequency IN ('Daily', 'Weekly', 'Monthly', 'Quarterly')),
+                    status TEXT DEFAULT 'On_Track' CHECK(status IN ('On_Track', 'At_Risk', 'Behind', 'Achieved')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS tqm_quality_audits (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    audit_number TEXT UNIQUE NOT NULL,
+                    audit_title TEXT NOT NULL,
+                    audit_type TEXT NOT NULL CHECK(audit_type IN ('Internal', 'Departmental', 'Hostel_Level', 'Process_Specific', 'Infrastructure', 'Service_Quality')),
+                    scope_description TEXT NOT NULL,
+                    lead_auditor_id INTEGER NOT NULL,
+                    department_id INTEGER,
+                    hostel_id INTEGER,
+                    scheduled_date TEXT NOT NULL,
+                    completed_date TEXT,
+                    status TEXT DEFAULT 'Scheduled' CHECK(status IN ('Scheduled', 'In_Progress', 'Completed', 'Approved', 'Cancelled')),
+                    findings_summary TEXT,
+                    total_findings INTEGER DEFAULT 0,
+                    approved_by_user_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS tqm_audit_checklists (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    audit_id INTEGER NOT NULL REFERENCES tqm_quality_audits(id) ON DELETE CASCADE,
+                    item_number INTEGER NOT NULL,
+                    standard_reference TEXT NOT NULL,
+                    checkpoint_description TEXT NOT NULL,
+                    compliance_status TEXT DEFAULT 'Pending' CHECK(compliance_status IN ('Pending', 'Compliant', 'Non_Compliant', 'Observation', 'Not_Applicable')),
+                    auditor_notes TEXT,
+                    evidence_url TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS tqm_nonconformities (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    nc_number TEXT UNIQUE NOT NULL,
+                    source_type TEXT NOT NULL CHECK(source_type IN ('Audit', 'Inspection', 'Grievance', 'Incident', 'Survey', 'Operational')),
+                    source_id INTEGER,
+                    audit_id INTEGER REFERENCES tqm_quality_audits(id),
+                    department_id INTEGER,
+                    hostel_id INTEGER,
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    severity TEXT NOT NULL CHECK(severity IN ('Critical', 'Major', 'Minor', 'Observation')),
+                    responsible_owner_id INTEGER NOT NULL,
+                    identified_date TEXT NOT NULL,
+                    target_resolution_date TEXT NOT NULL,
+                    resolved_date TEXT,
+                    status TEXT DEFAULT 'Open' CHECK(status IN ('Open', 'Under_RCA', 'CAPA_Plan', 'Implemented', 'Verified', 'Closed')),
+                    supporting_evidence TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS tqm_root_cause_analyses (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    nonconformity_id INTEGER NOT NULL UNIQUE REFERENCES tqm_nonconformities(id) ON DELETE CASCADE,
+                    rca_method TEXT NOT NULL CHECK(rca_method IN ('5_Whys', 'Fishbone_Ishikawa', 'Pareto', 'Contributing_Factor', 'Hybrid')),
+                    five_whys_json TEXT,
+                    fishbone_factors_json TEXT,
+                    contributing_factors TEXT,
+                    root_cause_summary TEXT NOT NULL,
+                    supporting_evidence TEXT,
+                    analyst_user_id INTEGER NOT NULL,
+                    reviewed_by_user_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS tqm_capa_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    capa_number TEXT UNIQUE NOT NULL,
+                    nonconformity_id INTEGER NOT NULL REFERENCES tqm_nonconformities(id) ON DELETE CASCADE,
+                    capa_type TEXT NOT NULL CHECK(capa_type IN ('Corrective', 'Preventive', 'Both')),
+                    action_plan TEXT NOT NULL,
+                    responsible_owner_id INTEGER NOT NULL,
+                    target_completion_date TEXT NOT NULL,
+                    actual_completion_date TEXT,
+                    linked_task_id INTEGER,
+                    linked_workflow_instance_id INTEGER,
+                    implementation_evidence TEXT,
+                    status TEXT DEFAULT 'Draft' CHECK(status IN ('Draft', 'Pending_Approval', 'In_Progress', 'Implemented', 'Effective', 'Ineffective', 'Closed')),
+                    effectiveness_criteria TEXT,
+                    effectiveness_verified_by INTEGER,
+                    effectiveness_verified_at TIMESTAMP,
+                    effectiveness_outcome TEXT CHECK(effectiveness_outcome IN ('Effective', 'Partially_Effective', 'Ineffective', NULL)),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS tqm_continuous_improvements (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    initiative_number TEXT UNIQUE NOT NULL,
+                    title TEXT NOT NULL,
+                    category TEXT NOT NULL CHECK(category IN ('Kaizen', 'Quality_Circle', 'Student_Suggestion', 'Employee_Suggestion', 'Process_Optimization')),
+                    proposer_user_id INTEGER NOT NULL,
+                    department_id INTEGER,
+                    hostel_id INTEGER,
+                    pdca_stage TEXT DEFAULT 'Plan' CHECK(pdca_stage IN ('Plan', 'Do', 'Check', 'Act', 'Standardized', 'Rejected')),
+                    problem_statement TEXT NOT NULL,
+                    proposed_solution TEXT NOT NULL,
+                    implementation_plan TEXT,
+                    responsible_owner_id INTEGER,
+                    baseline_metrics TEXT,
+                    measured_outcome TEXT,
+                    before_after_comparison TEXT,
+                    supporting_evidence TEXT,
+                    status TEXT DEFAULT 'Submitted' CHECK(status IN ('Submitted', 'Approved', 'In_Progress', 'Evaluated', 'Completed', 'Rejected')),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS tqm_satisfaction_surveys (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    survey_code TEXT UNIQUE NOT NULL,
+                    title TEXT NOT NULL,
+                    target_audience TEXT NOT NULL CHECK(target_audience IN ('Student', 'Parent', 'Employee', 'All')),
+                    service_category TEXT NOT NULL CHECK(service_category IN ('Mess_Food', 'Accommodation', 'Maintenance', 'Healthcare', 'Security', 'Administration', 'Overall')),
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL,
+                    is_anonymous INTEGER DEFAULT 1,
+                    status TEXT DEFAULT 'Active' CHECK(status IN ('Draft', 'Active', 'Closed')),
+                    questions_json TEXT NOT NULL,
+                    total_responses INTEGER DEFAULT 0,
+                    average_score REAL DEFAULT 0.0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS tqm_satisfaction_responses (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    survey_id INTEGER NOT NULL REFERENCES tqm_satisfaction_surveys(id) ON DELETE CASCADE,
+                    respondent_hash TEXT NOT NULL,
+                    respondent_user_id INTEGER,
+                    answers_json TEXT NOT NULL,
+                    overall_rating REAL NOT NULL,
+                    feedback_text TEXT,
+                    linked_grievance_id INTEGER,
+                    submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS tqm_q05_response_time_metrics (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    metric_key TEXT UNIQUE NOT NULL,
+                    metric_name TEXT NOT NULL,
+                    measurement_definition TEXT NOT NULL,
+                    measurement_method TEXT NOT NULL,
+                    baseline_value_ms REAL NOT NULL,
+                    target_value_ms REAL NOT NULL,
+                    actual_measured_ms REAL NOT NULL,
+                    variance_pct REAL NOT NULL,
+                    measurement_period TEXT NOT NULL,
+                    responsible_owner TEXT NOT NULL,
+                    supporting_evidence TEXT NOT NULL,
+                    last_measured_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tqm_nc_status ON tqm_nonconformities(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tqm_nc_severity ON tqm_nonconformities(severity);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tqm_audit_status ON tqm_quality_audits(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tqm_capa_status ON tqm_capa_records(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tqm_imp_pdca ON tqm_continuous_improvements(pdca_stage);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tqm_surv_target ON tqm_satisfaction_surveys(target_audience);")
+
+            # Verify foreign keys
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 071 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "071_m426_tqm_quality_assurance_continuous_improvement", "M4.26 TQM, Quality Assurance & Continuous Improvement", commit=False)
+            applied_now.append("071_m426_tqm_quality_assurance_continuous_improvement")
+            logger.info("Migration 071_m426_tqm_quality_assurance_continuous_improvement applied successfully.")
+
+        # =========================================================================
+        # MIGRATION 072: M4.27 Institutional Compliance, Statutory Audit & Regulatory Management
+        # =========================================================================
+        if "072_m427_institutional_compliance_statutory_audit" not in applied:
+            logger.info("Applying Migration 072_m427_institutional_compliance_statutory_audit...")
+
+            # 1. compliance_frameworks
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS compliance_frameworks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    framework_code TEXT UNIQUE NOT NULL,
+                    framework_name TEXT NOT NULL,
+                    issuing_authority TEXT NOT NULL,
+                    jurisdiction TEXT NOT NULL,
+                    scope TEXT NOT NULL CHECK(scope IN ('Institution_Wide', 'Hostel', 'Department', 'Facility')),
+                    institution_id INTEGER DEFAULT 1,
+                    is_mandatory INTEGER DEFAULT 1,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Draft', 'Active', 'Under_Review', 'Superseded', 'Archived')),
+                    description TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. compliance_categories
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS compliance_categories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    category_code TEXT UNIQUE NOT NULL,
+                    category_name TEXT NOT NULL,
+                    description TEXT,
+                    applicable_department TEXT,
+                    display_order INTEGER DEFAULT 0,
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. compliance_requirements
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS compliance_requirements (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    requirement_code TEXT UNIQUE NOT NULL,
+                    framework_id INTEGER NOT NULL REFERENCES compliance_frameworks(id) ON DELETE CASCADE,
+                    category_id INTEGER NOT NULL REFERENCES compliance_categories(id),
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    authority_source_reference TEXT,
+                    responsible_department_id INTEGER REFERENCES departments(id),
+                    compliance_owner_id INTEGER REFERENCES users(id),
+                    institution_id INTEGER DEFAULT 1,
+                    campus_id INTEGER,
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    applicability_status TEXT NOT NULL DEFAULT 'Applicable' CHECK(applicability_status IN ('Applicable', 'Not_Applicable', 'Under_Review', 'Conditional')),
+                    not_applicable_justification TEXT,
+                    current_status TEXT NOT NULL DEFAULT 'Not_Assessed' CHECK(current_status IN ('Not_Assessed', 'Applicable', 'Not_Applicable', 'In_Progress', 'Compliant', 'Partially_Compliant', 'Non_Compliant', 'Under_Review', 'Evidence_Pending')),
+                    risk_level TEXT NOT NULL DEFAULT 'Medium' CHECK(risk_level IN ('Low', 'Medium', 'High', 'Critical')),
+                    effective_date TEXT NOT NULL,
+                    due_date TEXT,
+                    review_frequency_months INTEGER DEFAULT 12,
+                    last_reviewed_date TEXT,
+                    next_review_date TEXT,
+                    evidence_requirements_summary TEXT,
+                    notes_and_history TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. compliance_evidence_records
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS compliance_evidence_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    evidence_code TEXT UNIQUE NOT NULL,
+                    requirement_id INTEGER NOT NULL REFERENCES compliance_requirements(id) ON DELETE CASCADE,
+                    document_id INTEGER REFERENCES documents(id),
+                    evidence_type TEXT NOT NULL CHECK(evidence_type IN ('Policy_Document', 'Certificate', 'Inspection_Report', 'Audit_Report', 'Approval_Record', 'Training_Record', 'Maintenance_Record', 'Financial_Record', 'Safety_Record', 'CAPA_Evidence', 'Photograph_Attachment', 'Other')),
+                    title TEXT NOT NULL,
+                    description TEXT,
+                    file_path TEXT,
+                    uploaded_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    submission_date TEXT NOT NULL,
+                    verification_status TEXT NOT NULL DEFAULT 'Pending' CHECK(verification_status IN ('Pending', 'Verified', 'Rejected', 'Expired')),
+                    verified_by_user_id INTEGER REFERENCES users(id),
+                    verified_at TIMESTAMP,
+                    verification_notes TEXT,
+                    expiry_date TEXT,
+                    version_number TEXT DEFAULT '1.0',
+                    is_confidential INTEGER DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. compliance_audits
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS compliance_audits (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    audit_code TEXT UNIQUE NOT NULL,
+                    tqm_audit_id INTEGER REFERENCES tqm_quality_audits(id),
+                    framework_id INTEGER REFERENCES compliance_frameworks(id),
+                    audit_title TEXT NOT NULL,
+                    audit_scope TEXT NOT NULL,
+                    lead_auditor_id INTEGER NOT NULL REFERENCES users(id),
+                    department_id INTEGER REFERENCES departments(id),
+                    hostel_id INTEGER REFERENCES hostels(id),
+                    scheduled_start_date TEXT NOT NULL,
+                    scheduled_end_date TEXT NOT NULL,
+                    actual_completion_date TEXT,
+                    audit_status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(audit_status IN ('Planned', 'Scheduled', 'In_Progress', 'Under_Review', 'Completed', 'Approved', 'Cancelled')),
+                    overall_compliance_rating TEXT CHECK(overall_compliance_rating IN ('Satisfactory', 'Needs_Improvement', 'Unsatisfactory', 'Critical_Gaps')),
+                    findings_summary TEXT,
+                    total_requirements_assessed INTEGER DEFAULT 0,
+                    compliant_count INTEGER DEFAULT 0,
+                    non_compliant_count INTEGER DEFAULT 0,
+                    approved_by_user_id INTEGER REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. compliance_audit_assessments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS compliance_audit_assessments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    compliance_audit_id INTEGER NOT NULL REFERENCES compliance_audits(id) ON DELETE CASCADE,
+                    requirement_id INTEGER NOT NULL REFERENCES compliance_requirements(id),
+                    assessed_status TEXT NOT NULL CHECK(assessed_status IN ('Compliant', 'Partially_Compliant', 'Non_Compliant', 'Not_Applicable', 'Observation')),
+                    finding_type TEXT NOT NULL DEFAULT 'None' CHECK(finding_type IN ('None', 'Observation', 'Minor_Gap', 'Major_Noncompliance', 'Critical_Breach')),
+                    finding_description TEXT,
+                    evidence_verified_notes TEXT,
+                    linked_tqm_nonconformity_id INTEGER REFERENCES tqm_nonconformities(id),
+                    assessed_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    assessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 7. compliance_risks
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS compliance_risks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    risk_code TEXT UNIQUE NOT NULL,
+                    requirement_id INTEGER REFERENCES compliance_requirements(id),
+                    risk_title TEXT NOT NULL,
+                    risk_description TEXT NOT NULL,
+                    likelihood INTEGER NOT NULL CHECK(likelihood BETWEEN 1 AND 5),
+                    impact INTEGER NOT NULL CHECK(impact BETWEEN 1 AND 5),
+                    inherent_risk_score INTEGER NOT NULL,
+                    inherent_risk_level TEXT NOT NULL CHECK(inherent_risk_level IN ('Low', 'Medium', 'High', 'Critical')),
+                    risk_owner_id INTEGER NOT NULL REFERENCES users(id),
+                    department_id INTEGER REFERENCES departments(id),
+                    existing_controls TEXT,
+                    proposed_mitigation TEXT,
+                    target_mitigation_date TEXT,
+                    residual_likelihood INTEGER CHECK(residual_likelihood BETWEEN 1 AND 5),
+                    residual_impact INTEGER CHECK(residual_impact BETWEEN 1 AND 5),
+                    residual_risk_score INTEGER,
+                    residual_risk_level TEXT CHECK(residual_risk_level IN ('Low', 'Medium', 'High', 'Critical')),
+                    status TEXT NOT NULL DEFAULT 'Open' CHECK(status IN ('Open', 'Mitigating', 'Residual_Accepted', 'Closed')),
+                    review_history TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 8. regulatory_deadlines
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS regulatory_deadlines (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    deadline_code TEXT UNIQUE NOT NULL,
+                    requirement_id INTEGER NOT NULL REFERENCES compliance_requirements(id) ON DELETE CASCADE,
+                    item_type TEXT NOT NULL CHECK(item_type IN ('Certificate_Expiry', 'License_Renewal', 'Safety_Inspection', 'Periodic_Audit', 'Policy_Review', 'Contract_Renewal', 'Training_Renewal', 'Statutory_Submission', 'Other')),
+                    title TEXT NOT NULL,
+                    description TEXT,
+                    due_date TEXT NOT NULL,
+                    reminder_lead_days INTEGER DEFAULT 30,
+                    responsible_owner_id INTEGER NOT NULL REFERENCES users(id),
+                    department_id INTEGER REFERENCES departments(id),
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'In_Progress', 'Renewed', 'Overdue', 'Waived')),
+                    completion_date TEXT,
+                    linked_task_id INTEGER REFERENCES task_records(id),
+                    notification_sent INTEGER DEFAULT 0,
+                    escalated INTEGER DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # Indexes
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_comp_req_cat ON compliance_requirements(category_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_comp_req_status ON compliance_requirements(current_status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_comp_req_dept ON compliance_requirements(responsible_department_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_comp_req_due ON compliance_requirements(due_date);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_comp_evid_req ON compliance_evidence_records(requirement_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_comp_evid_ver ON compliance_evidence_records(verification_status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_comp_audit_status ON compliance_audits(audit_status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_comp_risk_level ON compliance_risks(inherent_risk_level);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_comp_dl_due ON regulatory_deadlines(due_date);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_comp_dl_status ON regulatory_deadlines(status);")
+
+            # Seed RBAC Permissions
+            perms = [
+                ("compliance.admin", "Compliance Management", "Full administrative control over compliance frameworks, registers, and audits"),
+                ("compliance.manage", "Compliance Management", "Manage compliance requirements, update statuses, and submit evidence"),
+                ("compliance.view", "Compliance Management", "Read-only access to compliance register, calendar, and dashboards"),
+                ("compliance.audit", "Compliance Management", "Schedule, conduct, and score statutory compliance audits and assessments"),
+                ("compliance.evidence.verify", "Compliance Management", "Verify, approve, or reject compliance evidence documentation"),
+                ("compliance.risk.manage", "Compliance Management", "Register, evaluate, and mitigate institutional compliance risks")
+            ]
+            for p_name, p_mod, p_desc in perms:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, module, description)
+                    VALUES (?, ?, ?)
+                """, (p_name, p_mod, p_desc))
+
+            # Verify foreign keys
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 072 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "072_m427_institutional_compliance_statutory_audit", "M4.27 Institutional Compliance, Statutory Audit & Regulatory Management", commit=False)
+            applied_now.append("072_m427_institutional_compliance_statutory_audit")
+            logger.info("Migration 072_m427_institutional_compliance_statutory_audit applied successfully.")
+
+        # =========================================================================
+        # MIGRATION 073: M4.28 Analytics, KPI & Executive Intelligence Platform
+        # =========================================================================
+        if "073_m428_analytics_kpi_executive_intelligence" not in applied:
+            logger.info("Applying Migration 073_m428_analytics_kpi_executive_intelligence...")
+
+            # 1. analytics_kpis
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS analytics_kpis (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    kpi_code TEXT UNIQUE NOT NULL,
+                    kpi_name TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    category TEXT NOT NULL CHECK(category IN ('Student_Admissions', 'Accommodation_Infrastructure', 'Financial_Management', 'Workforce_HR', 'Operations_Maintenance', 'Student_Welfare_Security', 'TQM_Quality', 'Institutional_Compliance', 'Executive_Governance')),
+                    formula_definition TEXT NOT NULL,
+                    data_source TEXT NOT NULL,
+                    measurement_unit TEXT NOT NULL CHECK(measurement_unit IN ('Percentage', 'Count', 'Currency_INR', 'Duration_Hours', 'Duration_Days', 'Score_1_to_5', 'Rate_Per_100')),
+                    target_value REAL NOT NULL,
+                    actual_value REAL DEFAULT 0.0,
+                    warning_threshold REAL,
+                    critical_threshold REAL,
+                    reporting_frequency TEXT NOT NULL DEFAULT 'Daily' CHECK(reporting_frequency IN ('Real_Time', 'Hourly', 'Daily', 'Weekly', 'Monthly', 'Quarterly', 'Annual')),
+                    responsible_department_id INTEGER REFERENCES departments(id),
+                    kpi_owner_id INTEGER REFERENCES users(id),
+                    calculation_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    data_freshness_seconds INTEGER DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'On_Track' CHECK(status IN ('On_Track', 'Needs_Attention', 'Critical_Breach', 'Data_Unavailable')),
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. analytics_kpi_snapshots
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS analytics_kpi_snapshots (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    kpi_id INTEGER NOT NULL REFERENCES analytics_kpis(id) ON DELETE CASCADE,
+                    period_start TEXT NOT NULL,
+                    period_end TEXT NOT NULL,
+                    period_type TEXT NOT NULL CHECK(period_type IN ('Daily', 'Weekly', 'Monthly', 'Quarterly', 'Annual')),
+                    target_value REAL NOT NULL,
+                    actual_value REAL NOT NULL,
+                    variance_value REAL NOT NULL,
+                    variance_percentage REAL NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('On_Track', 'Needs_Attention', 'Critical_Breach')),
+                    snapshot_notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. analytics_dashboard_widgets
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS analytics_dashboard_widgets (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    widget_code TEXT UNIQUE NOT NULL,
+                    widget_title TEXT NOT NULL,
+                    widget_type TEXT NOT NULL CHECK(widget_type IN ('KPI_Card', 'Line_Chart', 'Bar_Chart', 'Stacked_Bar', 'Donut_Chart', 'Data_Table', 'Gauge_Metric')),
+                    kpi_code TEXT REFERENCES analytics_kpis(kpi_code),
+                    target_role TEXT NOT NULL,
+                    display_order INTEGER DEFAULT 0,
+                    refresh_interval_seconds INTEGER DEFAULT 300,
+                    config_json TEXT,
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. analytics_saved_views
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS analytics_saved_views (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    view_name TEXT NOT NULL,
+                    dashboard_type TEXT NOT NULL,
+                    filters_json TEXT,
+                    date_range TEXT,
+                    is_default INTEGER DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # Indexes
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_akpi_code ON analytics_kpis(kpi_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_akpi_cat ON analytics_kpis(category);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_akpi_status ON analytics_kpis(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_akpi_dept ON analytics_kpis(responsible_department_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_akpi_snap_kpi ON analytics_kpi_snapshots(kpi_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_akpi_snap_period ON analytics_kpi_snapshots(period_start, period_end);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_akpi_widg_role ON analytics_dashboard_widgets(target_role);")
+
+            # Seed RBAC Permissions
+            perms = [
+                ("analytics.view", "Analytics Platform", "View operational analytics dashboards and general KPI metrics"),
+                ("analytics.executive", "Analytics Platform", "View executive intelligence dashboard and institutional pulse"),
+                ("analytics.financial", "Analytics Platform", "View financial KPIs, cashflow, and collection metrics"),
+                ("analytics.kpi.manage", "Analytics Platform", "Configure KPI targets, thresholds, and reporting frequencies"),
+                ("analytics.export", "Analytics Platform", "Export analytics datasets and KPI summary reports")
+            ]
+            for p_name, p_mod, p_desc in perms:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, module, description)
+                    VALUES (?, ?, ?)
+                """, (p_name, p_mod, p_desc))
+
+            # Verify foreign keys
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 073 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "073_m428_analytics_kpi_executive_intelligence", "M4.28 Analytics, KPI & Executive Intelligence Platform", commit=False)
+            applied_now.append("073_m428_analytics_kpi_executive_intelligence")
+            logger.info("Migration 073_m428_analytics_kpi_executive_intelligence applied successfully.")
+
+        # =========================================================================
+        # MIGRATION 074: M4.29 Reporting, Report Builder & Scheduled Export Engine
+        # =========================================================================
+        if "074_m429_reporting_report_builder_scheduled_export" not in applied:
+            logger.info("Applying Migration 074_m429_reporting_report_builder_scheduled_export...")
+
+            # 1. report_templates
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS report_templates (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    template_code TEXT UNIQUE NOT NULL,
+                    template_name TEXT NOT NULL,
+                    category TEXT NOT NULL CHECK(category IN (
+                        'Student_Admission', 'Accommodation', 'Financial', 'HR_Workforce',
+                        'Operational', 'Student_Welfare_Security', 'TQM_Compliance', 'Executive'
+                    )),
+                    data_source TEXT NOT NULL,
+                    description TEXT,
+                    columns_json TEXT NOT NULL,
+                    default_filters_json TEXT,
+                    default_sort_column TEXT,
+                    default_sort_direction TEXT DEFAULT 'ASC' CHECK(default_sort_direction IN ('ASC', 'DESC')),
+                    group_by_column TEXT,
+                    aggregations_json TEXT,
+                    is_system_template INTEGER DEFAULT 1,
+                    is_active INTEGER DEFAULT 1,
+                    created_by_user_id INTEGER REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. report_saved_configurations
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS report_saved_configurations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    config_code TEXT UNIQUE NOT NULL,
+                    config_name TEXT NOT NULL,
+                    template_id INTEGER REFERENCES report_templates(id),
+                    category TEXT NOT NULL,
+                    data_source TEXT NOT NULL,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    columns_json TEXT NOT NULL,
+                    filters_json TEXT,
+                    sort_column TEXT,
+                    sort_direction TEXT DEFAULT 'ASC',
+                    group_by_column TEXT,
+                    aggregations_json TEXT,
+                    export_format TEXT DEFAULT 'CSV' CHECK(export_format IN ('CSV', 'PDF', 'XLSX', 'HTML', 'JSON')),
+                    page_size INTEGER DEFAULT 50,
+                    is_public INTEGER DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. report_execution_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS report_execution_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    execution_reference TEXT UNIQUE NOT NULL,
+                    report_name TEXT NOT NULL,
+                    template_code TEXT,
+                    category TEXT NOT NULL,
+                    data_source TEXT NOT NULL,
+                    generated_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    filters_applied_json TEXT,
+                    output_format TEXT NOT NULL CHECK(output_format IN ('CSV', 'PDF', 'XLSX', 'HTML', 'JSON')),
+                    record_count INTEGER DEFAULT 0,
+                    execution_duration_ms REAL DEFAULT 0.0,
+                    execution_status TEXT NOT NULL DEFAULT 'Success' CHECK(execution_status IN ('Pending', 'Processing', 'Success', 'Failed')),
+                    file_path TEXT,
+                    file_size_bytes INTEGER DEFAULT 0,
+                    error_message TEXT,
+                    generated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. report_schedules
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS report_schedules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    schedule_code TEXT UNIQUE NOT NULL,
+                    schedule_name TEXT NOT NULL,
+                    template_id INTEGER REFERENCES report_templates(id),
+                    saved_config_id INTEGER REFERENCES report_saved_configurations(id),
+                    frequency TEXT NOT NULL CHECK(frequency IN ('Daily', 'Weekly', 'Monthly', 'Quarterly', 'Annual')),
+                    execution_time TEXT DEFAULT '06:00',
+                    day_of_week INTEGER,
+                    day_of_month INTEGER,
+                    recipient_user_ids_json TEXT NOT NULL,
+                    output_format TEXT NOT NULL DEFAULT 'PDF' CHECK(output_format IN ('CSV', 'PDF', 'XLSX', 'HTML')),
+                    delivery_channel TEXT NOT NULL DEFAULT 'email' CHECK(delivery_channel IN ('email', 'in_app', 'both')),
+                    last_run_at TIMESTAMP,
+                    next_run_at TIMESTAMP,
+                    last_run_status TEXT,
+                    is_active INTEGER DEFAULT 1,
+                    created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. scheduled_report_runs
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS scheduled_report_runs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    schedule_id INTEGER NOT NULL REFERENCES report_schedules(id) ON DELETE CASCADE,
+                    execution_reference TEXT NOT NULL,
+                    executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    status TEXT NOT NULL CHECK(status IN ('Success', 'Partial', 'Failed')),
+                    recipient_count INTEGER DEFAULT 0,
+                    delivery_details_json TEXT,
+                    file_path TEXT,
+                    error_message TEXT
+                );
+            """)
+
+            # Indexes
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_rpt_tpl_cat ON report_templates(category);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_rpt_tpl_src ON report_templates(data_source);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_rpt_cfg_usr ON report_saved_configurations(user_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_rpt_hist_usr ON report_execution_history(generated_by_user_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_rpt_hist_date ON report_execution_history(generated_at);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_rpt_sched_act ON report_schedules(is_active);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_rpt_sched_runs ON scheduled_report_runs(schedule_id);")
+
+            # Seed RBAC Permissions
+            perms = [
+                ("reports.view", "Reporting Engine", "View registered report templates and execution history"),
+                ("reports.generate", "Reporting Engine", "Generate on-demand operational and institutional reports"),
+                ("reports.builder", "Reporting Engine", "Use custom report builder to create saved report configurations"),
+                ("reports.export", "Reporting Engine", "Export report datasets to CSV, Excel XLSX, HTML, and PDF formats"),
+                ("reports.schedule", "Reporting Engine", "Configure and manage recurring report execution schedules"),
+                ("reports.admin", "Reporting Engine", "System administration of report templates and global reporting catalog")
+            ]
+            for p_name, p_mod, p_desc in perms:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, module, description)
+                    VALUES (?, ?, ?)
+                """, (p_name, p_mod, p_desc))
+
+            # Verify foreign keys
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 074 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "074_m429_reporting_report_builder_scheduled_export", "M4.29 Reporting, Report Builder & Scheduled Export Engine", commit=False)
+            applied_now.append("074_m429_reporting_report_builder_scheduled_export")
+            logger.info("Migration 074_m429_reporting_report_builder_scheduled_export applied successfully.")
+
+        # ---------------------------------------------------------
+        # Migration 075: M4.30 Centralized Audit Trail, Activity History & Data Governance
+        # ---------------------------------------------------------
+        if "075_m430_centralized_audit_governance" not in applied:
+            logger.info("Applying Migration 075_m430_centralized_audit_governance...")
+
+            # 1. enterprise_audit_events
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS enterprise_audit_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_reference TEXT UNIQUE NOT NULL,
+                    event_category TEXT NOT NULL CHECK(event_category IN (
+                        'AUTHENTICATION', 'STUDENT_ADMISSION', 'FINANCE', 'HR',
+                        'OPERATIONS', 'SECURITY_WELFARE', 'ADMINISTRATION', 'DATA_GOVERNANCE', 'SYSTEM'
+                    )),
+                    event_type TEXT NOT NULL,
+                    actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    actor_username TEXT,
+                    actor_role TEXT,
+                    institution_id INTEGER DEFAULT 1,
+                    campus_id INTEGER DEFAULT 1,
+                    module TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    affected_entity_type TEXT,
+                    affected_entity_id TEXT,
+                    record_reference TEXT,
+                    outcome TEXT NOT NULL DEFAULT 'SUCCESS' CHECK(outcome IN ('SUCCESS', 'FAILURE', 'WARNING', 'DENIED')),
+                    reason TEXT,
+                    ip_address TEXT,
+                    user_agent TEXT,
+                    source_interface TEXT DEFAULT 'API',
+                    correlation_id TEXT,
+                    workflow_id TEXT,
+                    transaction_reference TEXT,
+                    before_state_json TEXT,
+                    after_state_json TEXT,
+                    metadata_json TEXT,
+                    previous_event_hash TEXT,
+                    event_hash TEXT NOT NULL,
+                    is_tamper_flagged INTEGER DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. audit_change_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS audit_change_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    audit_event_id INTEGER REFERENCES enterprise_audit_events(id) ON DELETE CASCADE,
+                    entity_type TEXT NOT NULL,
+                    entity_id TEXT NOT NULL,
+                    field_name TEXT NOT NULL,
+                    old_value TEXT,
+                    new_value TEXT,
+                    is_sensitive INTEGER DEFAULT 0,
+                    is_masked INTEGER DEFAULT 0,
+                    changed_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    change_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. data_classification_catalog
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS data_classification_catalog (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    entity_type TEXT NOT NULL,
+                    field_name TEXT NOT NULL,
+                    classification_tier TEXT NOT NULL CHECK(classification_tier IN ('Public', 'Internal', 'Confidential', 'Highly Restricted')),
+                    data_category TEXT NOT NULL,
+                    masking_rule TEXT DEFAULT 'NONE' CHECK(masking_rule IN ('NONE', 'PARTIAL_PHONE', 'PARTIAL_EMAIL', 'REDACT_FULL', 'HASH')),
+                    is_encrypted_at_rest INTEGER DEFAULT 0,
+                    owner_department TEXT DEFAULT 'EXEC_ADMIN',
+                    description TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(entity_type, field_name)
+                );
+            """)
+
+            # 4. data_quality_rules
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS data_quality_rules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    rule_code TEXT UNIQUE NOT NULL,
+                    rule_name TEXT NOT NULL,
+                    target_module TEXT NOT NULL,
+                    target_entity TEXT NOT NULL,
+                    issue_type TEXT NOT NULL CHECK(issue_type IN ('MISSING_REQUIRED', 'INVALID_FORMAT', 'DUPLICATE_RECORD', 'ORPHANED_REFERENCE', 'INVALID_TRANSITION', 'OUTDATED_MASTER')),
+                    severity TEXT NOT NULL CHECK(severity IN ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL')),
+                    rule_logic_json TEXT NOT NULL,
+                    is_active INTEGER DEFAULT 1,
+                    responsible_role TEXT DEFAULT 'Data Steward',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. data_quality_issues
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS data_quality_issues (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    issue_reference TEXT UNIQUE NOT NULL,
+                    rule_id INTEGER REFERENCES data_quality_rules(id) ON DELETE SET NULL,
+                    target_module TEXT NOT NULL,
+                    target_entity TEXT NOT NULL,
+                    record_id TEXT NOT NULL,
+                    record_reference TEXT,
+                    issue_type TEXT NOT NULL,
+                    severity TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    detected_value TEXT,
+                    resolution_status TEXT NOT NULL DEFAULT 'OPEN' CHECK(resolution_status IN ('OPEN', 'INVESTIGATING', 'CORRECTED', 'FALSE_POSITIVE', 'WAIVED')),
+                    resolution_notes TEXT,
+                    resolved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    detected_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    resolved_at TIMESTAMP
+                );
+            """)
+
+            # 6. data_retention_policies
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS data_retention_policies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    policy_code TEXT UNIQUE NOT NULL,
+                    category_name TEXT NOT NULL,
+                    target_module TEXT NOT NULL,
+                    target_entity TEXT NOT NULL,
+                    retention_period_months INTEGER NOT NULL DEFAULT 36,
+                    policy_effective_date DATE NOT NULL,
+                    archival_action TEXT NOT NULL DEFAULT 'ARCHIVE_COLD' CHECK(archival_action IN ('ARCHIVE_COLD', 'PURGE', 'ANONYMIZE', 'FLAG_REVIEW')),
+                    legal_hold_active INTEGER DEFAULT 0,
+                    legal_hold_reason TEXT,
+                    review_frequency_months INTEGER DEFAULT 12,
+                    last_reviewed_at TIMESTAMP,
+                    approved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 7. data_retention_action_logs
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS data_retention_action_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    policy_id INTEGER REFERENCES data_retention_policies(id) ON DELETE CASCADE,
+                    action_type TEXT NOT NULL CHECK(action_type IN ('LEGAL_HOLD_APPLIED', 'LEGAL_HOLD_RELEASED', 'RETENTION_EVALUATED', 'ARCHIVE_EXECUTED', 'PURGE_EXECUTED', 'POLICY_REVIEWED')),
+                    affected_records_count INTEGER DEFAULT 0,
+                    performed_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    details TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # Indexes
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_event_ref ON enterprise_audit_events(event_reference);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_event_cat ON enterprise_audit_events(event_category);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_event_actor ON enterprise_audit_events(actor_user_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_event_created ON enterprise_audit_events(created_at);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_event_entity ON enterprise_audit_events(affected_entity_type, affected_entity_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_change_evt ON audit_change_history(audit_event_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dq_issues_status ON data_quality_issues(resolution_status);")
+
+            # Seed RBAC Permissions
+            perms = [
+                ("audit.view", "audit", "View centralized enterprise audit events and activity history"),
+                ("audit.export", "audit", "Export audit trail logs in CSV/JSON/PDF formats"),
+                ("audit.verify", "audit", "Execute cryptographic hash chain integrity audits"),
+                ("governance.view", "governance", "View data governance classifications, quality scores, and retention policies"),
+                ("governance.manage", "governance", "Create and modify data classification rules and retention policies"),
+                ("governance.legal_hold", "governance", "Place and release legal/investigation holds on data"),
+                ("governance.quality_resolve", "governance", "Investigate and resolve data quality anomalies and discrepancies")
+            ]
+            for p_name, p_mod, p_desc in perms:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, module, description)
+                    VALUES (?, ?, ?);
+                """, (p_name, p_mod, p_desc))
+
+            # Foreign key validation
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 075 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "075_m430_centralized_audit_governance", "M4.30 Centralized Audit Trail, Activity History & Data Governance", commit=False)
+            applied_now.append("075_m430_centralized_audit_governance")
+            logger.info("Migration 075_m430_centralized_audit_governance applied successfully.")
+
+        # ---------------------------------------------------------
+        # Migration 076: M4.31 Authentication, MFA, Session & Identity Security
+        # ---------------------------------------------------------
+        if "076_m431_auth_mfa_session_identity_security" not in applied:
+            logger.info("Applying Migration 076_m431_auth_mfa_session_identity_security...")
+
+            # 1. user_mfa_settings
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS user_mfa_settings (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    mfa_enabled INTEGER DEFAULT 0,
+                    mfa_method TEXT DEFAULT 'TOTP' CHECK(mfa_method IN ('TOTP', 'EMAIL', 'RECOVERY_CODE')),
+                    totp_secret TEXT,
+                    enrolled_at TIMESTAMP,
+                    last_verified_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 2. user_mfa_recovery_codes
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS user_mfa_recovery_codes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    code_hash TEXT NOT NULL,
+                    is_used INTEGER DEFAULT 0,
+                    used_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. active_user_sessions
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS active_user_sessions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    session_id TEXT UNIQUE NOT NULL,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    device_info TEXT,
+                    browser TEXT,
+                    operating_system TEXT,
+                    ip_address TEXT,
+                    last_activity_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    expires_at TIMESTAMP NOT NULL,
+                    is_revoked INTEGER DEFAULT 0,
+                    revoked_at TIMESTAMP,
+                    revocation_reason TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 4. user_password_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS user_password_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    password_hash TEXT NOT NULL,
+                    changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. auth_security_policies
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS auth_security_policies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    policy_name TEXT UNIQUE NOT NULL,
+                    min_password_length INTEGER DEFAULT 8,
+                    require_uppercase INTEGER DEFAULT 1,
+                    require_lowercase INTEGER DEFAULT 1,
+                    require_digits INTEGER DEFAULT 1,
+                    require_special_chars INTEGER DEFAULT 1,
+                    password_history_limit INTEGER DEFAULT 3,
+                    max_failed_attempts INTEGER DEFAULT 5,
+                    lockout_duration_minutes INTEGER DEFAULT 15,
+                    session_idle_timeout_minutes INTEGER DEFAULT 30,
+                    session_max_lifetime_hours INTEGER DEFAULT 24,
+                    mfa_enforced_roles_json TEXT DEFAULT '["super_admin","hostel_admin","finance_officer","warden"]',
+                    is_active INTEGER DEFAULT 1,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_active_sessions_uid ON active_user_sessions(user_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_active_sessions_sid ON active_user_sessions(session_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_active_sessions_exp ON active_user_sessions(expires_at, is_revoked);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_mfa_rec_uid ON user_mfa_recovery_codes(user_id, is_used);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_pwd_hist_uid ON user_password_history(user_id);")
+
+            cursor.execute("""
+                INSERT OR IGNORE INTO auth_security_policies (
+                    policy_name, min_password_length, require_uppercase, require_lowercase,
+                    require_digits, require_special_chars, password_history_limit,
+                    max_failed_attempts, lockout_duration_minutes, session_idle_timeout_minutes,
+                    session_max_lifetime_hours, mfa_enforced_roles_json, is_active
+                ) VALUES (
+                    'DEFAULT_INSTITUTIONAL_POLICY', 8, 1, 1, 1, 1, 3, 5, 15, 30, 24,
+                    '["super_admin", "hostel_admin", "finance_officer", "warden", "compliance_officer"]', 1
+                );
+            """)
+
+            perms = [
+                ("auth.sessions.view", "auth", "View active user sessions and connected devices"),
+                ("auth.sessions.revoke", "auth", "Terminate or revoke user sessions"),
+                ("auth.mfa.manage", "auth", "Configure multi-factor authentication and recovery codes"),
+                ("auth.security.dashboard", "auth", "View identity and authentication security dashboard"),
+                ("auth.policy.manage", "auth", "Configure institutional password and session security policies")
+            ]
+            for p_name, p_mod, p_desc in perms:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, module, description)
+                    VALUES (?, ?, ?);
+                """, (p_name, p_mod, p_desc))
+
+            fk_violations = cursor.execute("PRAGMA foreign_key_check;").fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"{table}(rowid={rowid}) -> {parent}" for table, rowid, parent, _ in fk_violations[:5]])
+                err_msg = f"Migration 076 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "076_m431_auth_mfa_session_identity_security", "M4.31 Authentication, MFA, Session & Identity Security", commit=False)
+            applied_now.append("076_m431_auth_mfa_session_identity_security")
+            logger.info("Migration 076_m431_auth_mfa_session_identity_security applied successfully.")
+
+        # Migration 077: M4.32 Application Security & Vulnerability Protection
+        # --------------------------------------------------------------------
+        if "077_m432_application_security_protection" not in applied:
+            logger.info("Applying Migration 077_m432_application_security_protection...")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS app_security_scans (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    scan_type TEXT NOT NULL,
+                    target_entity TEXT,
+                    findings_count INTEGER NOT NULL DEFAULT 0,
+                    scan_details TEXT,
+                    scanned_by_user_id INTEGER,
+                    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    FOREIGN KEY (scanned_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_sec_scans_type ON app_security_scans(scan_type, created_at);")
+
+            # Seed permissions
+            new_perms = [
+                ("security.posture.view", "security", "View institutional application security posture and vulnerability indicators"),
+                ("security.scan.manage", "security", "Execute dynamic security scans and manage vulnerability remediations")
+            ]
+            for p_name, p_mod, p_desc in new_perms:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, module, description)
+                    VALUES (?, ?, ?);
+                """, (p_name, p_mod, p_desc))
+
+            # Bind to Super Admin (1), Hostel Admin (2), Compliance Officer (44)
+            for role_id in (1, 2, 44):
+                for p_name, _, _ in new_perms:
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("""
+                            INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
+                            VALUES (?, ?);
+                        """, (role_id, p_row[0]))
+
+            # Foreign key check
+            cursor.execute("PRAGMA foreign_key_check;")
+            fk_violations = cursor.fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"Table {v[0]}, RowId {v[1]}, Parent {v[2]}, FKIndex {v[3]}" for v in fk_violations[:5]])
+                err_msg = f"Migration 077 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "077_m432_application_security_protection", "M4.32 Application Security & Vulnerability Protection", commit=False)
+            applied_now.append("077_m432_application_security_protection")
+            logger.info("Migration 077_m432_application_security_protection applied successfully.")
+
+        # Migration 078: M4.33 Data Privacy, Consent, Retention & Personal Data Management
+        if "078_m433_data_privacy_consent_retention" not in applied:
+            logger.info("Applying Migration 078_m433_data_privacy_consent_retention...")
+
+            # 1. privacy_data_inventory
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS privacy_data_inventory (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    category_code TEXT UNIQUE NOT NULL,
+                    category_name TEXT NOT NULL,
+                    data_owner TEXT NOT NULL,
+                    responsible_department TEXT NOT NULL,
+                    purpose_of_collection TEXT NOT NULL,
+                    data_source TEXT NOT NULL,
+                    authorized_roles_json TEXT NOT NULL,
+                    classification_tier TEXT NOT NULL CHECK(classification_tier IN ('Public', 'Internal', 'Confidential', 'Highly Restricted')),
+                    retention_policy_code TEXT NOT NULL,
+                    sharing_restrictions TEXT NOT NULL,
+                    processing_basis TEXT NOT NULL CHECK(processing_basis IN ('LEGITIMATE_INTEREST', 'CONTRACTUAL_NECESSITY', 'LEGAL_OBLIGATION', 'CONSENT', 'VITAL_INTEREST')),
+                    is_sensitive INTEGER DEFAULT 0,
+                    minimization_guideline TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_priv_inv_code ON privacy_data_inventory(category_code);")
+
+            # 2. privacy_processing_purposes
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS privacy_processing_purposes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    purpose_code TEXT UNIQUE NOT NULL,
+                    purpose_name TEXT NOT NULL,
+                    target_category TEXT NOT NULL,
+                    responsible_module TEXT NOT NULL,
+                    is_required INTEGER DEFAULT 1,
+                    data_source TEXT NOT NULL,
+                    applicable_policy_ref TEXT,
+                    authorized_roles_json TEXT NOT NULL,
+                    is_active INTEGER DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 3. privacy_consents
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS privacy_consents (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    consent_code TEXT UNIQUE NOT NULL,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    subject_name TEXT NOT NULL,
+                    subject_type TEXT NOT NULL CHECK(subject_type IN ('STUDENT', 'PARENT', 'EMPLOYEE', 'VISITOR', 'OTHER')),
+                    consent_category TEXT NOT NULL CHECK(consent_category IN ('OPTIONAL_COMMUNICATION', 'BIOMETRIC_ACCESS', 'EMERGENCY_MEDICAL_SHARING', 'PARENT_NOTIFICATIONS', 'CAREER_PLACEMENT_SHARING', 'MEDIA_ALBUM', 'THIRD_PARTY_SERVICE')),
+                    purpose_code TEXT NOT NULL,
+                    notice_version TEXT NOT NULL DEFAULT 'v1.0',
+                    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE', 'WITHDRAWN', 'EXPIRED', 'PENDING')),
+                    granted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    withdrawn_at TIMESTAMP,
+                    withdrawal_reason TEXT,
+                    consent_source TEXT NOT NULL DEFAULT 'PORTAL' CHECK(consent_source IN ('PORTAL', 'ADMISSION_FORM', 'PHYSICAL_FORM_VERIFIED', 'API')),
+                    evidence_text TEXT,
+                    guardian_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_priv_consent_user ON privacy_consents(user_id, status);")
+
+            # 4. privacy_consent_history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS privacy_consent_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    consent_id INTEGER NOT NULL REFERENCES privacy_consents(id) ON DELETE CASCADE,
+                    action_type TEXT NOT NULL CHECK(action_type IN ('GRANTED', 'WITHDRAWN', 'RENEWED', 'EXPIRED', 'STATUS_CHANGE')),
+                    performed_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    previous_status TEXT,
+                    new_status TEXT NOT NULL,
+                    notes TEXT,
+                    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 5. privacy_notices
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS privacy_notices (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    notice_code TEXT UNIQUE NOT NULL,
+                    title TEXT NOT NULL,
+                    version TEXT NOT NULL,
+                    effective_date DATE NOT NULL,
+                    publication_date DATE NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('DRAFT', 'ACTIVE', 'ARCHIVED', 'SUPERSEDED')),
+                    content_markdown TEXT NOT NULL,
+                    summary_of_changes TEXT,
+                    requires_acknowledgment INTEGER DEFAULT 1,
+                    created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 6. privacy_notice_acknowledgments
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS privacy_notice_acknowledgments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    notice_id INTEGER NOT NULL REFERENCES privacy_notices(id) ON DELETE CASCADE,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    acknowledged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    ip_address TEXT,
+                    user_agent TEXT,
+                    UNIQUE(notice_id, user_id)
+                );
+            """)
+
+            # 7. privacy_requests
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS privacy_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    request_code TEXT UNIQUE NOT NULL,
+                    requester_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    requester_role TEXT NOT NULL,
+                    requester_email TEXT,
+                    request_type TEXT NOT NULL CHECK(request_type IN ('ACCESS', 'RECTIFICATION', 'EXPORT', 'WITHDRAW_CONSENT', 'RESTRICTION', 'ERASURE')),
+                    data_category TEXT NOT NULL DEFAULT 'ALL',
+                    target_record_ref TEXT,
+                    submission_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    verification_status TEXT NOT NULL DEFAULT 'VERIFIED' CHECK(verification_status IN ('UNVERIFIED', 'VERIFIED', 'FAILED')),
+                    assigned_officer_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    status TEXT NOT NULL DEFAULT 'SUBMITTED' CHECK(status IN ('SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'FULFILLED', 'CANCELLED')),
+                    decision TEXT CHECK(decision IN ('APPROVED_FULL', 'APPROVED_PARTIAL', 'REJECTED_LEGAL_HOLD', 'REJECTED_STATUTORY_OBLIGATION', 'REJECTED_UNVERIFIED', 'REJECTED_DISPROPORTIONATE')),
+                    decision_reason TEXT,
+                    completion_evidence TEXT,
+                    response_notes TEXT,
+                    due_date DATE,
+                    fulfilled_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_priv_req_user ON privacy_requests(requester_user_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_priv_req_status ON privacy_requests(status, due_date);")
+
+            # 8. privacy_data_corrections
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS privacy_data_corrections (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    correction_code TEXT UNIQUE NOT NULL,
+                    request_id INTEGER REFERENCES privacy_requests(id) ON DELETE CASCADE,
+                    entity_type TEXT NOT NULL,
+                    entity_id TEXT NOT NULL,
+                    field_name TEXT NOT NULL,
+                    current_value TEXT,
+                    proposed_value TEXT NOT NULL,
+                    evidence_document_ref TEXT,
+                    review_status TEXT NOT NULL DEFAULT 'PENDING' CHECK(review_status IN ('PENDING', 'APPROVED', 'REJECTED', 'APPLIED')),
+                    reviewed_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    review_notes TEXT,
+                    applied_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # 9. privacy_incidents
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS privacy_incidents (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    incident_code TEXT UNIQUE NOT NULL,
+                    title TEXT NOT NULL,
+                    discovery_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    affected_data_categories_json TEXT NOT NULL,
+                    affected_records_count INTEGER NOT NULL DEFAULT 1,
+                    scope_assessment TEXT NOT NULL DEFAULT 'LOW' CHECK(scope_assessment IN ('LOW', 'MODERATE', 'HIGH', 'SEVERE')),
+                    incident_type TEXT NOT NULL CHECK(incident_type IN ('UNAUTHORIZED_ACCESS', 'ACCIDENTAL_DISCLOSURE', 'INCORRECT_SHARING', 'UNAUTHORIZED_EXPORT', 'LOST_DEVICE', 'IMPROPER_MODIFICATION')),
+                    responsible_officer_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    containment_actions TEXT,
+                    investigation_notes TEXT,
+                    remediation_plan TEXT,
+                    status TEXT NOT NULL DEFAULT 'REPORTED' CHECK(status IN ('REPORTED', 'INVESTIGATING', 'CONTAINED', 'RESOLVED', 'CLOSED')),
+                    closure_review_notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_priv_inc_status ON privacy_incidents(status, scope_assessment);")
+
+            # 10. privacy_export_authorizations
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS privacy_export_authorizations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    export_code TEXT UNIQUE NOT NULL,
+                    request_id INTEGER REFERENCES privacy_requests(id) ON DELETE SET NULL,
+                    requested_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    target_entity TEXT NOT NULL,
+                    export_purpose TEXT NOT NULL,
+                    field_masking_applied TEXT NOT NULL DEFAULT 'STANDARD_MASK' CHECK(field_masking_applied IN ('NONE', 'STANDARD_MASK', 'ANONYMIZED')),
+                    recipient_identity TEXT NOT NULL,
+                    approval_status TEXT NOT NULL DEFAULT 'PENDING' CHECK(approval_status IN ('PENDING', 'APPROVED', 'REJECTED', 'EXPIRED')),
+                    approved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    file_checksum TEXT,
+                    expires_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            # Seed permissions
+            new_perms = [
+                ("privacy.inventory.view", "privacy", "View institutional personal data inventory and processing categories"),
+                ("privacy.consent.manage", "privacy", "Manage personal processing consents and withdrawal requests"),
+                ("privacy.request.manage", "privacy", "Review, assign, and fulfill data subject privacy requests"),
+                ("privacy.request.submit", "privacy", "Submit personal data access, correction, and privacy requests"),
+                ("privacy.correction.manage", "privacy", "Review and execute audited personal data correction workflows"),
+                ("privacy.incident.manage", "privacy", "Report, investigate, and remediate personal data privacy incidents"),
+                ("privacy.export.authorize", "privacy", "Authorize and audit controlled personal data exports"),
+                ("privacy.dashboard.view", "privacy", "Access the executive privacy governance dashboard and metrics")
+            ]
+            for p_name, p_mod, p_desc in new_perms:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO permissions (name, module, description)
+                    VALUES (?, ?, ?);
+                """, (p_name, p_mod, p_desc))
+
+            # Bind permissions to roles
+            for role_id in (1, 2, 44):
+                for p_name, _, _ in new_perms:
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, p_row[0]))
+
+            for role_id in (3, 12, 22):
+                for p_name in ("privacy.inventory.view", "privacy.dashboard.view", "privacy.request.manage"):
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, p_row[0]))
+
+            for role_id in (5, 11):
+                for p_name in ("privacy.consent.manage", "privacy.request.submit"):
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, p_row[0]))
+
+            # Foreign key check
+            cursor.execute("PRAGMA foreign_key_check;")
+            fk_violations = cursor.fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"Table {v[0]}, RowId {v[1]}, Parent {v[2]}, FKIndex {v[3]}" for v in fk_violations[:5]])
+                err_msg = f"Migration 078 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "078_m433_data_privacy_consent_retention", "M4.33 Data Privacy, Consent, Retention & Personal Data Management", commit=False)
+            applied_now.append("078_m433_data_privacy_consent_retention")
+            logger.info("Migration 078_m433_data_privacy_consent_retention applied successfully.")
+
+        # --- MIGRATION 079: Automated Backup, Database Recovery & Disaster Recovery ---
+        if "079_m434_automated_backup_disaster_recovery" not in applied:
+            logger.info("Applying migration 079_m434_automated_backup_disaster_recovery...")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS backup_destinations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    destination_code TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    destination_type TEXT NOT NULL,
+                    target_path TEXT NOT NULL,
+                    s3_endpoint_url TEXT,
+                    s3_bucket_name TEXT,
+                    s3_region TEXT,
+                    storage_capacity_bytes INTEGER DEFAULT 107374182400,
+                    used_capacity_bytes INTEGER DEFAULT 0,
+                    is_read_only INTEGER NOT NULL DEFAULT 0,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS backup_configurations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    config_code TEXT NOT NULL UNIQUE,
+                    backup_name TEXT NOT NULL,
+                    backup_type TEXT NOT NULL,
+                    schedule_cron TEXT,
+                    frequency TEXT NOT NULL,
+                    destination_id INTEGER REFERENCES backup_destinations(id),
+                    retention_days INTEGER NOT NULL DEFAULT 30,
+                    compression_type TEXT NOT NULL DEFAULT 'GZIP',
+                    is_encrypted INTEGER NOT NULL DEFAULT 1,
+                    encryption_algorithm TEXT NOT NULL DEFAULT 'AES-256-GCM',
+                    verify_on_completion INTEGER NOT NULL DEFAULT 1,
+                    notify_on_failure INTEGER NOT NULL DEFAULT 1,
+                    rpo_target_minutes INTEGER NOT NULL DEFAULT 1440,
+                    rto_target_minutes INTEGER NOT NULL DEFAULT 30,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS backup_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    backup_code TEXT NOT NULL UNIQUE,
+                    config_id INTEGER REFERENCES backup_configurations(id),
+                    destination_id INTEGER REFERENCES backup_destinations(id),
+                    backup_name TEXT NOT NULL,
+                    backup_type TEXT NOT NULL,
+                    trigger_type TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'IN_PROGRESS',
+                    file_path TEXT NOT NULL,
+                    file_size_bytes INTEGER DEFAULT 0,
+                    sha256_checksum TEXT,
+                    database_table_count INTEGER DEFAULT 0,
+                    database_row_count INTEGER DEFAULT 0,
+                    is_wal_clean INTEGER DEFAULT 1,
+                    is_encrypted INTEGER DEFAULT 0,
+                    encryption_algorithm TEXT,
+                    encryption_key_id TEXT,
+                    verification_status TEXT DEFAULT 'UNVERIFIED',
+                    last_verified_at TIMESTAMP,
+                    is_protected INTEGER DEFAULT 0,
+                    protection_reason TEXT,
+                    retention_expires_at TIMESTAMP,
+                    duration_seconds REAL DEFAULT 0.0,
+                    error_message TEXT,
+                    created_by_user_id INTEGER REFERENCES users(id),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS backup_verification_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    verification_code TEXT NOT NULL UNIQUE,
+                    backup_id INTEGER NOT NULL REFERENCES backup_records(id),
+                    check_type TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    checksum_match INTEGER DEFAULT 1,
+                    sqlite_integrity_check TEXT,
+                    sqlite_quick_check TEXT,
+                    table_count_verified INTEGER DEFAULT 0,
+                    critical_tables_present INTEGER DEFAULT 1,
+                    sample_row_count_verified INTEGER DEFAULT 0,
+                    duration_ms INTEGER DEFAULT 0,
+                    findings TEXT,
+                    verified_by_user_id INTEGER REFERENCES users(id),
+                    verified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS backup_restore_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    restore_code TEXT NOT NULL UNIQUE,
+                    backup_id INTEGER NOT NULL REFERENCES backup_records(id),
+                    restore_type TEXT NOT NULL,
+                    target_path TEXT NOT NULL,
+                    emergency_snapshot_taken INTEGER DEFAULT 0,
+                    emergency_snapshot_path TEXT,
+                    status TEXT NOT NULL DEFAULT 'IN_PROGRESS',
+                    rto_measured_seconds REAL DEFAULT 0.0,
+                    rpo_measured_minutes REAL DEFAULT 0.0,
+                    data_integrity_verified INTEGER DEFAULT 0,
+                    application_startup_verified INTEGER DEFAULT 0,
+                    validation_details TEXT,
+                    error_message TEXT,
+                    authorized_by_user_id INTEGER REFERENCES users(id),
+                    executed_by_user_id INTEGER REFERENCES users(id),
+                    executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS backup_retention_policies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    policy_code TEXT NOT NULL UNIQUE,
+                    policy_name TEXT NOT NULL,
+                    scope_type TEXT NOT NULL,
+                    retention_days INTEGER NOT NULL,
+                    min_retained_backups INTEGER NOT NULL DEFAULT 1,
+                    enforce_legal_hold INTEGER NOT NULL DEFAULT 1,
+                    auto_prune_enabled INTEGER NOT NULL DEFAULT 1,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS backup_alert_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    alert_code TEXT NOT NULL UNIQUE,
+                    alert_type TEXT NOT NULL,
+                    severity TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    backup_id INTEGER REFERENCES backup_records(id),
+                    is_resolved INTEGER NOT NULL DEFAULT 0,
+                    resolved_at TIMESTAMP,
+                    resolved_by_user_id INTEGER REFERENCES users(id),
+                    resolution_notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_backup_records_code ON backup_records(backup_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_backup_records_status ON backup_records(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_backup_verification_backup ON backup_verification_logs(backup_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_backup_restore_backup ON backup_restore_logs(backup_id);")
+
+            # Seed Destinations
+            destinations = [
+                ("DEST_LOCAL_PROTECTED", "Local Protected High-Reliability Storage", "LOCAL_PROTECTED", "Hostel Management System Web App/data/backups/protected", None, None, None, 107374182400, 0, 0, 1),
+                ("DEST_EXTERNAL_STAGE", "External Mounted Backup Volume", "EXTERNAL_MOUNT", "Hostel Management System Web App/data/backups/external_stage", None, None, None, 536870912000, 0, 0, 1),
+                ("DEST_S3_CLOUD_ARCHIVE", "Offsite S3-Compatible Disaster Recovery Vault", "S3_COMPATIBLE", "s3://hms-institutional-vault/backups", "https://s3.ap-south-1.amazonaws.com", "hms-institutional-vault", "ap-south-1", 1099511627776, 0, 0, 1)
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO backup_destinations 
+                (destination_code, name, destination_type, target_path, s3_endpoint_url, s3_bucket_name, s3_region, storage_capacity_bytes, used_capacity_bytes, is_read_only, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """, destinations)
+
+            # Seed Configurations
+            configs = [
+                ("CFG_DAILY_FULL", "Daily Full Institutional Recovery Bundle", "FULL_ARCHIVE", "0 2 * * *", "DAILY", 1, 30, "GZIP", 1, "AES-256-GCM", 1, 1, 1440, 30, 1),
+                ("CFG_HOURLY_DB", "Hourly SQLite WAL Online Database Snapshot", "DATABASE_ONLY", "0 * * * *", "HOURLY", 1, 7, "GZIP", 1, "AES-256-GCM", 1, 1, 60, 15, 1),
+                ("CFG_PRE_MIGRATION", "Pre-Migration System State Safety Snapshot", "SNAPSHOT", None, "MANUAL", 1, 90, "GZIP", 0, "NONE", 1, 1, 15, 10, 1),
+                ("CFG_DOCUMENTS_WEEKLY", "Weekly Document and Attachment Vault", "DOCUMENTS_ONLY", "0 3 * * 0", "WEEKLY", 1, 60, "ZIP", 1, "AES-256-GCM", 1, 1, 10080, 60, 1)
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO backup_configurations
+                (config_code, backup_name, backup_type, schedule_cron, frequency, destination_id, retention_days, compression_type, is_encrypted, encryption_algorithm, verify_on_completion, notify_on_failure, rpo_target_minutes, rto_target_minutes, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """, configs)
+
+            # Seed Retention Policies
+            retention_policies = [
+                ("RET_DAILY_7D", "7-Day Rolling Daily Operational Retention", "DAILY", 7, 1, 1, 1, 1),
+                ("RET_WEEKLY_4W", "4-Week Milestone Recovery Retention", "WEEKLY", 28, 1, 1, 1, 1),
+                ("RET_MONTHLY_12M", "12-Month Institutional Fiscal Archival Retention", "MONTHLY", 365, 1, 1, 1, 1)
+            ]
+            cursor.executemany("""
+                INSERT OR IGNORE INTO backup_retention_policies
+                (policy_code, policy_name, scope_type, retention_days, min_retained_backups, enforce_legal_hold, auto_prune_enabled, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+            """, retention_policies)
+
+            # Permissions
+            perms = [
+                ("backup.view", "backup", "View backup catalog, verification logs, and disaster recovery metrics"),
+                ("backup.create", "backup", "Trigger manual, pre-migration, or emergency system backups"),
+                ("backup.verify", "backup", "Execute integrity and checksum verification checks on backups"),
+                ("backup.restore", "backup", "Authorize and trigger database recovery drills and restores"),
+                ("backup.retention", "backup", "Manage retention policies and prune expired backup records"),
+                ("backup.config", "backup", "Configure backup schedules, destinations, and RPO/RTO parameters"),
+                ("backup.drill", "backup", "Execute controlled disaster recovery exercises in isolated sandboxes")
+            ]
+            for p_name, p_mod, p_desc in perms:
+                cursor.execute("INSERT OR IGNORE INTO permissions (name, module, description) VALUES (?, ?, ?);", (p_name, p_mod, p_desc))
+
+            for role_id in (1, 2, 22, 44):
+                for p_name, _, _ in perms:
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, p_row[0]))
+
+            for role_id in (3, 12):
+                for p_name in ("backup.view", "backup.verify"):
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, p_row[0]))
+
+            # Foreign key check
+            cursor.execute("PRAGMA foreign_key_check;")
+            fk_violations = cursor.fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"Table {v[0]}, RowId {v[1]}, Parent {v[2]}, FKIndex {v[3]}" for v in fk_violations[:5]])
+                err_msg = f"Migration 079 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "079_m434_automated_backup_disaster_recovery", "M4.34 Automated Backup, Database Recovery & Disaster Recovery", commit=False)
+            applied_now.append("079_m434_automated_backup_disaster_recovery")
+            logger.info("Migration 079_m434_automated_backup_disaster_recovery applied successfully.")
+
+        # --- MIGRATION 080: Database Integrity, Concurrency & Performance Optimization ---
+        if "080_m435_database_integrity_concurrency_perf" not in applied:
+            logger.info("Applying migration 080_m435_database_integrity_concurrency_perf...")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS idempotency_keys (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    idempotency_key TEXT NOT NULL UNIQUE,
+                    user_id INTEGER REFERENCES users(id),
+                    request_path TEXT NOT NULL,
+                    request_method TEXT NOT NULL,
+                    request_params_hash TEXT NOT NULL,
+                    response_status_code INTEGER,
+                    response_headers_json TEXT,
+                    response_body TEXT,
+                    status TEXT NOT NULL DEFAULT 'IN_PROGRESS',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    expires_at TIMESTAMP NOT NULL
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS db_query_metrics (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    query_hash TEXT NOT NULL,
+                    sql_statement TEXT NOT NULL,
+                    execution_time_ms REAL NOT NULL,
+                    rows_returned INTEGER DEFAULT 0,
+                    rows_affected INTEGER DEFAULT 0,
+                    caller_module TEXT,
+                    is_slow_query INTEGER DEFAULT 0,
+                    explain_plan_summary TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS db_concurrency_locks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    lock_resource TEXT NOT NULL UNIQUE,
+                    lock_type TEXT NOT NULL DEFAULT 'EXCLUSIVE',
+                    acquired_by_thread TEXT NOT NULL,
+                    acquired_by_user_id INTEGER REFERENCES users(id),
+                    acquired_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    expires_at TIMESTAMP NOT NULL
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS db_integrity_audit_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    check_code TEXT NOT NULL UNIQUE,
+                    check_type TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    integrity_check_result TEXT NOT NULL,
+                    foreign_key_violations_count INTEGER DEFAULT 0,
+                    foreign_key_violations_details TEXT,
+                    orphaned_records_count INTEGER DEFAULT 0,
+                    orphaned_records_details TEXT,
+                    duration_ms REAL DEFAULT 0.0,
+                    executed_by_user_id INTEGER REFERENCES users(id),
+                    executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS db_maintenance_windows (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    window_code TEXT NOT NULL UNIQUE,
+                    operation_type TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'SCHEDULED',
+                    target_scope TEXT NOT NULL DEFAULT 'ALL',
+                    freelist_pages_before INTEGER DEFAULT 0,
+                    freelist_pages_after INTEGER DEFAULT 0,
+                    db_size_before_bytes INTEGER DEFAULT 0,
+                    db_size_after_bytes INTEGER DEFAULT 0,
+                    safety_backup_verified INTEGER DEFAULT 1,
+                    duration_seconds REAL DEFAULT 0.0,
+                    notes TEXT,
+                    authorized_by_user_id INTEGER REFERENCES users(id),
+                    executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_module_type_created ON enterprise_audit_events(module, event_type, created_at);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_invoices_student_status ON invoices(student_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_payments_invoice_status ON payments(invoice_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_outpasses_student_status ON outpasses(student_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_beds_room_status ON beds(room_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_students_inst_status ON students(institution_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_idempotency_key_lookup ON idempotency_keys(idempotency_key, expires_at);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_query_metrics_slow ON db_query_metrics(is_slow_query, execution_time_ms);")
+
+            # Seed permissions
+            perms = [
+                ("database.view", "database", "View database health, connection metrics, diagnostics, and table statistics"),
+                ("database.optimize", "database", "Execute controlled WAL checkpointing, PRAGMA analyze, and index optimization"),
+                ("database.maintain", "database", "Authorize and execute safe database vacuum, page reclaiming, and maintenance"),
+                ("database.integrity_check", "database", "Execute on-demand foreign key, orphan detection, and SQLite integrity audits"),
+                ("database.idempotency", "database", "Manage and inspect concurrency idempotency keys and active distributed locks")
+            ]
+            for p_name, p_mod, p_desc in perms:
+                cursor.execute("INSERT OR IGNORE INTO permissions (name, module, description) VALUES (?, ?, ?);", (p_name, p_mod, p_desc))
+
+            for role_id in (1, 2, 22, 44):
+                for p_name, _, _ in perms:
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, p_row[0]))
+
+            for role_id in (12,):
+                for p_name in ("database.view", "database.integrity_check"):
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, p_row[0]))
+
+            # Foreign key check
+            cursor.execute("PRAGMA foreign_key_check;")
+            fk_violations = cursor.fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"Table {v[0]}, RowId {v[1]}, Parent {v[2]}, FKIndex {v[3]}" for v in fk_violations[:5]])
+                err_msg = f"Migration 080 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "080_m435_database_integrity_concurrency_perf", "M4.35 Database Integrity, Concurrency & Performance Optimization", commit=False)
+            applied_now.append("080_m435_database_integrity_concurrency_perf")
+            logger.info("Migration 080_m435_database_integrity_concurrency_perf applied successfully.")
+
+        # --- MIGRATION 081: API Management, Versioning & External Integration ---
+        if "081_m436_api_management_versioning_integration" not in applied:
+            logger.info("Applying migration 081_m436_api_management_versioning_integration...")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS api_keys (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    key_name TEXT NOT NULL,
+                    client_type TEXT NOT NULL DEFAULT 'External_Service' CHECK(client_type IN ('External_Service', 'Mobile_App', 'Integration_Partner', 'Hardware_Agent', 'Institutional_System')),
+                    key_prefix TEXT NOT NULL,
+                    key_hash TEXT NOT NULL UNIQUE,
+                    institution_id INTEGER NULL REFERENCES institutions(id) ON DELETE SET NULL,
+                    scopes TEXT NOT NULL DEFAULT '["api.read"]',
+                    rate_limit_per_minute INTEGER NOT NULL DEFAULT 60,
+                    ip_whitelist TEXT NULL,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    expires_at TIMESTAMP NULL,
+                    revoked_at TIMESTAMP NULL,
+                    revocation_reason TEXT NULL,
+                    last_used_at TIMESTAMP NULL,
+                    last_used_ip TEXT NULL,
+                    created_by INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS api_key_usage_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    api_key_id INTEGER NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+                    endpoint_path TEXT NOT NULL,
+                    http_method TEXT NOT NULL,
+                    status_code INTEGER NOT NULL,
+                    response_time_ms REAL NOT NULL,
+                    ip_address TEXT NULL,
+                    correlation_id TEXT NULL,
+                    error_code TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS external_integrations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    integration_code TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    category TEXT NOT NULL CHECK(category IN ('Communication', 'Payments', 'Identity', 'Hardware', 'Institutional')),
+                    provider_name TEXT NOT NULL,
+                    purpose TEXT NOT NULL,
+                    connection_status TEXT NOT NULL DEFAULT 'Unconfigured' CHECK(connection_status IN ('Configured', 'Unconfigured', 'Connected', 'Disconnected', 'Error')),
+                    config_status TEXT NOT NULL DEFAULT 'Draft' CHECK(config_status IN ('Active', 'Draft', 'Disabled')),
+                    auth_method TEXT NOT NULL DEFAULT 'None' CHECK(auth_method IN ('API_Key', 'OAuth2', 'HMAC_Signature', 'Basic', 'None')),
+                    endpoint_url TEXT NULL,
+                    config_payload TEXT NULL,
+                    supported_operations TEXT NOT NULL DEFAULT '[]',
+                    last_successful_sync TIMESTAMP NULL,
+                    last_failure_reason TEXT NULL,
+                    health_status TEXT NOT NULL DEFAULT 'Unknown' CHECK(health_status IN ('Healthy', 'Degraded', 'Down', 'Unknown')),
+                    responsible_admin_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                    circuit_breaker_state TEXT NOT NULL DEFAULT 'CLOSED' CHECK(circuit_breaker_state IN ('CLOSED', 'OPEN', 'HALF_OPEN')),
+                    failure_count INTEGER NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS integration_sync_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    integration_id INTEGER NOT NULL REFERENCES external_integrations(id) ON DELETE CASCADE,
+                    operation TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('Success', 'Failed', 'Timeout', 'Circuit_Open')),
+                    request_summary TEXT NULL,
+                    response_summary TEXT NULL,
+                    duration_ms REAL NOT NULL,
+                    error_message TEXT NULL,
+                    correlation_id TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS webhook_endpoints (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    target_url TEXT NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
+                    event_subscriptions TEXT NOT NULL DEFAULT '[]',
+                    secret_key_hash TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Disabled')),
+                    max_retries INTEGER NOT NULL DEFAULT 3,
+                    timeout_seconds INTEGER NOT NULL DEFAULT 5,
+                    failure_count INTEGER NOT NULL DEFAULT 0,
+                    last_delivery_at TIMESTAMP NULL,
+                    created_by INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS webhook_deliveries (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    webhook_endpoint_id INTEGER NOT NULL REFERENCES webhook_endpoints(id) ON DELETE CASCADE,
+                    event_type TEXT NOT NULL,
+                    event_id TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    signature TEXT NOT NULL,
+                    attempt_number INTEGER NOT NULL DEFAULT 1,
+                    response_status_code INTEGER NULL,
+                    response_body_preview TEXT NULL,
+                    duration_ms REAL NULL,
+                    status TEXT NOT NULL DEFAULT 'Delivered' CHECK(status IN ('Delivered', 'Retrying', 'Failed')),
+                    next_retry_at TIMESTAMP NULL,
+                    delivered_at TIMESTAMP NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS inbound_webhook_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    provider TEXT NOT NULL,
+                    event_id TEXT NOT NULL UNIQUE,
+                    signature_received TEXT NOT NULL,
+                    signature_valid INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL CHECK(status IN ('Accepted', 'Rejected', 'Processed', 'Duplicate')),
+                    payload_summary TEXT NULL,
+                    rejection_reason TEXT NULL,
+                    processed_at TIMESTAMP NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS api_analytics_rollups (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    rollup_date TEXT NOT NULL,
+                    endpoint_domain TEXT NOT NULL,
+                    total_requests INTEGER NOT NULL DEFAULT 0,
+                    success_requests INTEGER NOT NULL DEFAULT 0,
+                    client_error_requests INTEGER NOT NULL DEFAULT 0,
+                    server_error_requests INTEGER NOT NULL DEFAULT 0,
+                    avg_latency_ms REAL NOT NULL DEFAULT 0.0,
+                    p95_latency_ms REAL NOT NULL DEFAULT 0.0,
+                    rate_limit_hits INTEGER NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(rollup_date, endpoint_domain)
+                );
+            """)
+
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_api_keys_hash ON api_keys(key_hash);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_api_keys_active ON api_keys(is_active, expires_at);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_api_key_usage_key_created ON api_key_usage_logs(api_key_id, created_at DESC);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_ext_integ_cat_status ON external_integrations(category, connection_status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_integ_sync_logs ON integration_sync_logs(integration_id, created_at DESC);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_webhook_endpoints_status ON webhook_endpoints(status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_endpoint ON webhook_deliveries(webhook_endpoint_id, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_inbound_webhooks_event ON inbound_webhook_logs(event_id, provider);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_api_analytics_date ON api_analytics_rollups(rollup_date, endpoint_domain);")
+
+            # Seed 14 Standard Integrations
+            standard_integrations = [
+                ('INT-COMM-EMAIL-01', 'Institutional Email Dispatcher', 'Communication', 'SMTP/SendGrid', 'Automated transaction notices and alerts', 'Configured', 'Active', 'API_Key', 'https://api.sendgrid.com/v3', '{"provider": "SendGrid", "sandbox": true}', '["send_email", "verify_template", "delivery_status"]', 'Healthy'),
+                ('INT-COMM-SMS-01', 'Emergency SMS Gateway', 'Communication', 'Twilio SMS', 'Parent and student urgent SMS notifications', 'Unconfigured', 'Draft', 'Basic', 'https://api.twilio.com/2010-04-01', '{"provider": "Twilio", "status": "Mock ready"}', '["send_sms", "check_balance"]', 'Unknown'),
+                ('INT-COMM-PUSH-01', 'Mobile Push Notification Service', 'Communication', 'Firebase Cloud Messaging', 'Real-time mobile app push notifications', 'Unconfigured', 'Draft', 'OAuth2', 'https://fcm.googleapis.com/v1', '{"provider": "FCM", "status": "Mock ready"}', '["send_push", "subscribe_topic"]', 'Unknown'),
+                ('INT-PAY-UPI-01', 'Dynamic UPI Payment Gateway', 'Payments', 'Razorpay UPI / NPCI', 'Direct QR and UPI Intent fee collections', 'Configured', 'Active', 'HMAC_Signature', 'https://api.razorpay.com/v1', '{"provider": "Razorpay", "mode": "sandbox"}', '["create_qr", "verify_payment", "process_refund"]', 'Healthy'),
+                ('INT-PAY-GATEWAY-01', 'Student Card & NetBanking Gateway', 'Payments', 'Cashfree Payments', 'Semester fee and security deposit gateway', 'Configured', 'Active', 'API_Key', 'https://sandbox.cashfree.com/pg', '{"provider": "Cashfree", "mode": "sandbox"}', '["initiate_order", "check_order_status"]', 'Healthy'),
+                ('INT-ID-SSO-01', 'Institutional Single Sign-On', 'Identity', 'SAML 2.0 / Shibboleth', 'Federated campus directory authentication', 'Unconfigured', 'Draft', 'OAuth2', 'https://sso.campus.edu/idp', '{"protocol": "SAML2", "status": "Mock ready"}', '["authenticate_user", "validate_token"]', 'Unknown'),
+                ('INT-ID-LDAP-01', 'Campus Active Directory LDAP', 'Identity', 'Microsoft Entra / OpenLDAP', 'Staff and faculty credential sync', 'Unconfigured', 'Draft', 'Basic', 'ldaps://ad.campus.edu:636', '{"protocol": "LDAPS", "status": "Mock ready"}', '["bind_user", "search_directory"]', 'Unknown'),
+                ('INT-HW-BIOMETRIC-01', 'Hostel Turnstile Biometric Gateway', 'Hardware', 'ZKTeco Push Protocol', 'Facial recognition and fingerprint gate turnstiles', 'Configured', 'Active', 'API_Key', 'http://192.168.10.50:8080/iclock', '{"device_count": 8, "sync_mode": "realtime"}', '["capture_attendance", "sync_user_templates"]', 'Healthy'),
+                ('INT-HW-QR-01', 'Outpass Scanner Terminal', 'Hardware', 'HMS Dynamic QR Reader', 'Guard station optical pass verification', 'Configured', 'Active', 'HMAC_Signature', 'http://192.168.10.60:8080/scanner', '{"terminals": 4, "scan_mode": "instant"}', '["verify_qr_pass", "log_gate_entry"]', 'Healthy'),
+                ('INT-HW-CCTV-01', 'Campus CCTV & ANPR Camera Stream', 'Hardware', 'Hikvision / RTSP Onvif', 'Automated license plate and gate safety video', 'Unconfigured', 'Draft', 'Basic', 'rtsp://192.168.20.100:554/ch1', '{"camera_count": 16, "status": "Mock ready"}', '["stream_feed", "anpr_capture"]', 'Unknown'),
+                ('INT-HW-GPS-01', 'Hostel Shuttle Transport Fleet GPS', 'Hardware', 'Teltonika Telematics', 'Live student bus route tracking', 'Unconfigured', 'Draft', 'API_Key', 'https://telematics.campus.edu/api', '{"fleet_size": 6, "status": "Mock ready"}', '["get_vehicle_coords", "speed_alert"]', 'Unknown'),
+                ('INT-INST-SIS-01', 'University Central SIS API', 'Institutional', 'Ellucian Banner / Campus SIS', 'Academic enrollment and term grade synchronization', 'Configured', 'Active', 'OAuth2', 'https://sis.university.edu/api/v2', '{"sync_schedule": "daily", "sandbox": true}', '["pull_student_roster", "push_residence_status"]', 'Healthy'),
+                ('INT-INST-ERP-01', 'Institutional Financial ERP', 'Institutional', 'SAP S/4HANA / Tally Prime', 'Fee ledger journal synchronization', 'Unconfigured', 'Draft', 'Basic', 'https://erp.university.edu/odata', '{"status": "Mock ready"}', '["sync_invoices", "sync_receipts"]', 'Unknown'),
+                ('INT-INST-LMS-01', 'Academic Learning Management System', 'Institutional', 'Moodle LMS LTI 1.3', 'Curfew study exemptions and academic standing sync', 'Unconfigured', 'Draft', 'OAuth2', 'https://lms.university.edu/lti', '{"status": "Mock ready"}', '["verify_academic_standing"]', 'Unknown')
+            ]
+            for integ in standard_integrations:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO external_integrations (
+                        integration_code, name, category, provider_name, purpose,
+                        connection_status, config_status, auth_method, endpoint_url,
+                        config_payload, supported_operations, health_status
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """, integ)
+
+            # Seed Permissions
+            perms = [
+                ("api.view", "api", "View API documentation, version catalogs, and integration registry"),
+                ("api.keys_manage", "api", "Create, rotate, revoke, and manage M2M API keys and scopes"),
+                ("api.integrations_manage", "api", "Configure, test connection, and sync external service adapters"),
+                ("api.webhooks_manage", "api", "Register webhook endpoints and inspect delivery event logs"),
+                ("api.analytics_view", "api", "View API telemetry, request volume, error rates, and latency analytics"),
+                ("api.inbound_receive", "api", "Process incoming signed external webhooks")
+            ]
+            for p_name, p_mod, p_desc in perms:
+                cursor.execute("INSERT OR IGNORE INTO permissions (name, module, description) VALUES (?, ?, ?);", (p_name, p_mod, p_desc))
+
+            for role_id in (1, 2, 22, 44):
+                for p_name, _, _ in perms:
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, p_row[0]))
+
+            for role_id in (12,):
+                for p_name in ("api.view", "api.analytics_view"):
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, p_row[0]))
+
+            # Foreign key check
+            cursor.execute("PRAGMA foreign_key_check;")
+            fk_violations = cursor.fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"Table {v[0]}, RowId {v[1]}, Parent {v[2]}, FKIndex {v[3]}" for v in fk_violations[:5]])
+                err_msg = f"Migration 081 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "081_m436_api_management_versioning_integration", "M4.36 API Management, Versioning & External Integration", commit=False)
+            applied_now.append("081_m436_api_management_versioning_integration")
+            logger.info("Migration 081_m436_api_management_versioning_integration applied successfully.")
+
+        # =========================================================================
+        # MIGRATION 082: Module 4.37 Background Jobs, Scheduling, Queues & Reliable Processing
+        # =========================================================================
+        if "082_m437_background_jobs_scheduling_queues" not in applied:
+            logger.info("Applying Migration 082: M4.37 Background Jobs, Scheduling, Queues & Reliable Processing...")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS background_jobs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    job_id TEXT UNIQUE NOT NULL,
+                    queue_name TEXT NOT NULL DEFAULT 'default',
+                    job_type TEXT NOT NULL,
+                    job_name TEXT NOT NULL,
+                    payload_json TEXT NOT NULL DEFAULT '{}',
+                    priority INTEGER NOT NULL DEFAULT 5 CHECK(priority BETWEEN 1 AND 10),
+                    status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Scheduled', 'Queued', 'Running', 'Completed', 'Failed', 'Retry Pending', 'Cancelled', 'Dead Letter')),
+                    retry_policy_json TEXT NOT NULL DEFAULT '{"max_retries": 3, "retry_delay_sec": 30, "backoff_factor": 2.0}',
+                    attempt_count INTEGER NOT NULL DEFAULT 0,
+                    max_retries INTEGER NOT NULL DEFAULT 3,
+                    worker_id TEXT NULL,
+                    lease_expires_at TIMESTAMP NULL,
+                    idempotency_key TEXT NULL UNIQUE,
+                    correlation_id TEXT NULL,
+                    created_by_user_id INTEGER NULL,
+                    scheduled_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    started_at TIMESTAMP NULL,
+                    completed_at TIMESTAMP NULL,
+                    duration_ms REAL NULL,
+                    result_json TEXT NULL,
+                    error_details_json TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS background_job_schedules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    schedule_code TEXT UNIQUE NOT NULL,
+                    schedule_name TEXT NOT NULL,
+                    job_type TEXT NOT NULL,
+                    queue_name TEXT NOT NULL DEFAULT 'default',
+                    frequency_type TEXT NOT NULL CHECK(frequency_type IN ('ONE_TIME', 'INTERVAL', 'DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'ANNUAL', 'CRON')),
+                    cron_expression TEXT NULL,
+                    interval_seconds INTEGER NULL,
+                    execution_time TEXT NULL,
+                    timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
+                    payload_template_json TEXT NOT NULL DEFAULT '{}',
+                    is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                    last_run_at TIMESTAMP NULL,
+                    next_run_at TIMESTAMP NULL,
+                    last_run_job_id TEXT NULL,
+                    last_run_status TEXT NULL,
+                    total_runs INTEGER NOT NULL DEFAULT 0,
+                    created_by_user_id INTEGER NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS background_job_queues (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    queue_name TEXT UNIQUE NOT NULL,
+                    display_name TEXT NOT NULL,
+                    description TEXT NULL,
+                    priority_weight INTEGER NOT NULL DEFAULT 5,
+                    max_concurrency INTEGER NOT NULL DEFAULT 2,
+                    is_paused INTEGER NOT NULL DEFAULT 0 CHECK(is_paused IN (0, 1)),
+                    rate_limit_per_minute INTEGER NOT NULL DEFAULT 60,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS background_workers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    worker_id TEXT UNIQUE NOT NULL,
+                    hostname TEXT NOT NULL,
+                    process_pid INTEGER NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE', 'IDLE', 'DRAINING', 'STOPPED')),
+                    current_job_id TEXT NULL,
+                    concurrency_limit INTEGER NOT NULL DEFAULT 2,
+                    jobs_completed INTEGER NOT NULL DEFAULT 0,
+                    jobs_failed INTEGER NOT NULL DEFAULT 0,
+                    started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    last_heartbeat_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS background_job_dependencies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    job_id TEXT NOT NULL REFERENCES background_jobs(job_id) ON DELETE CASCADE,
+                    prerequisite_job_id TEXT NOT NULL REFERENCES background_jobs(job_id) ON DELETE CASCADE,
+                    is_satisfied INTEGER NOT NULL DEFAULT 0 CHECK(is_satisfied IN (0, 1)),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(job_id, prerequisite_job_id)
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS background_job_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    job_id TEXT NOT NULL REFERENCES background_jobs(job_id) ON DELETE CASCADE,
+                    attempt_number INTEGER NOT NULL,
+                    log_level TEXT NOT NULL DEFAULT 'INFO' CHECK(log_level IN ('DEBUG', 'INFO', 'WARNING', 'ERROR')),
+                    message TEXT NOT NULL,
+                    details_json TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS background_job_dead_letters (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    job_id TEXT NOT NULL REFERENCES background_jobs(job_id) ON DELETE CASCADE,
+                    queue_name TEXT NOT NULL,
+                    job_type TEXT NOT NULL,
+                    failure_reason TEXT NOT NULL,
+                    stack_trace TEXT NULL,
+                    resolution_status TEXT NOT NULL DEFAULT 'PENDING_REVIEW' CHECK(resolution_status IN ('PENDING_REVIEW', 'REPROCESSED', 'DISCARDED')),
+                    resolution_notes TEXT NULL,
+                    resolved_by_user_id INTEGER NULL,
+                    resolved_at TIMESTAMP NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS background_job_metrics_hourly (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    metric_date TEXT NOT NULL,
+                    metric_hour INTEGER NOT NULL,
+                    queue_name TEXT NOT NULL,
+                    total_submitted INTEGER NOT NULL DEFAULT 0,
+                    total_completed INTEGER NOT NULL DEFAULT 0,
+                    total_failed INTEGER NOT NULL DEFAULT 0,
+                    total_dead_letter INTEGER NOT NULL DEFAULT 0,
+                    avg_duration_ms REAL NOT NULL DEFAULT 0.0,
+                    p95_duration_ms REAL NOT NULL DEFAULT 0.0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(metric_date, metric_hour, queue_name)
+                );
+            """)
+
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_bg_jobs_status_sched ON background_jobs(status, scheduled_at, priority DESC);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_bg_jobs_queue_status ON background_jobs(queue_name, status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_bg_jobs_lease ON background_jobs(worker_id, lease_expires_at);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_bg_jobs_corr ON background_jobs(correlation_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_bg_schedules_next ON background_job_schedules(is_active, next_run_at);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_bg_workers_heartbeat ON background_workers(status, last_heartbeat_at);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_bg_job_logs_job ON background_job_logs(job_id, attempt_number);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_bg_dlq_status ON background_job_dead_letters(resolution_status, created_at DESC);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_bg_metrics_date_hour ON background_job_metrics_hourly(metric_date, metric_hour);")
+
+            # Seed standard queues
+            standard_queues = [
+                ('default', 'General Default Queue', 'Default queue for ad-hoc asynchronous workloads', 5, 2, 0, 120),
+                ('notifications', 'Notification Queue', 'High priority messaging queue for Email, SMS, and Push alerts', 8, 2, 0, 300),
+                ('reports', 'Reporting Queue', 'Long-running report compilation and document exports', 3, 1, 0, 30),
+                ('backups', 'Backup & Disaster Recovery', 'Database WAL snapshot, verification, and archival tasks', 7, 1, 0, 20),
+                ('finance', 'Financial Processing', 'Reconciliation, payment status sweeps, and invoice audits', 6, 1, 0, 60),
+                ('maintenance', 'Maintenance & Facilities', 'Recurring work order scheduling and SLA evaluation sweeps', 5, 1, 0, 60),
+                ('system', 'System & Health Queue', 'High-priority engine heartbeats, curfew monitor, and stuck job sweeps', 10, 2, 0, 300)
+            ]
+            for q in standard_queues:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO background_job_queues (
+                        queue_name, display_name, description, priority_weight, max_concurrency, is_paused, rate_limit_per_minute
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?);
+                """, q)
+
+            # Seed standard schedules
+            standard_schedules = [
+                ('SCHED-SYS-CURFEW-01', 'Hostel Visitor Curfew Monitor', 'curfew_monitor', 'system', 'INTERVAL', None, 60, None, 'Asia/Kolkata', '{"reason": "periodic_curfew_check"}', 1),
+                ('SCHED-OPS-MAINT-SLA', 'Maintenance & Task SLA Evaluation', 'maintenance_sla_sweep', 'maintenance', 'INTERVAL', None, 300, None, 'Asia/Kolkata', '{"threshold_minutes": 15}', 1),
+                ('SCHED-COMM-NOTIF-SWEEP', 'Notification Queue Dispatcher', 'notification_queue_sweep', 'notifications', 'INTERVAL', None, 60, None, 'Asia/Kolkata', '{"batch_size": 50}', 1),
+                ('SCHED-DATA-SEARCH-SYNC', 'Search Index Reconciliation', 'search_sync', 'default', 'INTERVAL', None, 600, None, 'Asia/Kolkata', '{"full_resync": false}', 1),
+                ('SCHED-INFRA-BACKUP-VERIFY', 'Daily Automated Backup Verification', 'backup_verification', 'backups', 'DAILY', None, None, '03:30', 'Asia/Kolkata', '{"integrity_strict": true}', 1),
+                ('SCHED-FIN-PAY-RECON', 'Nightly Payment Reconciliation Sweep', 'payment_reconciliation', 'finance', 'DAILY', None, None, '01:00', 'Asia/Kolkata', '{"lookback_hours": 24}', 1),
+                ('SCHED-SYS-HEALTH-SWEEP', 'System Health & Stuck Job Sweeper', 'stuck_job_sweeper', 'system', 'INTERVAL', None, 120, None, 'Asia/Kolkata', '{"lease_timeout_sec": 90}', 1)
+            ]
+            for s in standard_schedules:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO background_job_schedules (
+                        schedule_code, schedule_name, job_type, queue_name, frequency_type,
+                        cron_expression, interval_seconds, execution_time, timezone, payload_template_json, is_active
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """, s)
+
+            # Seed Permissions
+            perms = [
+                ("jobs.view", "jobs", "View background job status, queues, schedules, and metrics"),
+                ("jobs.manage", "jobs", "Create, edit, activate, or deactivate background job schedules"),
+                ("jobs.trigger", "jobs", "Submit on-demand background jobs and trigger schedules"),
+                ("jobs.cancel", "jobs", "Cancel pending or queued background jobs"),
+                ("jobs.dlq_manage", "jobs", "Inspect, reprocess, or discard dead-letter jobs"),
+                ("jobs.admin", "jobs", "Full administrative control over background workers and queues")
+            ]
+            for p_name, p_mod, p_desc in perms:
+                cursor.execute("INSERT OR IGNORE INTO permissions (name, module, description) VALUES (?, ?, ?);", (p_name, p_mod, p_desc))
+
+            for role_id in (1, 2, 22, 44):
+                for p_name, _, _ in perms:
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, p_row[0]))
+
+            for role_id in (12,):
+                for p_name in ("jobs.view", "jobs.trigger"):
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, p_row[0]))
+
+            # Foreign key check
+            cursor.execute("PRAGMA foreign_key_check;")
+            fk_violations = cursor.fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"Table {v[0]}, RowId {v[1]}, Parent {v[2]}, FKIndex {v[3]}" for v in fk_violations[:5]])
+                err_msg = f"Migration 082 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "082_m437_background_jobs_scheduling_queues", "M4.37 Background Jobs, Scheduling, Queues & Reliable Processing", commit=False)
+            applied_now.append("082_m437_background_jobs_scheduling_queues")
+            logger.info("Migration 082_m437_background_jobs_scheduling_queues applied successfully.")
+
+        # =========================================================================
+        # MIGRATION 083: Module 4.38 PWA Enhancement, Offline Operations & Synchronization
+        # =========================================================================
+        if "083_m438_pwa_offline_sync" not in applied:
+            logger.info("Applying Migration 083: M4.38 PWA Enhancement, Offline Operations & Synchronization...")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS offline_sync_batches (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    batch_id TEXT UNIQUE NOT NULL,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    device_fingerprint TEXT NULL,
+                    total_operations INTEGER NOT NULL DEFAULT 0,
+                    successful_operations INTEGER NOT NULL DEFAULT 0,
+                    failed_operations INTEGER NOT NULL DEFAULT 0,
+                    conflict_operations INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'COMPLETED' CHECK(status IN ('PROCESSING', 'COMPLETED', 'PARTIALLY_COMPLETED', 'FAILED')),
+                    client_sync_started_at TIMESTAMP NULL,
+                    server_processed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS offline_sync_operations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    operation_id TEXT UNIQUE NOT NULL,
+                    batch_id TEXT NOT NULL REFERENCES offline_sync_batches(batch_id) ON DELETE CASCADE,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    operation_type TEXT NOT NULL,
+                    idempotency_key TEXT NULL UNIQUE,
+                    payload_json TEXT NOT NULL DEFAULT '{}',
+                    client_timestamp TIMESTAMP NOT NULL,
+                    server_status TEXT NOT NULL DEFAULT 'APPLIED' CHECK(server_status IN ('APPLIED', 'CONFLICT', 'REJECTED', 'IGNORED')),
+                    entity_type TEXT NULL,
+                    entity_id TEXT NULL,
+                    result_json TEXT NULL,
+                    error_message TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS offline_sync_conflicts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    conflict_id TEXT UNIQUE NOT NULL,
+                    operation_id TEXT NOT NULL REFERENCES offline_sync_operations(operation_id) ON DELETE CASCADE,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    entity_type TEXT NOT NULL,
+                    entity_id TEXT NOT NULL,
+                    client_payload_json TEXT NOT NULL,
+                    server_state_json TEXT NOT NULL,
+                    conflict_reason TEXT NOT NULL,
+                    resolution_status TEXT NOT NULL DEFAULT 'PENDING_REVIEW' CHECK(resolution_status IN ('PENDING_REVIEW', 'RESOLVED_SERVER', 'RESOLVED_CLIENT', 'RESOLVED_MERGED', 'DISCARDED')),
+                    resolution_notes TEXT NULL,
+                    resolved_by_user_id INTEGER NULL,
+                    resolved_at TIMESTAMP NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS offline_client_registrations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    client_id TEXT UNIQUE NOT NULL,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    device_fingerprint TEXT NOT NULL,
+                    user_agent TEXT NULL,
+                    app_version TEXT NOT NULL DEFAULT '2.4.0',
+                    last_sync_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_offline_sync_batches_user ON offline_sync_batches(user_id, server_processed_at DESC);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_offline_sync_ops_batch ON offline_sync_operations(batch_id, server_status);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_offline_sync_ops_idem ON offline_sync_operations(idempotency_key);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_offline_sync_conflicts_status ON offline_sync_conflicts(resolution_status, created_at DESC);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_offline_clients_user ON offline_client_registrations(user_id, device_fingerprint);")
+
+            # Seed Permissions
+            perms = [
+                ("pwa.view", "pwa", "Access PWA offline features, cached references, and local storage"),
+                ("pwa.sync", "pwa", "Submit offline synchronization batches and drain offline queue"),
+                ("pwa.conflicts_manage", "pwa", "Review, resolve, or discard offline data synchronization conflicts")
+            ]
+            for p_name, p_mod, p_desc in perms:
+                cursor.execute("INSERT OR IGNORE INTO permissions (name, module, description) VALUES (?, ?, ?);", (p_name, p_mod, p_desc))
+
+            for role_id in (1, 2, 22, 44):
+                for p_name, _, _ in perms:
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, p_row[0]))
+
+            for role_id in (3, 4, 5, 8, 9, 20):
+                for p_name in ("pwa.view", "pwa.sync"):
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, p_row[0]))
+
+            cursor.execute("PRAGMA foreign_key_check;")
+            fk_violations = cursor.fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"Table {v[0]}, RowId {v[1]}, Parent {v[2]}, FKIndex {v[3]}" for v in fk_violations[:5]])
+                err_msg = f"Migration 083 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "083_m438_pwa_offline_sync", "M4.38 PWA Enhancement, Offline Operations & Synchronization", commit=False)
+            applied_now.append("083_m438_pwa_offline_sync")
+            logger.info("Migration 083_m438_pwa_offline_sync applied successfully.")
+
+        # --- Migration 084: Module 4.39 Logging, Monitoring, Observability & System Health ---
+        if "084_m439_observability_system_health" not in applied:
+            logger.info("Applying migration 084_m439_observability_system_health...")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS observability_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    log_id TEXT UNIQUE NOT NULL,
+                    timestamp TEXT NOT NULL,
+                    level TEXT NOT NULL,
+                    component TEXT NOT NULL,
+                    module TEXT,
+                    request_id TEXT,
+                    correlation_id TEXT,
+                    user_id INTEGER,
+                    institution_id INTEGER,
+                    event_type TEXT,
+                    message TEXT NOT NULL,
+                    error_category TEXT,
+                    stack_trace TEXT,
+                    duration_ms REAL,
+                    metadata_json TEXT,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_obs_logs_timestamp ON observability_logs(timestamp);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_obs_logs_level ON observability_logs(level);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_obs_logs_correlation ON observability_logs(correlation_id);")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS observability_request_metrics (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    request_id TEXT NOT NULL,
+                    correlation_id TEXT,
+                    method TEXT NOT NULL,
+                    endpoint TEXT NOT NULL,
+                    status_code INTEGER NOT NULL,
+                    duration_ms REAL NOT NULL,
+                    error_category TEXT,
+                    user_id INTEGER,
+                    client_ip TEXT,
+                    timestamp TEXT NOT NULL,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_obs_req_endpoint ON observability_request_metrics(endpoint);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_obs_req_status ON observability_request_metrics(status_code);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_obs_req_timestamp ON observability_request_metrics(timestamp);")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS observability_alert_rules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    rule_code TEXT UNIQUE NOT NULL,
+                    name TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    metric_name TEXT NOT NULL,
+                    condition_operator TEXT NOT NULL,
+                    threshold_value REAL NOT NULL,
+                    evaluation_window_minutes INTEGER DEFAULT 5,
+                    severity TEXT NOT NULL,
+                    cooldown_minutes INTEGER DEFAULT 15,
+                    is_enabled INTEGER DEFAULT 1,
+                    notification_channel TEXT DEFAULT 'ADMIN_ALERTS',
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS observability_alert_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id TEXT UNIQUE NOT NULL,
+                    rule_id INTEGER NOT NULL,
+                    rule_code TEXT NOT NULL,
+                    severity TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    current_value REAL,
+                    threshold_value REAL,
+                    status TEXT DEFAULT 'TRIGGERED',
+                    notification_dispatched INTEGER DEFAULT 0,
+                    triggered_at TEXT NOT NULL,
+                    resolved_at TEXT,
+                    resolved_by_user_id INTEGER,
+                    resolution_notes TEXT,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (rule_id) REFERENCES observability_alert_rules(id) ON DELETE CASCADE,
+                    FOREIGN KEY (resolved_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_obs_alerts_status ON observability_alert_events(status);")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS frontend_error_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    error_id TEXT UNIQUE NOT NULL,
+                    error_message TEXT NOT NULL,
+                    error_type TEXT DEFAULT 'JAVASCRIPT_ERROR',
+                    component TEXT,
+                    url TEXT,
+                    user_agent TEXT,
+                    stack_trace TEXT,
+                    user_id INTEGER,
+                    client_timestamp TEXT,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_frontend_errors_created ON frontend_error_logs(created_at);")
+
+            # Seed default alert rules
+            default_rules = [
+                ("RULE_HIGH_ERROR_RATE", "High API Error Rate (> 5%)", "API", "api_error_rate_pct", "GT", 5.0, 5, "ERROR", 15),
+                ("RULE_SLOW_API_P95", "Slow API P95 Latency (> 500ms)", "API", "api_p95_latency_ms", "GT", 500.0, 5, "WARNING", 15),
+                ("RULE_DATABASE_BUSY", "Database Busy or Locked (> 3)", "DATABASE", "db_busy_count", "GT", 3.0, 5, "CRITICAL", 10),
+                ("RULE_JOB_DEAD_LETTER", "Dead Letter Jobs Present (> 0)", "JOBS", "dead_letter_count", "GT", 0.0, 5, "ERROR", 30),
+                ("RULE_NO_ACTIVE_WORKERS", "No Active Background Workers", "JOBS", "active_worker_count", "LT", 1.0, 5, "CRITICAL", 10),
+                ("RULE_LOW_DISK_SPACE", "Low Available Disk Space (< 10%)", "STORAGE", "disk_free_pct", "LT", 10.0, 15, "WARNING", 60),
+                ("RULE_AUTH_FAILURES_SPIKE", "Authentication Failure Spike (> 10)", "SECURITY", "auth_failures_5m", "GT", 10.0, 5, "WARNING", 15),
+                ("RULE_UNVERIFIED_BACKUP", "Unverified or Missing Recent Backup", "BACKEND", "backup_age_hours", "GT", 26.0, 60, "WARNING", 120),
+            ]
+            for r in default_rules:
+                cursor.execute("""
+                    INSERT OR IGNORE INTO observability_alert_rules (
+                        rule_code, name, category, metric_name, condition_operator,
+                        threshold_value, evaluation_window_minutes, severity, cooldown_minutes
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """, r)
+
+            obs_perms = [
+                ("observability.view", "observability", "View system health, metrics, and application logs"),
+                ("observability.manage", "observability", "Configure health thresholds, evaluate alerts, and purge logs"),
+                ("observability.alerts_manage", "observability", "Acknowledge, resolve, or dismiss active observability alerts"),
+                ("observability.logs_export", "observability", "Export and search raw structured system logs")
+            ]
+            for p_name, p_mod, p_desc in obs_perms:
+                cursor.execute("INSERT OR IGNORE INTO permissions (name, module, description) VALUES (?, ?, ?);", (p_name, p_mod, p_desc))
+
+            for role_id in (1, 2, 22, 44):
+                for p_name, _, _ in obs_perms:
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, p_row[0]))
+
+            cursor.execute("PRAGMA foreign_key_check;")
+            fk_violations = cursor.fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"Table {v[0]}, RowId {v[1]}, Parent {v[2]}, FKIndex {v[3]}" for v in fk_violations[:5]])
+                err_msg = f"Migration 084 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "084_m439_observability_system_health", "M4.39 Logging, Monitoring, Observability & System Health", commit=False)
+            applied_now.append("084_m439_observability_system_health")
+            logger.info("Migration 084_m439_observability_system_health applied successfully.")
+
+        # --- Migration 085: Module 4.40 CI/CD, Deployment, Release & Rollback Management ---
+        if "085_m440_cicd_deployment_release_rollback" not in applied:
+            logger.info("Applying migration 085_m440_cicd_deployment_release_rollback...")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS deployment_releases (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    release_id TEXT UNIQUE NOT NULL,
+                    version TEXT NOT NULL,
+                    git_commit_hash TEXT NOT NULL,
+                    git_branch TEXT NOT NULL,
+                    release_title TEXT NOT NULL,
+                    release_notes TEXT,
+                    schema_migration_version TEXT,
+                    build_artifact_hash TEXT,
+                    status TEXT DEFAULT 'RELEASED',
+                    created_by_user_id INTEGER,
+                    released_at TEXT NOT NULL,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_releases_version ON deployment_releases(version);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_releases_commit ON deployment_releases(git_commit_hash);")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS deployment_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    deployment_id TEXT UNIQUE NOT NULL,
+                    release_id TEXT NOT NULL,
+                    environment TEXT NOT NULL,
+                    trigger_type TEXT DEFAULT 'MANUAL',
+                    deployed_by_user_id INTEGER,
+                    status TEXT DEFAULT 'IN_PROGRESS',
+                    backup_id_before_deploy TEXT,
+                    preflight_check_status TEXT,
+                    post_health_check_status TEXT,
+                    duration_ms REAL,
+                    error_log TEXT,
+                    started_at TEXT NOT NULL,
+                    completed_at TEXT,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (release_id) REFERENCES deployment_releases(release_id) ON DELETE CASCADE,
+                    FOREIGN KEY (deployed_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_deploy_env ON deployment_history(environment);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_deploy_status ON deployment_history(status);")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS deployment_health_checks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    check_id TEXT UNIQUE NOT NULL,
+                    deployment_id TEXT NOT NULL,
+                    stage TEXT NOT NULL,
+                    check_name TEXT NOT NULL,
+                    target_component TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    latency_ms REAL,
+                    details_json TEXT,
+                    checked_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (deployment_id) REFERENCES deployment_history(deployment_id) ON DELETE CASCADE
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_deploy_health_deploy ON deployment_health_checks(deployment_id);")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS deployment_rollback_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    rollback_id TEXT UNIQUE NOT NULL,
+                    deployment_id TEXT NOT NULL,
+                    from_version TEXT NOT NULL,
+                    to_version TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    strategy TEXT DEFAULT 'EXPAND_CONTRACT',
+                    approved_by_user_id INTEGER,
+                    status TEXT DEFAULT 'COMPLETED',
+                    details_json TEXT,
+                    executed_at TEXT NOT NULL,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (deployment_id) REFERENCES deployment_history(deployment_id) ON DELETE CASCADE,
+                    FOREIGN KEY (approved_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+                );
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_rollback_deploy ON deployment_rollback_events(deployment_id);")
+
+            # Seed baseline release records
+            cursor.execute("""
+                INSERT OR IGNORE INTO deployment_releases (
+                    release_id, version, git_commit_hash, git_branch, release_title,
+                    release_notes, schema_migration_version, build_artifact_hash, status, released_at
+                ) VALUES (
+                    'rel_v2_4_0_baseline',
+                    'v2.4.0',
+                    '907c47d89ab123456789abcdef0123456789abcd',
+                    'main',
+                    'HMS Enterprise v2.4.0 Baseline Release',
+                    'Stable enterprise release with background processing and PWA offline synchronization.',
+                    '083_m438_pwa_offline_sync',
+                    'sha256:7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069',
+                    'RELEASED',
+                    '2026-11-18 12:00:00'
+                );
+            """)
+            cursor.execute("""
+                INSERT OR IGNORE INTO deployment_releases (
+                    release_id, version, git_commit_hash, git_branch, release_title,
+                    release_notes, schema_migration_version, build_artifact_hash, status, released_at
+                ) VALUES (
+                    'rel_v2_5_0_observability',
+                    'v2.5.0',
+                    'a1b2c3d4e5f60123456789abcdef0123456789ab',
+                    'main',
+                    'HMS Enterprise v2.5.0 Observability & System Health Release',
+                    'Centralized logging, deep health monitoring, Prometheus telemetry, and automated alerting.',
+                    '084_m439_observability_system_health',
+                    'sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+                    'RELEASED',
+                    '2026-11-19 06:00:00'
+                );
+            """)
+
+            deploy_perms = [
+                ("deployment.view", "deployment", "View releases, deployment logs, and pre-flight validation status"),
+                ("deployment.manage", "deployment", "Register releases, trigger deployments, and run pre-flight checks"),
+                ("deployment.promote", "deployment", "Promote verified releases from staging to production"),
+                ("deployment.rollback", "deployment", "Authorize and execute emergency deployment rollbacks")
+            ]
+            for p_name, p_mod, p_desc in deploy_perms:
+                cursor.execute("INSERT OR IGNORE INTO permissions (name, module, description) VALUES (?, ?, ?);", (p_name, p_mod, p_desc))
+
+            for role_id in (1, 2, 22, 44):
+                for p_name, _, _ in deploy_perms:
+                    p_row = cursor.execute("SELECT id FROM permissions WHERE name = ?;", (p_name,)).fetchone()
+                    if p_row:
+                        cursor.execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?);", (role_id, p_row[0]))
+
+            cursor.execute("PRAGMA foreign_key_check;")
+            fk_violations = cursor.fetchall()
+            if fk_violations:
+                violation_summary = "; ".join([f"Table {v[0]}, RowId {v[1]}, Parent {v[2]}, FKIndex {v[3]}" for v in fk_violations[:5]])
+                err_msg = f"Migration 085 foreign key validation failed: {violation_summary}"
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+
+            record_migration(conn, "085_m440_cicd_deployment_release_rollback", "M4.40 CI/CD, Deployment, Release & Rollback Management", commit=False)
+            applied_now.append("085_m440_cicd_deployment_release_rollback")
+            logger.info("Migration 085_m440_cicd_deployment_release_rollback applied successfully.")
+
 
 
         conn.commit()

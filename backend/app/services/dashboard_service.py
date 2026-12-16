@@ -9,6 +9,7 @@ import os
 import sqlite3
 import time
 from typing import Any, Dict, List, Optional, Set
+from fastapi import HTTPException
 from backend.app.database.connection import get_db_path
 from backend.app.services.cache_service import cache_service, make_dashboard_cache_key
 from backend.app.utils.logger import logger
@@ -446,6 +447,8 @@ class DashboardService:
         department: Optional[str] = None
     ) -> Dict[str, Any]:
         """Compute institutional executive overview telemetry across all 13 core operational sections."""
+        if academic_session and str(academic_session).strip().lower() in ("all", "all_sessions", "none", ""):
+            academic_session = None
         cursor = conn.cursor()
 
         # ------------------------------------------------------------------
@@ -466,58 +469,84 @@ class DashboardService:
         server_timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
         # ------------------------------------------------------------------
-        # 2. Section G & B: Infrastructure, Capacity & Hierarchy
+        # 2. Section G & B: Infrastructure, Capacity & Hierarchy (Real DB)
         # ------------------------------------------------------------------
         campus_pattern = f"%{campus}%" if campus else None
+        registered_campuses: List[Dict[str, Any]] = []
+        try:
+            cursor.execute(
+                """
+                SELECT c.id, c.code, c.name, c.city, c.state, c.is_active,
+                       COUNT(DISTINCT h.id) AS hostel_count
+                FROM campuses c
+                LEFT JOIN hostels h ON h.campus_id = c.id
+                WHERE c.is_active = 1
+                  AND (? IS NULL OR c.name LIKE ? OR c.code LIKE ?)
+                GROUP BY c.id
+                ORDER BY c.id ASC;
+                """,
+                (campus_pattern, campus_pattern, campus_pattern),
+            )
+            registered_campuses = [dict(r) for r in cursor.fetchall()]
+        except sqlite3.OperationalError:
+            registered_campuses = []
+
         cursor.execute("""
             SELECT 
-                h.id, h.name, h.code, h.hostel_type, h.address, h.is_active,
+                h.id, h.name, h.code, h.hostel_type, h.address, h.campus_id,
+                COALESCE(c.name, 'Main Campus') AS campus_name, h.is_active,
                 COUNT(DISTINCT b.id) AS buildings_count,
                 COUNT(DISTINCT f.id) AS floors_count,
                 COUNT(DISTINCT r.id) AS rooms_count,
                 COUNT(DISTINCT bd.id) AS total_beds,
                 SUM(CASE WHEN bd.status = 'Occupied' THEN 1 ELSE 0 END) AS occupied_beds,
                 SUM(CASE WHEN bd.status = 'Available' THEN 1 ELSE 0 END) AS available_beds,
+                SUM(CASE WHEN bd.status = 'Reserved' THEN 1 ELSE 0 END) AS reserved_beds,
                 SUM(CASE WHEN bd.status = 'Maintenance' THEN 1 ELSE 0 END) AS maintenance_beds
             FROM hostels h
+            LEFT JOIN campuses c ON c.id = h.campus_id
             LEFT JOIN buildings b ON b.hostel_id = h.id
             LEFT JOIN floors f ON f.building_id = b.id
             LEFT JOIN rooms r ON r.floor_id = f.id
             LEFT JOIN beds bd ON bd.room_id = r.id
             WHERE (? IS NULL OR h.id = ?)
-              AND (? IS NULL OR h.address LIKE ?)
+              AND (? IS NULL OR c.name LIKE ? OR h.address LIKE ?)
             GROUP BY h.id
             ORDER BY h.id ASC;
-        """, (hostel_id, hostel_id, campus_pattern, campus_pattern))
+        """, (hostel_id, hostel_id, campus_pattern, campus_pattern, campus_pattern))
 
         hostels_list: List[Dict[str, Any]] = []
-        campus_names: Set[str] = set()
+        campus_names: Set[str] = {rc["name"] for rc in registered_campuses if rc.get("name")}
         for row in cursor.fetchall():
             h_dict = dict(row)
             t_beds = h_dict["total_beds"] or 0
             o_beds = h_dict["occupied_beds"] or 0
-            m_beds = h_dict["maintenance_beds"] or 0
-            a_beds = h_dict["available_beds"] or 0
             h_dict["occupancy_rate_pct"] = round((o_beds / t_beds * 100.0), 1) if t_beds > 0 else 0.0
-            
-            # Resolve campus
-            addr = h_dict.get("address") or ""
-            if "North" in addr:
-                c_name = "North Campus"
-            elif "South" in addr:
-                c_name = "South Campus"
-            elif "East" in addr:
-                c_name = "East Campus"
-            elif "West" in addr:
-                c_name = "West Campus"
-            elif "Campus" in addr:
-                parts = [p.strip() for p in addr.split(",") if "Campus" in p]
-                c_name = parts[0] if parts else "Main Campus"
-            else:
-                c_name = "Main Campus"
+            c_name = h_dict.get("campus_name") or "Main Campus"
             h_dict["campus"] = c_name
             campus_names.add(c_name)
             hostels_list.append(h_dict)
+
+        registered_buildings: List[Dict[str, Any]] = []
+        try:
+            cursor.execute(
+                """
+                SELECT b.id, b.name, b.code, h.name AS hostel_name,
+                       COUNT(DISTINCT f.id) AS floors_count,
+                       COUNT(DISTINCT r.id) AS rooms_count
+                FROM buildings b
+                LEFT JOIN hostels h ON b.hostel_id = h.id
+                LEFT JOIN floors f ON f.building_id = b.id
+                LEFT JOIN rooms r ON r.floor_id = f.id
+                WHERE (? IS NULL OR h.id = ?)
+                GROUP BY b.id
+                ORDER BY b.id ASC;
+                """,
+                (hostel_id, hostel_id),
+            )
+            registered_buildings = [dict(r) for r in cursor.fetchall()]
+        except sqlite3.OperationalError:
+            registered_buildings = []
 
         total_hostels = len(hostels_list)
         total_buildings = sum(h["buildings_count"] for h in hostels_list)
@@ -526,14 +555,23 @@ class DashboardService:
         total_beds = sum(h["total_beds"] for h in hostels_list)
         occupied_beds = sum(h["occupied_beds"] for h in hostels_list)
         available_beds = sum(h["available_beds"] for h in hostels_list)
+        reserved_beds = sum(h.get("reserved_beds") or 0 for h in hostels_list)
         maintenance_beds = sum(h["maintenance_beds"] for h in hostels_list)
         overall_occupancy_rate = round((occupied_beds / total_beds * 100.0), 1) if total_beds > 0 else 0.0
-        campuses_count = len(campus_names)
+        campuses_count = len(registered_campuses) if registered_campuses else len(campus_names)
 
         # ------------------------------------------------------------------
         # 3. Section C: Critical KPI Grid (Students, Users, Roles, Admissions)
         # ------------------------------------------------------------------
         # Deduplicated student metrics with facility, campus, and session isolation
+        session_start_year = None
+        session_end_year = None
+        if academic_session and "-" in str(academic_session):
+            parts = str(academic_session).split("-")
+            if len(parts) == 2 and parts[0].isdigit():
+                session_start_year = parts[0]
+                session_end_year = (parts[0][:2] + parts[1]) if len(parts[1]) == 2 else parts[1]
+
         cursor.execute("""
             SELECT 
                 COUNT(DISTINCT s.id) AS total_students,
@@ -552,8 +590,19 @@ class DashboardService:
             LEFT JOIN hostels h ON h.id = COALESCE(b.hostel_id, u.linked_hostel_id)
             WHERE (? IS NULL OR h.id = ?)
               AND (? IS NULL OR h.address LIKE ?)
-              AND (? IS NULL OR s.academic_year = ? OR s.academic_year LIKE ?);
-        """, (hostel_id, hostel_id, campus_pattern, campus_pattern, academic_session, academic_session, f"%{academic_session}%" if academic_session else None))
+              AND (
+                  ? IS NULL
+                  OR s.academic_year = ?
+                  OR s.academic_year LIKE ?
+                  OR (? IS NOT NULL AND strftime('%Y', COALESCE(s.admission_date, s.created_at)) IN (?, ?))
+              );
+        """, (
+            hostel_id, hostel_id,
+            campus_pattern, campus_pattern,
+            academic_session, academic_session,
+            f"%{academic_session}%" if academic_session else None,
+            session_start_year, session_start_year, session_end_year,
+        ))
         s_row = cursor.fetchone()
         total_students = s_row[0] or 0
         active_students = s_row[1] or 0
@@ -577,6 +626,15 @@ class DashboardService:
         total_users = u_row[0] or 0
         active_users = u_row[1] or 0
         inactive_users = u_row[2] or 0
+
+        cursor.execute("""
+            SELECT COUNT(DISTINCT u.id)
+            FROM users u
+            JOIN user_roles ur ON ur.user_id = u.id
+            JOIN roles r ON ur.role_id = r.id
+            WHERE r.name NOT IN ('student', 'parent_guardian');
+        """)
+        staff_accounts_count = int((cursor.fetchone() or [0])[0] or 0)
 
         # Actual database counts (Zero fabricated fallbacks)
         cursor.execute("SELECT COUNT(*) FROM roles;")
@@ -890,7 +948,23 @@ class DashboardService:
         cursor.execute("SELECT COUNT(*) FROM registration_requests WHERE status = 'Pending';")
         pending_registrations = cursor.fetchone()[0] or 0
 
+        try:
+            active_sos_count = cursor.execute(
+                "SELECT COUNT(*) FROM emergency_sos_alarms WHERE status IN ('Active', 'Dispatched');"
+            ).fetchone()[0] or 0
+        except sqlite3.OperationalError:
+            active_sos_count = 0
+
         critical_alerts = []
+        if active_sos_count > 0:
+            critical_alerts.append({
+                "severity": "critical",
+                "type": "emergency_sos",
+                "title": "Active Emergency SOS Alarms",
+                "message": f"{active_sos_count} active SOS panic alarm(s) awaiting or undergoing emergency response.",
+                "action_label": "Emergency Console",
+                "action_tab": "visitors"
+            })
         if overdue_visitors > 0:
             critical_alerts.append({
                 "severity": "critical",
@@ -916,7 +990,7 @@ class DashboardService:
                 "title": "High Priority Grievances",
                 "message": f"{high_critical_complaints} urgent/critical safety or facility complaint(s) require intervention.",
                 "action_label": "View Complaints",
-                "action_tab": "complaints"
+                "action_tab": "workflow"
             })
         if emergency_maintenance > 0:
             critical_alerts.append({
@@ -925,7 +999,7 @@ class DashboardService:
                 "title": "Urgent Maintenance Work Orders",
                 "message": f"{emergency_maintenance} critical equipment/infrastructure task(s) unassigned or pending.",
                 "action_label": "Maintenance Desk",
-                "action_tab": "maintenance"
+                "action_tab": "facility"
             })
         if pending_registrations > 0:
             critical_alerts.append({
@@ -935,15 +1009,6 @@ class DashboardService:
                 "message": f"{pending_registrations} applicant verification request(s) awaiting administrative approval.",
                 "action_label": "Approvals Center",
                 "action_tab": "registrations"
-            })
-        if not critical_alerts:
-            critical_alerts.append({
-                "severity": "low",
-                "type": "all_clear",
-                "title": "All Systems Normal",
-                "message": "No critical security, maintenance, or overdue curfew alerts active across campus.",
-                "action_label": "Audit Logs",
-                "action_tab": "audit_logs"
             })
 
         # ------------------------------------------------------------------
@@ -988,6 +1053,22 @@ class DashboardService:
         db_size_mb = round(db_size_bytes / (1024.0 * 1024.0), 2)
         cache_stats = cache_service.get_stats()
 
+        # Real API & Background Job SLA Telemetry
+        api_telemetry = {"total_requests": 0, "avg_latency_ms": 0.0, "p95_latency_ms": 0.0, "error_rate_pct": 0.0, "failed_jobs": 0}
+        try:
+            from backend.app.services.observability_service import ObservabilityService
+            api_m = ObservabilityService.get_api_metrics(window_minutes=60)
+            api_telemetry["total_requests"] = api_m.get("total_requests", 0)
+            api_telemetry["avg_latency_ms"] = api_m.get("latency", {}).get("avg_ms", 0.0)
+            api_telemetry["p95_latency_ms"] = api_m.get("latency", {}).get("p95_ms", 0.0)
+            api_telemetry["error_rate_pct"] = api_m.get("error_rate_pct", 0.0)
+        except Exception:
+            pass
+        try:
+            api_telemetry["failed_jobs"] = int((cursor.execute("SELECT COUNT(*) FROM background_jobs WHERE status IN ('Failed', 'Dead_Letter');").fetchone() or [0])[0] or 0)
+        except sqlite3.OperationalError:
+            pass
+
         # ------------------------------------------------------------------
         # Compose Master Executive Payload
         # ------------------------------------------------------------------
@@ -1011,17 +1092,25 @@ class DashboardService:
             },
             "institution_overview": {
                 "campuses": campuses_count,
+                "registered_campuses": [{"id": c["id"], "name": c["name"], "code": c["code"], "hostel_count": c.get("hostel_count", 0)} for c in registered_campuses],
                 "hostels": total_hostels,
+                "registered_hostels": [{"id": h["id"], "name": h["name"], "code": h["code"], "campus": h.get("campus"), "occupancy_rate_pct": h.get("occupancy_rate_pct", 0.0)} for h in hostels_list],
                 "buildings": total_buildings,
+                "registered_buildings": registered_buildings,
                 "departments": total_departments_count,
+                "registered_departments": [{"id": d["department_id"], "code": d["code"], "name": d["name"], "staff_count": d["staff_count"]} for d in department_distribution],
                 "floors": total_floors,
                 "rooms": total_rooms,
                 "beds": total_beds,
+                "occupied_beds": occupied_beds,
+                "vacant_beds": available_beds,
+                "reserved_beds": reserved_beds,
                 "students": total_students,
                 "students_active": active_students,
                 "students_inactive": inactive_students,
                 "students_pending": pending_students,
                 "students_withdrawn": withdrawn_students,
+                "staff_accounts": staff_accounts_count,
                 "users": total_users,
                 "users_active": active_users,
                 "stakeholders": total_roles,
@@ -1126,6 +1215,305 @@ class DashboardService:
                 "db_size_bytes": db_size_bytes,
                 "db_size_mb": db_size_mb,
                 "cache_stats": cache_stats,
+                "telemetry": api_telemetry,
                 "api_latency_target_ms": 10.0
             }
         }
+
+    @staticmethod
+    def get_institution_detail(
+        conn: sqlite3.Connection,
+        metric_type: str,
+        campus_id: Optional[int] = None,
+        hostel_id: Optional[int] = None,
+        building_id: Optional[int] = None,
+        floor_id: Optional[int] = None,
+        room_id: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Return live SQLite-backed drill-down records for Super Admin institutional cards."""
+        cursor = conn.cursor()
+        mtype = (metric_type or "").strip().lower()
+
+        if mtype == "campuses":
+            rows = cursor.execute(
+                """
+                SELECT c.id, c.code, c.name, COALESCE(c.city, '') AS city, COALESCE(c.state, '') AS state,
+                       COUNT(DISTINCT h.id) AS hostels_count,
+                       CASE WHEN c.is_active = 1 THEN 'Active' ELSE 'Inactive' END AS status
+                FROM campuses c
+                LEFT JOIN hostels h ON h.campus_id = c.id
+                GROUP BY c.id ORDER BY c.id ASC;
+                """
+            ).fetchall()
+            return {
+                "type": "campuses",
+                "title": "Registered Campuses",
+                "count": f"{len(rows)} Campuses",
+                "headers": ["ID", "Code", "Campus Name", "City", "State", "Hostels", "Status"],
+                "rows": [[r["id"], r["code"], r["name"], r["city"] or "-", r["state"] or "-", r["hostels_count"], r["status"]] for r in rows],
+            }
+
+        if mtype == "hostels":
+            rows = cursor.execute(
+                """
+                SELECT h.id, h.code, h.name, COALESCE(c.name, 'Main Campus') AS campus_name,
+                       h.hostel_type, COUNT(DISTINCT b.id) AS buildings_count,
+                       COUNT(DISTINCT bd.id) AS total_beds,
+                       SUM(CASE WHEN bd.status = 'Occupied' THEN 1 ELSE 0 END) AS occupied_beds
+                FROM hostels h
+                LEFT JOIN campuses c ON h.campus_id = c.id
+                LEFT JOIN buildings b ON b.hostel_id = h.id
+                LEFT JOIN floors f ON f.building_id = b.id
+                LEFT JOIN rooms r ON r.floor_id = f.id
+                LEFT JOIN beds bd ON bd.room_id = r.id
+                WHERE (? IS NULL OR h.campus_id = ?)
+                GROUP BY h.id ORDER BY h.id ASC;
+                """,
+                (campus_id, campus_id),
+            ).fetchall()
+            return {
+                "type": "hostels",
+                "title": "Registered Hostels",
+                "count": f"{len(rows)} Hostels",
+                "headers": ["ID", "Code", "Hostel Name", "Campus", "Type", "Buildings", "Occupied / Total Beds"],
+                "rows": [[r["id"], r["code"], r["name"], r["campus_name"], r["hostel_type"] or "-", r["buildings_count"], f"{r['occupied_beds'] or 0} / {r['total_beds'] or 0}"] for r in rows],
+            }
+
+        if mtype == "buildings":
+            rows = cursor.execute(
+                """
+                SELECT b.id, b.code, b.name, h.name AS hostel_name,
+                       COUNT(DISTINCT f.id) AS floors_count, COUNT(DISTINCT r.id) AS rooms_count
+                FROM buildings b
+                LEFT JOIN hostels h ON b.hostel_id = h.id
+                LEFT JOIN floors f ON f.building_id = b.id
+                LEFT JOIN rooms r ON r.floor_id = f.id
+                WHERE (? IS NULL OR b.hostel_id = ?)
+                GROUP BY b.id ORDER BY b.id ASC;
+                """,
+                (hostel_id, hostel_id),
+            ).fetchall()
+            return {
+                "type": "buildings",
+                "title": "Registered Buildings",
+                "count": f"{len(rows)} Buildings",
+                "headers": ["ID", "Code", "Building Name", "Hostel", "Floors", "Rooms"],
+                "rows": [[r["id"], r["code"] or "-", r["name"], r["hostel_name"] or "-", r["floors_count"], r["rooms_count"]] for r in rows],
+            }
+
+        if mtype == "departments":
+            rows = cursor.execute(
+                """
+                SELECT d.id, d.code, d.name, COALESCE(d.category, 'Operational') AS category,
+                       COUNT(DISTINCT ud.user_id) AS staff_count
+                FROM departments d
+                LEFT JOIN user_departments ud ON ud.department_id = d.id
+                GROUP BY d.id ORDER BY d.id ASC;
+                """
+            ).fetchall()
+            return {
+                "type": "departments",
+                "title": "Institutional Departments",
+                "count": f"{len(rows)} Departments",
+                "headers": ["ID", "Code", "Department Name", "Category", "Assigned Staff"],
+                "rows": [[r["id"], r["code"], r["name"], r["category"], r["staff_count"]] for r in rows],
+            }
+
+        if mtype == "floors":
+            rows = cursor.execute(
+                """
+                SELECT f.id, COALESCE(f.floor_name, 'Floor ' || f.floor_number) AS floor_name,
+                       f.floor_number, b.name AS building_name, h.name AS hostel_name,
+                       COUNT(DISTINCT r.id) AS rooms_count, COUNT(DISTINCT bd.id) AS beds_count
+                FROM floors f
+                LEFT JOIN buildings b ON f.building_id = b.id
+                LEFT JOIN hostels h ON b.hostel_id = h.id
+                LEFT JOIN rooms r ON r.floor_id = f.id
+                LEFT JOIN beds bd ON bd.room_id = r.id
+                WHERE (? IS NULL OR f.building_id = ?)
+                GROUP BY f.id ORDER BY h.id, b.id, f.floor_number ASC;
+                """,
+                (building_id, building_id),
+            ).fetchall()
+            return {
+                "type": "floors",
+                "title": "Floors Directory",
+                "count": f"{len(rows)} Floors",
+                "headers": ["ID", "Floor Name", "Level", "Building", "Hostel", "Rooms", "Beds"],
+                "rows": [[r["id"], r["floor_name"], r["floor_number"], r["building_name"] or "-", r["hostel_name"] or "-", r["rooms_count"], r["beds_count"]] for r in rows],
+            }
+
+        if mtype == "rooms":
+            rows = cursor.execute(
+                """
+                SELECT r.id, r.room_number, h.name AS hostel_name, b.name AS building_name,
+                       COALESCE(f.floor_name, 'Floor ' || f.floor_number) AS floor_name,
+                       r.room_type, COUNT(DISTINCT bd.id) AS total_beds,
+                       SUM(CASE WHEN bd.status = 'Occupied' THEN 1 ELSE 0 END) AS occupied_beds
+                FROM rooms r
+                LEFT JOIN floors f ON r.floor_id = f.id
+                LEFT JOIN buildings b ON f.building_id = b.id
+                LEFT JOIN hostels h ON b.hostel_id = h.id
+                LEFT JOIN beds bd ON bd.room_id = r.id
+                WHERE (? IS NULL OR r.floor_id = ?)
+                GROUP BY r.id ORDER BY h.id, r.room_number ASC LIMIT 250;
+                """,
+                (floor_id, floor_id),
+            ).fetchall()
+            return {
+                "type": "rooms",
+                "title": "Rooms Inventory",
+                "count": f"{len(rows)} Rooms",
+                "headers": ["ID", "Room No", "Hostel", "Building", "Floor", "Type", "Occupied / Capacity"],
+                "rows": [[r["id"], r["room_number"], r["hostel_name"] or "-", r["building_name"] or "-", r["floor_name"] or "-", r["room_type"] or "-", f"{r['occupied_beds'] or 0} / {r['total_beds'] or 0}"] for r in rows],
+            }
+
+        if mtype in ("beds", "total_beds", "occupied_beds", "vacant_beds", "reserved_beds"):
+            bed_status_filter = None
+            bed_title = "Bed Inventory & Occupancy"
+            if mtype == "occupied_beds":
+                bed_status_filter = "Occupied"
+                bed_title = "Occupied Beds"
+            elif mtype == "vacant_beds":
+                bed_status_filter = "Available"
+                bed_title = "Vacant / Available Beds"
+            elif mtype == "reserved_beds":
+                bed_status_filter = "Reserved"
+                bed_title = "Reserved Beds"
+            rows = cursor.execute(
+                """
+                SELECT bd.id, bd.bed_number, r.room_number, h.name AS hostel_name,
+                       bd.status,
+                       COALESCE(s.first_name || ' ' || s.last_name || ' (' || s.student_id || ')', '-') AS occupant
+                FROM beds bd
+                JOIN rooms r ON bd.room_id = r.id
+                LEFT JOIN floors f ON r.floor_id = f.id
+                LEFT JOIN buildings b ON f.building_id = b.id
+                LEFT JOIN hostels h ON b.hostel_id = h.id
+                LEFT JOIN room_allocations ra ON ra.bed_id = bd.id AND ra.allocation_status = 'Active'
+                LEFT JOIN students s ON ra.student_id = s.id
+                WHERE (? IS NULL OR bd.room_id = ?)
+                  AND (? IS NULL OR bd.status = ?)
+                ORDER BY h.id, r.room_number, bd.bed_number ASC LIMIT 250;
+                """,
+                (room_id, room_id, bed_status_filter, bed_status_filter),
+            ).fetchall()
+            return {
+                "type": mtype,
+                "title": bed_title,
+                "count": f"{len(rows)} Beds",
+                "headers": ["ID", "Bed Code", "Room", "Hostel", "Status", "Current Occupant"],
+                "rows": [[r["id"], r["bed_number"], r["room_number"], r["hostel_name"] or "-", r["status"], r["occupant"]] for r in rows],
+            }
+
+        if mtype == "students":
+            rows = cursor.execute(
+                """
+                SELECT s.student_id, s.first_name || ' ' || s.last_name AS full_name,
+                       COALESCE(s.branch, '-') AS branch, COALESCE(s.academic_year, '-') AS academic_year,
+                       COALESCE(h.name, 'Unassigned') AS hostel_name,
+                       COALESCE('Room ' || r.room_number || ' (' || bd.bed_number || ')', '-') AS room_bed,
+                       s.status
+                FROM students s
+                LEFT JOIN room_allocations ra ON ra.student_id = s.id AND ra.allocation_status = 'Active'
+                LEFT JOIN rooms r ON ra.room_id = r.id
+                LEFT JOIN beds bd ON ra.bed_id = bd.id
+                LEFT JOIN floors f ON r.floor_id = f.id
+                LEFT JOIN buildings b ON f.building_id = b.id
+                LEFT JOIN hostels h ON b.hostel_id = h.id
+                ORDER BY s.id DESC LIMIT 250;
+                """
+            ).fetchall()
+            return {
+                "type": "students",
+                "title": "Registered Students",
+                "count": f"{len(rows)} Students",
+                "headers": ["Student ID", "Full Name", "Branch", "Year", "Hostel", "Room / Bed", "Status"],
+                "rows": [[r["student_id"], r["full_name"], r["branch"], r["academic_year"], r["hostel_name"], r["room_bed"], r["status"]] for r in rows],
+            }
+
+        if mtype in ("staff", "staff_accounts"):
+            rows = cursor.execute(
+                """
+                SELECT COALESCE(u.staff_id, 'STF-' || printf('%04d', u.id)) AS staff_id,
+                       u.first_name || ' ' || u.last_name AS full_name,
+                       u.username,
+                       GROUP_CONCAT(DISTINCT r.name) AS roles,
+                       COALESCE(h.name, 'All Hostels') AS hostel_name,
+                       CASE WHEN u.is_active = 1 THEN 'Active' ELSE 'Inactive' END AS status
+                FROM users u
+                JOIN user_roles ur ON ur.user_id = u.id
+                JOIN roles r ON ur.role_id = r.id
+                LEFT JOIN hostels h ON u.linked_hostel_id = h.id
+                WHERE r.name NOT IN ('student', 'parent_guardian')
+                GROUP BY u.id ORDER BY u.id ASC LIMIT 250;
+                """
+            ).fetchall()
+            return {
+                "type": "staff",
+                "title": "Staff Accounts",
+                "count": f"{len(rows)} Staff Accounts",
+                "headers": ["Staff ID", "Name", "Username", "Roles", "Facility Scope", "Status"],
+                "rows": [[r["staff_id"], r["full_name"], r["username"], r["roles"] or "-", r["hostel_name"], r["status"]] for r in rows],
+            }
+
+        if mtype in ("users", "total_users"):
+            rows = cursor.execute(
+                """
+                SELECT u.id, u.username, u.first_name || ' ' || u.last_name AS full_name,
+                       u.email, GROUP_CONCAT(DISTINCT r.name) AS roles,
+                       CASE WHEN u.is_active = 1 THEN 'Active' ELSE 'Inactive' END AS status
+                FROM users u
+                LEFT JOIN user_roles ur ON ur.user_id = u.id
+                LEFT JOIN roles r ON ur.role_id = r.id
+                GROUP BY u.id ORDER BY u.id ASC LIMIT 250;
+                """
+            ).fetchall()
+            return {
+                "type": "users",
+                "title": "Total User Accounts",
+                "count": f"{len(rows)} User Accounts",
+                "headers": ["User ID", "Username", "Name", "Email", "Assigned Roles", "Status"],
+                "rows": [[r["id"], r["username"], r["full_name"], r["email"] or "-", r["roles"] or "-", r["status"]] for r in rows],
+            }
+
+        if mtype in ("roles", "stakeholders"):
+            rows = cursor.execute(
+                """
+                SELECT r.id, COALESCE(r.code, 'R-' || r.id) AS code, r.name,
+                       COALESCE(r.stakeholder_category, 'Operational') AS category,
+                       COALESCE(r.department_code, '-') AS department_code,
+                       COUNT(DISTINCT ur.user_id) AS assigned_users
+                FROM roles r
+                LEFT JOIN user_roles ur ON ur.role_id = r.id
+                GROUP BY r.id ORDER BY r.id ASC;
+                """
+            ).fetchall()
+            return {
+                "type": mtype,
+                "title": "Stakeholder Roles",
+                "count": f"{len(rows)} Roles",
+                "headers": ["Code", "Role Name", "Category", "Department", "Assigned Accounts"],
+                "rows": [[r["code"], r["name"], r["category"], r["department_code"], r["assigned_users"]] for r in rows],
+            }
+
+        if mtype == "dashboards":
+            dash_rows = cursor.execute(
+                """
+                SELECT d.id, d.dashboard_id, d.title, COALESCE(dept.name, '-') AS department_name,
+                       COALESCE(d.route, '-') AS route,
+                       CASE WHEN d.is_active = 1 THEN 'Active' ELSE 'Inactive' END AS status
+                FROM dashboards d
+                LEFT JOIN departments dept ON d.department_id = dept.id
+                ORDER BY d.id ASC;
+                """
+            ).fetchall()
+            return {
+                "type": "dashboards",
+                "title": "Active Dashboards Registry",
+                "count": f"{len(dash_rows)} Dashboards",
+                "headers": ["Dashboard ID", "Title", "Department", "Route", "Status"],
+                "rows": [[r["dashboard_id"], r["title"], r["department_name"], r["route"], r["status"]] for r in dash_rows],
+            }
+
+        raise HTTPException(status_code=400, detail=f"Unsupported institutional detail metric '{metric_type}'")

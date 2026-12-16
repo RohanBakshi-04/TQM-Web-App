@@ -327,6 +327,7 @@ def delete_hostel(
 # =============================================================
 
 @router.get("/infrastructure/buildings", summary="List Buildings Extended")
+@router.get("/buildings", summary="List Buildings Alias")
 def list_buildings_extended(
     hostel_id: Optional[int] = Query(None),
     campus_id: Optional[int] = Query(None),
@@ -343,6 +344,7 @@ def list_buildings_extended(
 
 
 @router.get("/infrastructure/buildings/{building_id}", summary="Get Building Details by ID")
+@router.get("/buildings/{building_id}", summary="Get Building Details Alias")
 def get_building(
     building_id: int,
     conn=Depends(get_db_connection),

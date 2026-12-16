@@ -140,6 +140,8 @@ class AdminService:
             conn.commit()
 
         cache_service.invalidate_by_tag("settings")
+        cache_service.invalidate_by_tag("global")
+        cache_service.invalidate_by_tag("dashboard")
         logger.info(f"System settings updated by user #{user_id} ({list(payload.settings.keys())})")
         return cls.get_settings()
 
@@ -381,6 +383,8 @@ class AdminService:
             ))
             conn.commit()
 
+        cache_service.invalidate_by_tag("global")
+        cache_service.invalidate_by_tag("dashboard")
         logger.info(f"User #{user_id} active status updated to {payload.is_active} by #{actor_id}")
         return cls.get_user_detail(user_id)
 
@@ -447,6 +451,9 @@ class AdminService:
             ))
             conn.commit()
 
+        cache_service.invalidate_by_tag("global")
+        cache_service.invalidate_by_tag("dashboard")
+        cache_service.invalidate_by_tag("rbac")
         logger.info(f"User #{user_id} roles reassigned to {payload.roles} by #{actor_id}")
         return cls.get_user_detail(user_id)
 

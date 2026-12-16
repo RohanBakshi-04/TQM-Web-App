@@ -1,28 +1,9 @@
 """SQLite connection manager with WAL mode and foreign key enforcement.
 
 Course: BBAT104 - Fundamentals of TQM
-Quality Goal: Q05 - Reduce Response Time
+Quality Goal: Q05 - Reduce Response Time (< 10ms SLA)
+Phase 50 / Module 4.35: Database Integrity, Concurrency & Performance Optimization
 """
-
-import os
-import sqlite3
-from typing import Optional
-from backend.app.config import settings
-from backend.app.utils.logger import logger
-
-
-def get_db_path(custom_path: Optional[str] = None) -> str:
-    """Return absolute path to database, ensuring parent directory exists."""
-    path = custom_path or settings.database_path
-    if path == ":memory:":
-        return ":memory:"
-    if not os.path.isabs(path):
-        # Resolve relative to root of Hostel Management System Web App
-        base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-        path = os.path.join(base_dir, path)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    return path
-
 
 import os
 import sqlite3
@@ -43,6 +24,8 @@ def get_db_path(custom_path: Optional[str] = None) -> str:
         # Resolve relative to root of Hostel Management System Web App
         base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
         path = os.path.join(base_dir, path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    return path
     os.makedirs(os.path.dirname(path), exist_ok=True)
     return path
 

@@ -33,7 +33,7 @@ class PaymentService:
     @classmethod
     def record_payment(cls, payload: PaymentRecordCreate, current_user: Dict[str, Any]) -> Dict[str, Any]:
         """Record a student payment against an invoice with balance updates and duplicate prevention."""
-        cls._enforce_accountant_or_admin(current_user)
+        cls._enforce_payment_collector(current_user)
 
         conn = get_db_connection()
         try:
@@ -792,9 +792,17 @@ class PaymentService:
             conn.close()
 
     def _enforce_accountant_or_admin(current_user: Dict[str, Any]):
-        role = current_user.get("role")
+        role = (current_user.get("active_role") or current_user.get("role") or "").strip().lower()
         if role not in ["super_admin", "hostel_admin", "accountant"]:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Unauthorized: Only accountants and administrators can record or process financial transactions."
+            )
+
+    def _enforce_payment_collector(current_user: Dict[str, Any]):
+        role = (current_user.get("active_role") or current_user.get("role") or "").strip().lower()
+        if role not in ["super_admin", "hostel_admin", "accountant", "cashier"]:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Unauthorized: Only cashiers, accountants, and administrators can collect fee payments."
             )

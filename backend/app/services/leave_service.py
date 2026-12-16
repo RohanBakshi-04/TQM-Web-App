@@ -460,7 +460,15 @@ class LeaveService:
 
     @classmethod
     def process_parent_consent(cls, leave_id: int, consent_decision: str, remarks: Optional[str], current_user: Dict[str, Any]) -> Dict[str, Any]:
-        """Parent/Guardian approves or rejects a student's leave application."""
+        """Parent/Guardian approves or rejects a linked ward's leave application."""
+        role = (current_user.get("active_role") or current_user.get("role") or "").strip().lower()
+        uid = current_user.get("user_id") or current_user.get("id")
+        if role not in ("parent_guardian", "super_admin"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied: Only a linked parent/guardian may record parental consent."
+            )
+
         conn = get_db_connection()
         try:
             cursor = conn.cursor()
@@ -468,6 +476,25 @@ class LeaveService:
             record = cursor.fetchone()
             if not record:
                 raise HTTPException(status_code=404, detail="Leave application not found.")
+
+            if role == "parent_guardian":
+                stu_id = record["student_id"]
+                rel = cursor.execute(
+                    """
+                    SELECT 1 FROM student_guardian_relationships
+                    WHERE student_id = ? AND guardian_user_id = ? AND status = 'Active'
+                    UNION ALL
+                    SELECT 1 FROM parent_student_links
+                    WHERE student_id = ? AND parent_user_id = ? AND status = 'Active'
+                    LIMIT 1;
+                    """,
+                    (stu_id, uid, stu_id, uid),
+                ).fetchone()
+                if not rel:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Access denied: You are not an active linked guardian for this student."
+                    )
 
             status_val = "Parent_Approved" if consent_decision.lower() == "approved" else "Parent_Rejected"
             cursor.execute("""
